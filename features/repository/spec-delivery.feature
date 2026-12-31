@@ -54,6 +54,7 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
     Examples:
       | case              | last     | result  |
       | current           | artifact | success |
+      | foreign           | artifact | success |
       | wrong-stage       | artifact | refusal |
       | wrong-id          | artifact | refusal |
       | wrong-run         | artifact | refusal |
@@ -73,6 +74,7 @@ Feature: publish the reviewed Spec as one proposal rooted at the accepted intent
     Examples:
       | case              | last   | result  |
       | new               | verify | success |
+      | foreign-new       | verify | success |
       | retry             | verify | success |
       | app               | none   | refusal |
       | invalid-execution | none   | refusal |

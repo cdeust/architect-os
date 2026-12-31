@@ -3,6 +3,9 @@ name: Build delivery
 on:
   workflow_call:
     inputs:
+      # The frozen commit of the launcher, in another repository than its own (loop-stage.yml).
+      launcher:
+        type: string
       step:
         type: string
         required: true
@@ -53,9 +56,10 @@ jobs:
   # compares the attempt of the Build with its own: started again, each delivers the Build of the first attempt.
   trial:
     if: >-
-      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      (github.repository == 'cdeust/architect-os') == (inputs.launcher == '')
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && github.event_name == 'workflow_run'
-      && github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'
+      && github.workflow_ref == format('{0}/.github/workflows/loop-stage.yml@{1}', github.repository, github.ref)
       && github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'
       && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.head_branch == format('step/{0}', inputs.step)
@@ -73,7 +77,8 @@ jobs:
     steps: &delivery-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.sha }}
+          repository: cdeust/architect-os
+          ref: ${{ inputs.launcher || github.sha }}
           persist-credentials: false
       - name: Provision the job runtime root
         run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
@@ -83,6 +88,11 @@ jobs:
           package-manager-cache: false
       - run: ./aos -- npm ci --ignore-scripts
       - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver
+      - name: Place the repository of the job beside the launcher
+        env:
+          AOS_LAUNCHER: ${{ inputs.launcher }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- node --import tsx scripts/place-target.mjs
       - name: Require this run's Build artifact before download
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -95,14 +105,18 @@ jobs:
           artifact-ids: ${{ inputs.artifact_id }}
           path: ${{ runner.temp }}/candidate
           digest-mismatch: error
+      - name: Require the delivery application of this repository
+        env:
+          PRESENT: ${{ vars.AOS_DELIVERY_APP_CLIENT_ID != '' && secrets.AOS_DELIVERY_APP_PRIVATE_KEY != '' }}
+        run: '[ "$PRESENT" = true ] || { echo "::error::DELIVERY_APPLICATION_ABSENT"; exit 1; }'
       - name: Mint the repository-scoped delivery token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}
           private-key: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}
-          owner: cdeust
-          repositories: architect-os
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
           permission-contents: write
           permission-pull-requests: write
       - name: Restore the reviewed commit and deliver through the trial branch
@@ -127,7 +141,8 @@ jobs:
   publish:
     needs: trial
     if: >-
-      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      (github.repository == 'cdeust/architect-os') == (inputs.launcher == '')
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
       && needs.trial.result == 'success'
     permissions: *delivery-permissions
     environment: delivery

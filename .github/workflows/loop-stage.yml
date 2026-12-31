@@ -6,7 +6,11 @@ name: Loop stage
 # The decision keeps only its GitHub permissions. Separate runners generate and publish (§366).
 # Only claude-bot jobs take the subscription (journal 420). For an explicit OpenAI Intent the issuer
 # checks this workflow on main and the protected openai-bot environment before exchanging a job identity.
+# Another repository plays the same jobs: its own loop-stage.yml calls this file at a frozen commit and names that commit
+# in `launcher` (journal 510). `github` is then the context of that repository. The launcher is always this repository;
+# scripts/place-target.mjs puts the other one beside it, or refuses the job before anything else reads it.
 # source: https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations
 # source: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run
 run-name: Loop stage ${{ github.event.workflow_run.head_branch }} ${{ github.event.workflow_run.head_sha }}
 
@@ -15,6 +19,17 @@ on:
     workflows: [Loop entry]
     types: [completed]
     branches: ['step/**']
+  workflow_call:
+    inputs:
+      launcher:
+        description: The commit of this repository the caller names after the @
+        type: string
+        required: true
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+      AOS_DELIVERY_APP_PRIVATE_KEY:
+        required: true
 
 permissions: {}
 
@@ -58,7 +73,8 @@ jobs:
       - name: Checkout the default branch
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.sha }}
+          repository: cdeust/architect-os
+          ref: ${{ inputs.launcher || github.sha }}
           persist-credentials: false
 
       - name: Provision the job runtime root
@@ -75,6 +91,12 @@ jobs:
 
       - name: Build the loop and its workspace dependencies
         run: ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver tools/define tools/plan
+
+      - name: Place the repository of the job beside the launcher
+        env:
+          AOS_LAUNCHER: ${{ inputs.launcher }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- node --import tsx scripts/place-target.mjs
 
       - name: Decide the stage of the head and publish it
         id: decision
@@ -166,7 +188,8 @@ jobs:
       - name: Checkout the launcher from main
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.sha }}
+          repository: cdeust/architect-os
+          ref: ${{ inputs.launcher || github.sha }}
           persist-credentials: false
 
       - name: Provision the job runtime root
@@ -178,7 +201,13 @@ jobs:
           package-manager-cache: false
 
       - run: ./aos -- npm ci --ignore-scripts
-      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define
+      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver
+
+      - name: Place the repository of the job beside the launcher
+        env:
+          AOS_LAUNCHER: ${{ inputs.launcher }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- node --import tsx scripts/place-target.mjs
 
       # Each model request is one Claude Code session in the sandbox (journal 420).
       - name: Provision the sandbox of the sessions
@@ -328,6 +357,7 @@ jobs:
       actions: read
     uses: ./.github/workflows/stage-delivery.yml
     with:
+      launcher: ${{ inputs.launcher }}
       stage: ${{ needs.decide.outputs.stage }}
       step: ${{ needs.decide.outputs.step_name }}
       execution_sha: ${{ needs.decide.outputs.execution_sha }}
@@ -355,7 +385,8 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          ref: ${{ github.sha }}
+          repository: cdeust/architect-os
+          ref: ${{ inputs.launcher || github.sha }}
           persist-credentials: false
       - name: Provision the job runtime root
         run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
@@ -365,6 +396,11 @@ jobs:
           package-manager-cache: false
       - run: ./aos -- npm ci --ignore-scripts
       - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver
+      - name: Place the repository of the job beside the launcher
+        env:
+          AOS_LAUNCHER: ${{ inputs.launcher }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- node --import tsx scripts/place-target.mjs
       # Same isolated Ubuntu runner prerequisites as gate-run.yml (E-07, R-13).
       - name: Provision sandbox and database tools
         run: |
@@ -489,6 +525,7 @@ jobs:
       checks: read
     uses: ./.github/workflows/build-delivery.yml
     with:
+      launcher: ${{ inputs.launcher }}
       step: ${{ needs.decide.outputs.step_name }}
       stage_attempt: ${{ needs.decide.outputs.stage_attempt }}
       base_sha: ${{ needs.decide.outputs.base_sha }}

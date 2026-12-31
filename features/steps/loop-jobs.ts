@@ -54,12 +54,60 @@ export const trustedSetup = [
   { run: './aos -- npm ci --ignore-scripts' },
 ] as const;
 
+/**
+ * A job of the loop another repository can call (docs/design/journal/510.md) takes its code from this one: at the commit
+ * of the run, or at the frozen commit that repository names. It then puts that repository beside its code, or stops.
+ */
+export const launcherCheckout = {
+  uses: trustedSetup[0].uses,
+  with: {
+    repository: 'cdeust/architect-os',
+    ref: '${{ inputs.launcher || github.sha }}',
+    'persist-credentials': false,
+  },
+};
+export const launcherSetup = [launcherCheckout, ...trustedSetup.slice(1)];
+export const placeTarget = {
+  name: 'Place the repository of the job beside the launcher',
+  env: { AOS_LAUNCHER: '${{ inputs.launcher }}', GITHUB_TOKEN: '${{ github.token }}' },
+  run: './aos -- node --import tsx scripts/place-target.mjs',
+};
+/** What a job that delivers requires: a launcher named by every other repository and never by this one, on the default branch. */
+export const deliveryGuard = [
+  "(github.repository == 'cdeust/architect-os') == (inputs.launcher == '')",
+  "&& github.ref == format('refs/heads/{0}', github.event.repository.default_branch)",
+].join(' ');
+export const callerIs = (file: string) =>
+  `github.workflow_ref == format('{0}/.github/workflows/${file}@{1}', github.repository, github.ref)`;
+export const applicationPresent = {
+  name: 'Require the delivery application of this repository',
+  env: {
+    PRESENT: "${{ vars.AOS_DELIVERY_APP_CLIENT_ID != '' && secrets.AOS_DELIVERY_APP_PRIVATE_KEY != '' }}",
+  },
+  run: '[ "$PRESENT" = true ] || { echo "::error::DELIVERY_APPLICATION_ABSENT"; exit 1; }',
+};
+export const ownRepository = {
+  owner: '${{ github.repository_owner }}',
+  repositories: '${{ github.event.repository.name }}',
+};
+
 export function assertSpecJob(job: Job, openai = false) {
-  const steps = job.steps!;
-  assert.equal(steps.length, 11);
-  const generate = steps[7]!;
-  const seal = steps[8]!;
-  const upload = steps[9]!;
+  const all = job.steps!;
+  // The jobs of OpenAI exchange an identity of this repository: no other one can play them, so none is placed there.
+  const setup = openai
+    ? [...trustedSetup, { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define' }]
+    : [
+        { ...launcherSetup[0], name: 'Checkout the launcher from main' },
+        ...launcherSetup.slice(1),
+        { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver' },
+        placeTarget,
+      ];
+  assert.deepEqual(all.slice(0, setup.length), setup);
+  const steps = all.slice(setup.length);
+  assert.equal(steps.length, 6);
+  const generate = steps[2]!;
+  const seal = steps[3]!;
+  const upload = steps[4]!;
   const name = '${{ needs.decide.outputs.step_name }}';
   const sha = '${{ needs.decide.outputs.execution_sha }}';
   assert.deepEqual(job, {
@@ -80,15 +128,10 @@ export function assertSpecJob(job: Job, openai = false) {
       artifact_id: '${{ steps.upload.outputs.artifact-id }}',
       files_sha256: '${{ steps.seal.outputs.files_sha256 }}',
     },
-    steps,
+    steps: all,
   });
-  assert.deepEqual(steps.slice(0, 5), [
-    openai ? trustedSetup[0] : { ...trustedSetup[0], name: 'Checkout the launcher from main' },
-    ...trustedSetup.slice(1),
-    { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define' },
-  ]);
   // The three packages the sessions need, and the user namespaces bubblewrap creates (journal 420).
-  assert.deepEqual(steps[5], {
+  assert.deepEqual(steps[0], {
     name: 'Provision the sandbox of the sessions',
     run: [
       './aos -- sh tools/runtime/install-host-packages.sh codebase',
@@ -98,7 +141,7 @@ export function assertSpecJob(job: Job, openai = false) {
       '',
     ].join('\n'),
   });
-  assert.deepEqual(steps[6], {
+  assert.deepEqual(steps[1], {
     name: 'Read the pinned non-interactive producer',
     run: './aos -- node --import tsx scripts/provision-spec.mjs',
   });
@@ -149,7 +192,7 @@ export function assertSpecJob(job: Job, openai = false) {
     },
   });
   // A separate name: the publisher asks for the reviewed package by its own, so a refused text cannot be published.
-  assert.deepEqual(steps[10], {
+  assert.deepEqual(steps[5], {
     name: 'Keep the refused text and the reasons of its reviews',
     if: 'failure()',
     uses: upload.uses,
@@ -171,6 +214,7 @@ export function assertSpecDelivery(job: Job) {
     permissions: { contents: 'write', actions: 'read' },
     uses: './.github/workflows/stage-delivery.yml',
     with: {
+      launcher: '${{ inputs.launcher }}',
       stage: '${{ needs.decide.outputs.stage }}',
       step: '${{ needs.decide.outputs.step_name }}',
       execution_sha: '${{ needs.decide.outputs.execution_sha }}',

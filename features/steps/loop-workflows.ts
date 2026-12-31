@@ -10,9 +10,10 @@ import { ROOT, Then } from './helpers.js';
 import {
   assertSpecJob,
   assertSpecDelivery,
+  launcherSetup,
   openaiSandbox,
   openaiVariables,
-  trustedSetup,
+  placeTarget,
   type Job,
 } from './loop-jobs.js';
 import { assertBuildCaller, assertBuildJob } from './build-jobs.js';
@@ -55,6 +56,20 @@ function assertStage(text: string, entry: string): void {
         workflows: [entryName],
         types: ['completed'],
         branches: ['step/**'],
+      },
+      // Another repository calls the same jobs, and names the frozen commit it calls (journal 510).
+      workflow_call: {
+        inputs: {
+          launcher: {
+            description: 'The commit of this repository the caller names after the @',
+            type: 'string',
+            required: true,
+          },
+        },
+        secrets: {
+          CLAUDE_CODE_OAUTH_TOKEN: { required: true },
+          AOS_DELIVERY_APP_PRIVATE_KEY: { required: true },
+        },
       },
     },
     'the stage waits for another run',
@@ -115,14 +130,15 @@ function assertStage(text: string, entry: string): void {
     outputs: job.outputs,
   });
   assert.deepEqual(steps.slice(0, -5), [
-    { ...trustedSetup[0], name: 'Checkout the default branch' },
-    trustedSetup[1],
-    { ...trustedSetup[2], name: 'Setup Node.js' },
-    { ...trustedSetup[3], name: 'Install (lockfile, scripts disabled)' },
+    { ...launcherSetup[0], name: 'Checkout the default branch' },
+    launcherSetup[1],
+    { ...launcherSetup[2], name: 'Setup Node.js' },
+    { ...launcherSetup[3], name: 'Install (lockfile, scripts disabled)' },
     {
       name: 'Build the loop and its workspace dependencies',
       run: './aos -- npm exec --no -- tsc -b tools/loop tools/deliver tools/define tools/plan',
     },
+    placeTarget,
     {
       name: 'Decide the stage of the head and publish it',
       id: 'decision',
@@ -423,7 +439,21 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
       '          GITHUB_TOKEN: ${{ secrets.LOOP_TOKEN }}',
     ),
   'that checks out the head': (yaml) =>
-    at(yaml, '          ref: ${{ github.sha }}', '          ref: ${{ github.event.workflow_run.head_sha }}'),
+    at(yaml, 'ref: ${{ inputs.launcher || github.sha }}', 'ref: ${{ github.event.workflow_run.head_sha }}'),
+  'that runs the code of the repository that calls it': (yaml) =>
+    at(yaml, '          repository: cdeust/architect-os\n', ''),
+  'whose Build runs the launcher of a branch': (yaml) =>
+    inJob(yaml, 'build', 'ref: ${{ inputs.launcher || github.sha }}', 'ref: main'),
+  'that a target calls without naming a launcher': (yaml) =>
+    at(yaml, '        required: true\n    secrets:', '        required: false\n    secrets:'),
+  'whose decision reads a target nothing placed': (yaml) =>
+    inJob(yaml, 'decide', 'scripts/place-target.mjs', 'scripts/other.mjs'),
+  'whose Build does not name the launcher it places a target for': (yaml) =>
+    inJob(yaml, 'build', 'AOS_LAUNCHER: ${{ inputs.launcher }}', 'AOS_LAUNCHER: ${{ github.sha }}'),
+  'that hides the launcher from the delivery of a Build': (yaml) =>
+    inJob(yaml, 'deliver-build', '      launcher: ${{ inputs.launcher }}\n', ''),
+  'that hides the launcher from the delivery of a Spec': (yaml) =>
+    inJob(yaml, 'deliver-spec', '      launcher: ${{ inputs.launcher }}\n', ''),
   'that keeps the credentials': (yaml) =>
     at(yaml, '          persist-credentials: false', '          persist-credentials: true'),
   'that runs another command': (yaml) =>

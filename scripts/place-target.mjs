@@ -3,7 +3,7 @@
 // checkout of the commit the event names, on the default branch, and the description that commit holds. The files of the
 // target are data: nothing of them runs here. In the launcher's own repository there is nothing to put anywhere.
 import './require-run.mjs';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { DECLARED_TARGET, LAUNCHER_REPOSITORY } from '@architect-os/sandbox/delivery-target';
 import { ERROR_BASE_PATH, readErrorBase } from '../packages/sandbox/dist/src/error-base.js';
@@ -68,6 +68,9 @@ try {
   const { foreign, ...place } = targetPlace();
   if (foreign) placeForeign(place, process.env);
   else if (process.env.AOS_LAUNCHER) throw Error('TARGET_LAUNCHER_UNEXPECTED');
+  // The job that opens a pull request has no checkout: it compares the application of its token with this one.
+  const { GITHUB_OUTPUT: output } = process.env;
+  if (output) appendFileSync(output, 'application=' + jobTarget().application + '\n');
 } catch (error) {
   const code = error instanceof Error ? error.message : '';
   console.error(/^(?:TARGET|HOSTED|BUILD_DELIVERY)_[A-Z_]+$/.test(code) ? code : 'TARGET_PLACEMENT_FAILED');

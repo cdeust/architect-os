@@ -59,6 +59,13 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | that asks for an identity token     |
       | that names a secret                 |
       | that checks out the head            |
+      | that runs the code of the repository that calls it |
+      | whose Build runs the launcher of a branch |
+      | that a target calls without naming a launcher |
+      | whose decision reads a target nothing placed |
+      | whose Build does not name the launcher it places a target for |
+      | that hides the launcher from the delivery of a Build |
+      | that hides the launcher from the delivery of a Spec |
       | that keeps the credentials          |
       | that runs another command           |
       | without the guard of the repository |

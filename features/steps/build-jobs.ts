@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict';
 import {
+  applicationPresent,
+  callerIs,
+  deliveryGuard,
+  launcherSetup,
   openaiMain,
   openaiVariables,
   openaiSandbox,
+  ownRepository,
+  placeTarget,
   producerField,
   producerGuard,
   trustedSetup,
@@ -15,10 +21,8 @@ const token = '${{ github.token }}';
 const key = '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}';
 const input = (name: string) => '${{ inputs.' + name + ' }}';
 const output = (name: string) => '${{ needs.decide.outputs.' + name + ' }}';
-const setup = [
-  ...trustedSetup,
-  { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver' },
-];
+const compile = { run: './aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver' };
+const setup = [...launcherSetup, compile, placeTarget];
 const host = (openai: boolean) => ({
   name: 'Provision sandbox and database tools',
   run: [
@@ -57,7 +61,7 @@ export function assertBuildJob(job: unknown, openai = false) {
       artifact_id: '${{ steps.upload.outputs.artifact-id }}',
     },
     steps: [
-      ...setup,
+      ...(openai ? [...trustedSetup, compile] : setup),
       host(openai),
       {
         name: 'Recheck the Plan and run the admitted Step',
@@ -98,6 +102,7 @@ export function assertBuildJob(job: unknown, openai = false) {
 }
 
 const parameters = {
+  launcher: input('launcher'),
   step: review.STEP,
   stage_attempt: review.STAGE_ATTEMPT,
   base_sha: review.BASE_SHA,
@@ -164,6 +169,7 @@ const download = [
 const deliverySteps = [
   ...setup,
   ...download,
+  applicationPresent,
   {
     name: 'Mint the repository-scoped delivery token',
     id: 'app',
@@ -171,8 +177,7 @@ const deliverySteps = [
     with: {
       'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
       'private-key': key,
-      owner: 'cdeust',
-      repositories: 'architect-os',
+      ...ownRepository,
       'permission-contents': 'write',
       'permission-pull-requests': 'write',
     },
@@ -200,7 +205,11 @@ export function assertBuildDelivery(doc: unknown) {
     on: {
       workflow_call: {
         inputs: Object.fromEntries(
-          Object.keys(parameters).map((name) => [name, { type: 'string', required: true }]),
+          Object.keys(parameters).map((name) => [
+            name,
+            // Absent for this repository: the guard of each job refuses any other one that names none.
+            { type: 'string', ...(name !== 'launcher' && { required: true }) },
+          ]),
         ),
         secrets: { AOS_DELIVERY_APP_PRIVATE_KEY: { required: true } },
       },
@@ -209,9 +218,9 @@ export function assertBuildDelivery(doc: unknown) {
     jobs: {
       trial: {
         if: [
-          main,
+          deliveryGuard,
           "&& github.event_name == 'workflow_run'",
-          "&& github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'",
+          '&& ' + callerIs('loop-stage.yml'),
           "&& github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'",
           "&& github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository",
           "&& github.event.workflow_run.head_branch == format('step/{0}', inputs.step)",
@@ -225,7 +234,7 @@ export function assertBuildDelivery(doc: unknown) {
       },
       publish: {
         needs: 'trial',
-        if: main + " && needs.trial.result == 'success'",
+        if: deliveryGuard + " && needs.trial.result == 'success'",
         permissions: publisher,
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',

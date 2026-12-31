@@ -21,6 +21,8 @@ Feature: the Claude reviews run from the files of the default branch
     The recurring scan (§421) starts as the bands do, in codebase-scan.yml, which reads no secret: it declares the token
     to the file it calls, as GitHub asks, and its rule compares that call whole. The findings reach the file that
     confirms and publishes them as a secret, which GitHub masks in the public logs, and in no other way.
+    loop-stage.yml starts on a run of the default branch here. Another repository calls it (§510): its jobs then run in
+    that repository, with the secrets of that repository, and take their code from this one at a frozen commit.
     The @claude bot accepts only issue_comment and issues. GitHub serves those events
     from the default branch, and its action follows a step that refuses a pull request whose base is not the default
     branch, since the action takes the configuration of a trusted author's pull request from that base.
@@ -47,7 +49,7 @@ Feature: the Claude reviews run from the files of the default branch
       | intent-delivery.yml        | workflow_dispatch               |
       | stage-delivery.yml         | workflow_call                   |
       | build-delivery.yml         | workflow_call                   |
-      | loop-stage.yml             | workflow_run                    |
+      | loop-stage.yml             | workflow_call workflow_run      |
       | openai-qualification.yml   | workflow_dispatch               |
       | pipeline-after-merge.yml   | workflow_dispatch workflow_run  |
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
@@ -135,6 +137,11 @@ Feature: the Claude reviews run from the files of the default branch
       | delivery-witness.yml       | that exposes the delivery key to the shell              |
       | intent-delivery.yml        | started by a pull request event too                     |
       | stage-delivery.yml         | without the delivery environment                        |
+      | stage-delivery.yml         | that any repository can call without a launcher         |
+      | stage-delivery.yml         | that delivers from another branch than the default one  |
+      | stage-delivery.yml         | that opens the pull requests of its repository in this one |
+      | stage-delivery.yml         | that asks for a token without looking for its application |
+      | stage-delivery.yml         | that delivers a target nothing placed                   |
       | intent-delivery.yml        | that can publish from a tag                             |
       | intent-delivery.yml        | without the owner condition                             |
       | stage-delivery.yml         | that exposes the delivery key to the shell              |
@@ -147,6 +154,11 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | started by a pull request event too                     |
       | stage-delivery.yml         | without the owner condition                             |
       | build-delivery.yml         | without the delivery environment                        |
+      | build-delivery.yml         | that any repository can call without a launcher         |
+      | build-delivery.yml         | that delivers from another branch than the default one  |
+      | build-delivery.yml         | that opens the pull requests of its repository in this one |
+      | build-delivery.yml         | that asks for a token without looking for its application |
+      | build-delivery.yml         | that delivers a target nothing placed                   |
       | build-delivery.yml         | that exposes the delivery key to the shell              |
       | build-delivery.yml         | that gives the App key to the artifact check            |
       | build-delivery.yml         | that accepts a different caller                         |

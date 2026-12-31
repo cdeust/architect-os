@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LAUNCHER_REPOSITORY, LAUNCHER_TARGET } from '@architect-os/sandbox/delivery-target';
 import {
@@ -30,6 +31,8 @@ interface Scene {
   /** What a scenario does in the folder of the job before it starts. */
   before?: (target: ForeignTarget) => void;
   target?: ForeignTarget;
+  /** What the job gives the one that opens the pull request, which has no checkout. */
+  output?: string;
   ended?: { status: number | null; stdout: string; stderr: string };
 }
 const scenes = new WeakMap<ArchitectWorld, Scene>();
@@ -108,7 +111,9 @@ When('a hosted job places its target', function () {
   const current = scene(this);
   current.target = foreignTarget(current.files, head);
   current.before?.(current.target);
-  current.ended = place({ ...current.target.env, ...current.env });
+  const output = join(current.target.temp, 'output');
+  current.ended = place({ ...current.target.env, GITHUB_OUTPUT: output, ...current.env });
+  current.output = existsSync(output) ? readFileSync(output, 'utf8') : '';
 });
 
 Then('the checkout of the target is at the commit of the event and nothing of it ran', function () {
@@ -135,6 +140,7 @@ Then(
     const { temp, env } = scene(this).target!;
     const path = join(temp, 'target.json');
     assert.equal(statSync(path).mode & 0o777, 0o400);
+    assert.equal(scene(this).output, `application=${FOREIGN_APP}\n`);
     assert.deepEqual((await placed()).jobTarget(env), {
       foreign: true,
       root: join(temp, 'target'),
@@ -158,7 +164,14 @@ const own = (temp: string) => ({
 const NOWHERE = join(ROOT, 'no-such-folder');
 
 When("a hosted job of the launcher's repository places its target", function () {
-  scenes.set(this, { files: {}, env: {}, ended: place(own(NOWHERE)) });
+  const temp = mkdtempSync(join(tmpdir(), 'own-target-'));
+  const output = join(temp, 'output');
+  try {
+    const ended = place({ ...own(NOWHERE), GITHUB_OUTPUT: output });
+    scenes.set(this, { files: {}, env: {}, ended, output: readFileSync(output, 'utf8') });
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
 });
 
 When("a hosted job of the launcher's repository names a launcher", function () {
@@ -168,6 +181,7 @@ When("a hosted job of the launcher's repository names a launcher", function () {
 Then('nothing is placed and the job works on the launcher', async function () {
   const { status, stdout, stderr } = scene(this).ended!;
   assert.deepEqual([status, stdout, stderr], [0, '', '']);
+  assert.equal(scene(this).output, 'application=aos-livraison-cdeust\n');
   assert.ok(!existsSync(NOWHERE));
   const target = (await placed()).jobTarget(own(NOWHERE));
   assert.deepEqual(target, {
@@ -183,6 +197,7 @@ Then('nothing is placed and the job works on the launcher', async function () {
 });
 
 Then('the job stops with {string} and prints nothing else', function (refusal: string) {
-  const { status, stdout, stderr } = scene(this).ended!;
-  assert.deepEqual([status, stdout, stderr], [1, '', refusal + '\n']);
+  const { ended, output = '' } = scene(this);
+  const { status, stdout, stderr } = ended!;
+  assert.deepEqual([status, stdout, stderr, output], [1, '', refusal + '\n', '']);
 });
