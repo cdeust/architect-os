@@ -12,7 +12,7 @@ Feature: the checks of the commit for a maintainer are played on the bytes Git s
   Scenario: the maintainer has not moved
     When the job check of upstream-branch.yml runs on the merge of the Build
     Then the checkout of the job and its worktree hold "make.bat" as Git stores it
-    And the launcher was asked for a check, in the linked worktree at the merge
+    And the launcher was asked for a check, in the linked worktree at the merge, on no branch
     And the upstream command exited 0
     And the check "test" was played where "src/fix.ts" is fixed, "theirs.md" is there and no path of the loop is
 

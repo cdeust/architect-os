@@ -53,9 +53,13 @@ When('the job check of upstream-branch.yml runs on the merge of the Build', asyn
   const [folder, commit, ...words] = playCommand(check, workspace, process.env);
   const expected = join(work, '.claude/worktrees/upstream');
   this.state['bytes'] = [read(work), read(expected)];
-  this.state['asked'] = { place: [folder, commit], words };
+  // `HEAD` is the name of a head on no branch.
+  this.state['asked'] = {
+    place: [folder, commit, git(folder!, 'rev-parse', '--abbrev-ref', 'HEAD').trim()],
+    words,
+  };
   this.state['expected'] = {
-    place: [expected, hashOf('after')],
+    place: [expected, hashOf('after'), 'HEAD'],
     words: [
       ...['--prefix', workspace, 'run', '--silent', 'deliver', '--', '--upstream', 'check'],
       ...[VALUES.STEP, VALUES.BEFORE, VALUES.AFTER],
@@ -70,7 +74,7 @@ Then('the checkout of the job and its worktree hold "make.bat" as Git stores it'
   assert.deepEqual(this.state['bytes'], [bytes, bytes]);
 });
 
-Then('the launcher was asked for a check, in the linked worktree at the merge', function () {
+Then('the launcher was asked for a check, in the linked worktree at the merge, on no branch', function () {
   assert.deepEqual(this.state['asked'], this.state['expected']);
 });
 

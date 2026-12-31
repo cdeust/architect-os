@@ -10,12 +10,12 @@ import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 /**
  * A new worktree of `checkout`, where the sandbox takes one: `<checkout>/.claude/worktrees/<name>`.
  * @param {string} checkout @param {string} name
- * @param {{ commit: string, branch?: string }} start without a branch, its head is detached
+ * @param {{ commit: string, branch?: string }} start without a branch, git leaves its head on none
  */
 export function linkWorktree(checkout, name, { commit, branch }) {
   const worktree = join(checkout, '.claude', 'worktrees', name);
-  const head = branch === undefined ? ['--detach'] : ['-b', branch];
-  const env = machineIndependentGitEnvironment({ GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' });
+  const head = branch === undefined ? [] : ['-b', branch];
+  const env = machineIndependentGitEnvironment({ GIT_NO_LAZY_FETCH: '1' });
   // No limit of its own: the size of a project is not ours to know, and the job ends by itself.
   hostGit('worktree', checkout, ['worktree', 'add', '-q', ...head, worktree, commit], env, undefined);
   return worktree;
