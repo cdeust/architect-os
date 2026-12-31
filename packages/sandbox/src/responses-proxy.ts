@@ -152,8 +152,9 @@ class TerminalObserver {
     };
   }
   finish() {
-    this.parser.feed(this.decoder.decode());
-    if (!this.terminal) throw Error();
+    // A stream that closes before its final event was cut, even in the middle of a character.
+    if (!this.terminal) throw new CutRequest();
+    this.decoder.decode();
     return this.terminal;
   }
 }

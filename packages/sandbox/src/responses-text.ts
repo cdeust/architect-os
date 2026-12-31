@@ -1,6 +1,6 @@
 import { createParser } from 'eventsource-parser';
 import { z } from 'zod';
-import type { ModelCall } from './model-call.js';
+import { CutRequest, type ModelCall } from './model-call.js';
 import { ModelMismatch, ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
 
 const outputItem = z.discriminatedUnion('type', [
@@ -60,6 +60,45 @@ export function completedResponse<Item>(
   return answer;
 }
 
+/** The provider could not finish its answer. The host decides with `reason` what it means; no text is made from it. */
+export class FailedAnswer extends Error {
+  constructor(readonly reason: { code?: string | null; type?: string | null }) {
+    super('OPENAI_TEXT_REPLY');
+  }
+}
+
+const reason = z.object({ code: z.string().nullish(), type: z.string().nullish() });
+// `response.failed` and `error`: https://developers.openai.com/api/reference/resources/responses/streaming-events
+// The client of OpenAI also takes the reason of an `error` one level down:
+// https://github.com/openai/openai-node/blob/master/src/core/streaming.ts
+const failureSchema = z.union([
+  z
+    .object({ type: z.literal('response.failed'), response: z.object({ error: reason.catch({}) }) })
+    .transform(({ response }) => response.error),
+  z.object({ type: z.literal('error'), error: reason }).transform(({ error }) => error),
+  z.object({ type: z.literal('error'), code: z.string().nullish() }).transform(({ code }) => ({ code })),
+]);
+
+/** What the provider says of the end of an answer that is not whole, if it says anything. */
+function failureIn(bytes: Uint8Array) {
+  let failure: FailedAnswer | undefined;
+  const parser = createParser({
+    onEvent({ event, data }) {
+      let body: unknown;
+      try {
+        body = JSON.parse(data);
+      } catch {
+        return;
+      }
+      const read = failureSchema.safeParse({ type: event, ...Object(body) });
+      if (read.success) failure = new FailedAnswer(read.data);
+    },
+  });
+  // Such a stream can end in the middle of a character.
+  parser.feed(new TextDecoder().decode(bytes));
+  return failure;
+}
+
 /** The text of an answer without any tool. */
 export function readTextReply(bytes: Uint8Array, receipt: ResponseReceipt<string>) {
   const answer = completedResponse(bytes, receipt, outputItem);
@@ -111,7 +150,12 @@ export async function responsesCall<Answer>(
       },
     );
     // Interpret the bounded bytes only after the proxy has recorded the provider's usage, even on a refusal.
-    return read(Buffer.concat(chunks), receipt);
+    const bytes = Buffer.concat(chunks);
+    if (receipt.terminal === 'failed') throw failureIn(bytes);
+    return read(bytes, receipt);
+  } catch (error) {
+    // A reason that came before the cut says more than the cut.
+    throw (error instanceof CutRequest && failureIn(Buffer.concat(chunks))) || error;
   } finally {
     proxy.revoke();
   }

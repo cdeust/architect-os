@@ -107,6 +107,109 @@ async function resent() {
   assert.deepEqual(logged, []);
 }
 
+/** A stream of these events, which the server then closes, or whose connection is lost. */
+const streamOf =
+  (events, end = 'closed') =>
+  () => {
+    const text = events.map(([label, data]) => `event: ${label}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+    if (end === 'lost') return lostAfter(text)();
+    return new Response(text, { headers: { 'content-type': 'text/event-stream' } });
+  };
+const created = ['response.created', { type: 'response.created' }];
+/** The event of an answer that failed: https://developers.openai.com/api/reference/resources/responses/streaming-events */
+const failedWith = (error, used) => {
+  const usage = used && { input_tokens: 3, output_tokens: 1, total_tokens: 4 };
+  const response = { model: build, status: 'failed', error, usage: usage ?? null };
+  return ['response.failed', { type: 'response.failed', response }];
+};
+const errorOf = (event) => ['error', { type: 'error', message: accessToken, param: null, ...event }];
+/** The three ways a stage asks: Spec or a single question, the panel of a Plan, a session. */
+const entries = {
+  answer: async (host) => host.answer(build, 'p', 30),
+  panel: async (host) => (await host.reserveBatch([{ model: build, prompt: 'p' }], 30))[0](),
+  session: async (host, record = () => {}) => {
+    const input = [{ role: 'user', content: [{ type: 'input_text', text: 'p' }] }];
+    const fields = { model: build, input, tools: [], reasoning: { effort: 'high' } };
+    return host.turn(fields, 30, new AbortController().signal, record);
+  },
+};
+const everyEntry = (cases) => cases.flatMap((given) => Object.keys(entries).map((entry) => [entry, given]));
+
+/** A failure that passes, announced in a stream already open, is a cut. Its row keeps the usage that came with it. */
+async function announced() {
+  const unusable = (request) => ({ request, unusable: 'failed', inputTokens: 3, outputTokens: 1 });
+  const cases = [
+    ...['server_error', 'rate_limit_exceeded'].map((code) => [streamOf([failedWith({ code })])]),
+    [streamOf([created, failedWith({ code: 'server_error' }, 'used')]), unusable],
+    [streamOf([created, errorOf({ code: 'server_error' })])],
+    [streamOf([errorOf({ error: { code: 'server_is_overloaded', type: 'service_unavailable_error' } })])],
+    // The label of the event alone says what it is.
+    [streamOf([['error', { error: { code: 'slow_down' } }]])],
+    [streamOf([errorOf({ code: 'server_error' })], 'lost')],
+    // The server closed the stream before its final event, in good order.
+    [streamOf([created])],
+    [streamOf([])],
+    [() => new Response(Buffer.from([0x64, 0xc3]), { headers: { 'content-type': 'text/event-stream' } })],
+  ];
+  await each(everyEntry(cases), async ([entry, [failure, row = closed]]) => {
+    const env = environment('generate-openai', 'plan');
+    const { transport, tried } = failing(env, 3, [failure, failure]);
+    const host = openaiHost(env, transport);
+    const seen = [];
+    const { receipt } = await entries[entry](host, (one) => seen.push(one));
+    assert.equal(receipt.terminal, 'completed');
+    assert.equal(tried.length, 3);
+    const rows = [reserved(1), row(1), reserved(2), row(2), reserved(3), answered(3, 'resp_1')];
+    assert.deepEqual(journalOf(env), rows);
+    assert.equal(await host.ready(build), true);
+    if (entry === 'session') {
+      const used = row === unusable;
+      const tokens = seen.map(({ terminal, inputTokens }) => [terminal === 'completed', inputTokens]);
+      assert.deepEqual(tokens, [...Array(2).fill([false, used ? 3 : null]), [true, 3]]);
+    }
+  });
+  assert.deepEqual(logged, []);
+}
+
+/** Any other reason in an open stream is final, whatever ends the stream. A limit that lasts stops the host. */
+async function final() {
+  const policy = ['invalid_prompt', 'bio_policy', 'image_content_policy_violation', 'vector_store_timeout'];
+  const cases = [
+    ...policy.map((code) => streamOf([failedWith({ code })])),
+    streamOf([failedWith(null)]),
+    streamOf([failedWith({ code: null })]),
+    streamOf([failedWith({ code: 'unknown' }, 'used')]),
+    streamOf([errorOf({ code: 'ERR_SOMETHING' })]),
+    streamOf([errorOf({ code: null })]),
+    streamOf([errorOf({ code: 'invalid_prompt' })], 'lost'),
+  ];
+  await each(everyEntry(cases), async ([entry, failure]) => {
+    const env = environment('generate-openai', 'plan');
+    const { transport, tried } = failing(env, 3, [failure]);
+    const host = openaiHost(env, transport);
+    await assert.rejects(entries[entry](host), refused);
+    assert.equal(tried.length, 1);
+    assert.equal(journalOf(env).length, 2);
+    // A request that fails ends its session alone.
+    assert.equal(await host.ready(build), entry === 'session');
+  });
+  assert.deepEqual(logged, []);
+  for (const [entry, [name, failure]] of everyEntry([
+    ['HOSTED_OPENAI_CREDIT_EXHAUSTED', streamOf([errorOf({ code: 'credit_balance_exhausted' })], 'lost')],
+    ['HOSTED_OPENAI_LIMIT_REACHED', streamOf([failedWith({ code: 'project_spend_limit_exceeded' })])],
+    ['HOSTED_OPENAI_LIMIT_REACHED', streamOf([errorOf({ error: { type: 'insufficient_quota' } })])],
+  ])) {
+    logged.length = 0;
+    const env = environment('generate-openai', 'plan');
+    const { transport, tried } = failing(env, 3, [failure]);
+    const host = openaiHost(env, transport);
+    await assert.rejects(entries[entry](host), { message: name });
+    assert.deepEqual([tried.length, logged], [1, [name]]);
+    assert.equal(await host.ready(build), false);
+    assert.deepEqual(journalOf(env), [reserved(1), closed(1)]);
+  }
+}
+
 /** A limit on the rate passes: the request it refused is sent again, like one that was cut. */
 async function rates() {
   const passing = [
@@ -482,8 +585,19 @@ async function connections() {
   for (const client of [fetch, callModel]) await assert.rejects(attempt(client, url, options()), CutRequest);
 }
 
-await { resent, rates, lasting, unexplained, definitive, free, endings, waits, session, connections }[
-  trial
-]();
+await {
+  resent,
+  announced,
+  final,
+  rates,
+  lasting,
+  unexplained,
+  definitive,
+  free,
+  endings,
+  waits,
+  session,
+  connections,
+}[trial]();
 assert.deepEqual(strays, []);
 console.log(trial);

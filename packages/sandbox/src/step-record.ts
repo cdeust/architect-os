@@ -57,16 +57,17 @@ export function observedTokens(
 }
 
 /**
- * What a session of the API that reached its end can hold: answers, all metered, and requests cut before theirs, whose
- * usage is unknown. Each of those was sent again (scripts/openai-host.mjs), so the last one is an answer.
+ * What a session of the API that reached its end can hold: answers, all metered, requests cut before theirs, whose usage
+ * is unknown, and answers that failed on the side of the provider, which meters them or not. Each request without an
+ * answer was sent again (scripts/openai-host.mjs), so the last one has it.
  */
 export const answeredInFull = (receipts: readonly import('./responses-proxy.js').ResponseReceipt[]) =>
   receipts.at(-1)?.terminal === 'completed' &&
-  receipts.every(({ terminal, inputTokens, outputTokens }) =>
-    terminal === 'completed'
-      ? Boolean(inputTokens && outputTokens)
-      : terminal === 'interrupted' && inputTokens === null && outputTokens === null,
-  );
+  receipts.every(({ terminal, inputTokens, outputTokens }) => {
+    if (terminal === 'completed') return Boolean(inputTokens && outputTokens);
+    if (terminal === 'failed') return (inputTokens === null) === (outputTokens === null);
+    return terminal === 'interrupted' && inputTokens === null && outputTokens === null;
+  });
 
 export function stepRecordSchema() {
   const commit = () => z.string().regex(/^[0-9a-f]{40}$/);

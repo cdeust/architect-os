@@ -61,10 +61,10 @@ export class InMemoryResponsesHost implements ResponsesHost {
       record(receipt);
       return { id: 'resp_' + number, output, receipt };
     } catch (error) {
-      const incomplete = (error as Error).message === 'incomplete';
-      if (incomplete) record({ ...receipt, terminal: 'incomplete' });
+      const { message } = error as Error;
+      if (message === 'incomplete' || message === 'failed') record({ ...receipt, terminal: message });
       else record({ ...receipt, terminal: 'interrupted', inputTokens: null, outputTokens: null });
-      if ((error as NodeJS.ErrnoException).code === 'ECONNRESET')
+      if (message === 'failed' || (error as NodeJS.ErrnoException).code === 'ECONNRESET')
         return this.turn(fields, seconds, signal, record);
       if ((error as Error).message === 'HOSTED_OPENAI_LIMIT_REACHED') this.stopped = true;
       throw error;
@@ -78,6 +78,9 @@ export const silent: Reply = (_fields, signal) =>
 
 /** A request whose connection is lost before its answer. */
 export const cut: Reply = () => Promise.reject(Object.assign(Error('lost'), { code: 'ECONNRESET' }));
+
+/** An answer whose server failed, and that came with its usage: it is asked again. */
+export const broken: Reply = () => Promise.reject(Error('failed'));
 
 /** An answer the model could not finish: it is paid for. */
 export const short: Reply = () => Promise.reject(Error('incomplete'));
@@ -135,6 +138,18 @@ export async function responsesHostContract(
   );
   assert.equal(await passing.host.ready(ASTRA), true);
 
+  // So is one whose server failed. What it used is known when the provider says it.
+  const failing = make([broken, () => [says('again')]]);
+  receipts.length = 0;
+  assert.deepEqual((await failing.host.turn(fields, 30, going(), record)).output, [says('again')]);
+  assert.deepEqual(
+    receipts.map(({ terminal, inputTokens }) => [terminal, inputTokens === null]),
+    [
+      ['failed', false],
+      ['completed', false],
+    ],
+  );
+
   // What one request cannot finish ends its session alone.
   const refusing = make([() => Promise.reject(Error('refused')), () => [says('next')]]);
   await assert.rejects(refusing.host.turn(fields, 30, going(), record));
@@ -143,9 +158,9 @@ export async function responsesHostContract(
   assert.deepEqual(other.output, [says('next')]);
 
   // A limit of the account that lasts ends the host, for every session.
-  const failing = make([() => Promise.reject(Error('HOSTED_OPENAI_LIMIT_REACHED'))]);
-  await assert.rejects(failing.host.turn(fields, 30, going(), record));
-  assert.equal(await failing.host.ready(ASTRA), false);
-  await assert.rejects(failing.host.turn(fields, 30, going(), record));
-  assert.equal(failing.sent(), 1);
+  const ending = make([() => Promise.reject(Error('HOSTED_OPENAI_LIMIT_REACHED'))]);
+  await assert.rejects(ending.host.turn(fields, 30, going(), record));
+  assert.equal(await ending.host.ready(ASTRA), false);
+  await assert.rejects(ending.host.turn(fields, 30, going(), record));
+  assert.equal(ending.sent(), 1);
 }

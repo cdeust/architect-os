@@ -7,6 +7,12 @@ Feature: A passing failure costs the request it cut, not the session that asked 
   Scenario: A cut request is closed with an unknown usage, then sent again on its own reservation
     Then a cut request on the OpenAI host passes the "resent" trial
 
+  Scenario: A passing failure announced in an open stream, or a stream closed before its final event, is a cut too
+    Then a cut request on the OpenAI host passes the "announced" trial
+
+  Scenario: Any other reason given in an open stream is final, and a limit of the account there ends the host
+    Then a cut request on the OpenAI host passes the "final" trial
+
   Scenario: A limit on the rate passes, and its request is sent again
     Then a cut request on the OpenAI host passes the "rates" trial
 

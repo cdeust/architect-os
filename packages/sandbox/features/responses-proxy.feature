@@ -29,7 +29,7 @@ Feature: The host relays the native Responses protocol
       | wire           | result             |
       | failed         | failed             |
       | incomplete     | incomplete         |
-      | cut            | RESPONSES_STREAM   |
+      | cut            | MODEL_REQUEST_CUT  |
       | wrong model    | RESPONSES_MODEL    |
       | invalid usage  | RESPONSES_STREAM   |
       | token excess   | RESPONSES_BUDGET   |
@@ -69,7 +69,8 @@ Feature: The host relays the native Responses protocol
       | completed without usage | interrupted |
       | invalid UTF8           | interrupted |
       | interrupted body       | interrupted |
-      | orphan terminal bytes  | interrupted |
+      | orphan terminal bytes  | cut         |
+      | end in a character     | cut         |
       | unknown extension      | completed   |
       | trailing invalid UTF8  | interrupted |
 

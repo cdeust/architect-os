@@ -201,12 +201,13 @@ Then(
   async function (kind: string, result: string) {
     const f = fixture(kind);
     const run = () => f.proxy.relay(f.request, f.downstream);
-    if (result.startsWith('RESPONSES_')) await assert.rejects(run(), { message: result });
+    const refused = /^[A-Z]/.test(result);
+    if (refused) await assert.rejects(run(), { message: result });
     else assert.equal((await run()).terminal, result);
     assert.equal(f.log.length, 1);
     assert.equal(
       f.log[0]!.terminal,
-      kind === 'token excess' ? 'completed' : result.startsWith('RESPONSES_') ? 'interrupted' : result,
+      kind === 'token excess' ? 'completed' : refused ? 'interrupted' : result,
     );
     await assert.rejects(run(), { message: 'RESPONSES_TOKEN' });
     assert.equal(f.sent(), 1);
@@ -267,6 +268,7 @@ Then('the proxy observes the {string} fixture as {string}', async function (kind
     'trailing invalid UTF8': Buffer.concat([Buffer.from(ok), Buffer.from([0xc3])]),
     'interrupted body': '',
     'orphan terminal bytes': ok.trimEnd(),
+    'end in a character': Buffer.from([0x64, 0xc3]),
     'unknown extension':
       'event: vendor.future\ndata: opaque signature\n\ndata: [DONE]\n\ndata: null\n\n' + ok,
   };
@@ -290,18 +292,20 @@ Then('the proxy observes the {string} fixture as {string}', async function (kind
   const f = fixture();
   f.proxy.revoke();
   const attempt = proxy.relay({ ...f.request, token: proxy.token }, f.downstream);
-  if (expected === 'interrupted') await assert.rejects(attempt, { message: 'RESPONSES_STREAM' });
+  // A stream that closes before its final event was cut. Anything wrong in what came is refused.
+  const refusal = { interrupted: 'RESPONSES_STREAM', cut: 'MODEL_REQUEST_CUT' }[expected];
+  if (refusal) await assert.rejects(attempt, { message: refusal });
   else assert.equal((await attempt).terminal, expected);
   assert.deepEqual(receipts, [
     {
       model,
       request: 1,
-      terminal: expected,
+      terminal: refusal ? 'interrupted' : expected,
       inputTokens: expected === 'completed' ? 3 : null,
       outputTokens: expected === 'completed' ? 2 : null,
     },
   ]);
-  if (expected !== 'interrupted') assert.deepEqual(Buffer.concat(f.observed), raw);
+  if (!refusal) assert.deepEqual(Buffer.concat(f.observed), raw);
   proxy.revoke();
 });
 

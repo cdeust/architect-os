@@ -526,7 +526,10 @@ Then(
     const whole = { ...first.receipts[0], request: 2 };
     checkProof(await verified({ receipts: [lost, whole] }));
     await refused({ receipts: [first.receipts[0], { ...lost, request: 2 }] });
-    await refused({ receipts: [{ ...lost, terminal: 'failed' }, whole] });
+    // So was an answer that failed on the side of the provider, metered or not.
+    checkProof(await verified({ receipts: [{ ...lost, terminal: 'failed' }, whole] }));
+    checkProof(await verified({ receipts: [{ ...first.receipts[0], terminal: 'failed' }, whole] }));
+    await refused({ receipts: [{ ...lost, terminal: 'incomplete' }, whole] });
     await refused({ billing: 'subscription' });
     for (const backend of localBackends) {
       await refused({ backend });

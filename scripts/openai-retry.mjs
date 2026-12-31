@@ -56,6 +56,9 @@ const lasting = new Map([
   ['organization_usage_limit_exceeded', reached],
 ]);
 const passing = new Set(['rate_limit_exceeded', 'slow_down']);
+/** The public name of a limit that lasts. */
+const lastingLimit = ({ code, type }) =>
+  lasting.get(code) ?? (type === 'insufficient_quota' ? reached : undefined);
 
 /** The error a 429 describes, read within `bytes`. Cut, too long or not of this form, it says nothing. */
 async function errorOf(response, bytes) {
@@ -79,11 +82,23 @@ async function errorOf(response, bytes) {
  * `explained` is false when nothing says which of the two it is. Its text never leaves this function.
  */
 export async function limitOf(response, bytes) {
-  const { code, type } = await errorOf(response, bytes);
+  const error = await errorOf(response, bytes);
   const { headers } = response;
-  const lasts = type === 'insufficient_quota' || headers.get('x-should-retry') === 'false';
-  const name = lasting.get(code) ?? (lasts ? reached : undefined);
-  return { name, cut: new CutRequest(askedWait(headers)), explained: passing.has(code) };
+  const name = lastingLimit(error) ?? (headers.get('x-should-retry') === 'false' ? reached : undefined);
+  return { name, cut: new CutRequest(askedWait(headers)), explained: passing.has(error.code) };
+}
+
+/**
+ * What a failure means when the API announces it in a stream it had already opened. The limits are those of a 429. An
+ * error of the server or an overload passes, as it does before the stream. Any other code, or none, is final: a prompt,
+ * an image or a policy that is refused would be refused again, and each attempt can be paid for.
+ * https://developers.openai.com/api/reference/resources/responses/streaming-events (`response.failed`, `error`)
+ * https://developers.openai.com/api/docs/guides/rate-limits, "Handle rapid traffic increases and model overload"
+ */
+export function failureOf(reason) {
+  const { code } = reason;
+  const passes = passing.has(code) || code === 'server_error' || code === 'server_is_overloaded';
+  return { name: lastingLimit(reason), cut: passes ? new CutRequest() : undefined };
 }
 
 async function* carried(body, signal) {

@@ -82,12 +82,21 @@ function scripted(env, replies, options = {}) {
   return server(env, options);
 }
 
+/** An answer whose server failed, with its usage. */
+const failedStream = () => {
+  const usage = { input_tokens: 3, output_tokens: 2, total_tokens: 5 };
+  const response = { model: build, status: 'failed', error: { code: 'server_error' }, usage };
+  const headers = { 'content-type': 'text/event-stream' };
+  return new Response(`data: ${JSON.stringify({ type: 'response.failed', response })}\n\n`, { headers });
+};
+
 async function contract() {
   await responsesHostContract((replies) => {
     const env = environment('build-openai', 'build');
     const { transport, answers } = scripted(env, replies);
-    // The API says with a 429 what the port in memory says with a name.
+    // The API says with a 429 or in its stream what the port in memory says with a name.
     const said = (error) => {
+      if (error.message === 'failed') return failedStream();
       if (error.message !== 'HOSTED_OPENAI_LIMIT_REACHED') throw error;
       return capped();
     };

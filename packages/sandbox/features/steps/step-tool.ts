@@ -2210,6 +2210,21 @@ Then('the Step admits native review fixture {string}', async function (kind: str
           responses: [lostRequest(first), { ...first, request: 2 }],
           usage: { inputTokens: null, outputTokens: null },
         },
+        // An answer that failed on the side of the provider was asked again, metered or not.
+        {
+          responses: [
+            { ...lostRequest(first), terminal: 'failed' },
+            { ...first, request: 2 },
+          ],
+          usage: { inputTokens: null, outputTokens: null },
+        },
+        {
+          responses: [
+            { ...first, terminal: 'failed' },
+            { ...first, request: 2 },
+          ],
+          usage: doubled,
+        },
         {
           completed: false,
           sessionId: undefined,
@@ -2245,18 +2260,20 @@ Then('the Step admits native review fixture {string}', async function (kind: str
         ...[
           [first, lostRequest({ ...first, request: 2 })],
           [
-            { ...lostRequest(first), terminal: 'failed' },
+            { ...lostRequest(first), terminal: 'incomplete' },
             { ...first, request: 2 },
           ],
         ].map((sent) => ({ responses: sent, usage: { inputTokens: null, outputTokens: null } })),
         // A request that was cut has no usage: half of one is no observation.
-        ...(['inputTokens', 'outputTokens'] as const).map((tokens) => ({
-          responses: [
-            { ...lostRequest(first), [tokens]: first[tokens] },
-            { ...first, request: 2 },
-          ],
-          usage: { inputTokens: null, outputTokens: null, [tokens]: doubled[tokens] },
-        })),
+        ...(['inputTokens', 'outputTokens'] as const).flatMap((tokens) =>
+          (['interrupted', 'failed'] as const).map((terminal) => ({
+            responses: [
+              { ...lostRequest(first), terminal, [tokens]: first[tokens] },
+              { ...first, request: 2 },
+            ],
+            usage: { inputTokens: null, outputTokens: null, [tokens]: doubled[tokens] },
+          })),
+        ),
         // Every answer of a session that ended is metered, not the last one alone.
         ...(['inputTokens', 'outputTokens'] as const).flatMap((tokens) => [
           {

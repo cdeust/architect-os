@@ -9,6 +9,7 @@ import { callModel, CutRequest } from '../packages/sandbox/dist/src/model-call.j
 import { readTurn } from '../packages/sandbox/dist/src/responses-conversation.js';
 import { ModelMismatch } from '../packages/sandbox/dist/src/responses-proxy.js';
 import {
+  FailedAnswer,
   readTextReply,
   responsesBody,
   responsesCall,
@@ -16,7 +17,7 @@ import {
 } from '../packages/sandbox/dist/src/responses-text.js';
 import { StateJournal } from '../packages/sandbox/dist/src/state-journal.js';
 import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
-import { attempt, identityReply, limitOf, patience, untilServed } from './openai-retry.mjs';
+import { attempt, failureOf, identityReply, limitOf, patience, untilServed } from './openai-retry.mjs';
 import { acceptedJson, identifier, workloadIdentity } from './openai-wif.mjs';
 
 const api = 'https://api.openai.com/v1/responses';
@@ -192,12 +193,15 @@ export function openaiHost(env, transport = hosted) {
     const response = await attempt(transport, url, { ...options, signal });
     if (response.status !== 429) return response;
     const { name, cut, explained } = await limitOf(response, bytes);
-    // The first limit that lasts is said once, for every member of a panel, whose other requests it cuts.
+    stopAt(name, signal);
+    unexplained ||= !explained;
+    throw cut;
+  }
+  /** Ends the host at a limit that lasts, if this is the name of one. */
+  function stopAt(name, signal) {
+    // The first one is said once, for every member of a panel, whose other requests it cuts.
     signal.throwIfAborted();
-    if (name === undefined) {
-      unexplained ||= !explained;
-      throw cut;
-    }
+    if (name === undefined) return;
     stop.abort();
     limit = name;
     // The callers of Spec and Plan replace the name.
@@ -239,18 +243,26 @@ export function openaiHost(env, transport = hosted) {
   }
 
   /** The one answer a reservation pays for. The proxy observes its usage before any interpretation. */
-  const submit = ({ fields, bearer }, seconds, expiry, read, record) =>
-    responsesCall(
-      {
-        model: fields.model,
-        budget: { seconds, bytes },
-        access: async () => bearer,
-        record,
-        upstream: (url, options) => send(url, options, expiry),
-      },
-      responsesBody({ ...fields, service_tier: 'default' }),
-      read,
-    );
+  async function submit({ fields, bearer }, seconds, expiry, read, record) {
+    try {
+      return await responsesCall(
+        {
+          model: fields.model,
+          budget: { seconds, bytes },
+          access: async () => bearer,
+          record,
+          upstream: (url, options) => send(url, options, expiry),
+        },
+        responsesBody({ ...fields, service_tier: 'default' }),
+        read,
+      );
+    } catch (error) {
+      if (!(error instanceof FailedAnswer)) throw error;
+      const { name, cut } = failureOf(error.reason);
+      stopAt(name, going(expiry));
+      throw cut ?? error;
+    }
+  }
 
   // What a request of Spec or Plan cannot finish ends the host, under one name for every caller. In a session, it ends
   // that session alone: the host still serves the next one, unless a limit, the journal or another model stopped it.
@@ -273,10 +285,10 @@ export function openaiHost(env, transport = hosted) {
 
   /**
    * Sends a reserved request until it is answered. One that was cut may have been served, and OpenAI does not say that one
-   * refused for its rate used nothing: its reservation is closed with an unknown usage, and the request is sent again on a
-   * new one. Nothing has been done with what came of its answer, so no tool call can be played twice. The turn, its session
-   * and the declaration are what ends it. The declaration is read before each attempt: a panel can hold a turn for as long
-   * as it wants.
+   * refused for its rate used nothing: its reservation is closed with an unknown usage, or with the one that came with the
+   * failure of its answer, and the request is sent again on a new one. Nothing has been done with what came of its answer,
+   * so no tool call can be played twice. The turn, its session and the declaration are what ends it. The declaration is
+   * read before each attempt: a panel can hold a turn for as long as it wants.
    */
   async function answered(prepared, request, { seconds, expiry, read, record = () => {}, session }) {
     const pause = patience(going(expiry));
