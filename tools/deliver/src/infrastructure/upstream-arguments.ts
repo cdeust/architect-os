@@ -1,7 +1,7 @@
 import { quoted } from '@architect-os/sandbox';
 import { isStepName } from '@architect-os/sandbox/step-record';
 import { z } from 'zod';
-import type { checkUpstream, createUpstream } from '../application/propose-upstream.js';
+import { MISPLACED, type checkUpstream, type createUpstream } from '../application/propose-upstream.js';
 import type { BuildMerge } from '../application/upstream-commit.js';
 
 /** The merged Build a job of upstream-branch.yml works on. */
@@ -57,5 +57,7 @@ export function upstreamLine(result: Result): string {
   if ('reason' in result) return [result.reason, ...(result.files ? [named(result.files)] : [])].join(' : ');
   if ('link' in result) return result.link;
   const { commit, moved } = result;
-  return moved.length === 0 ? commit : `${commit}, on another version of the maintainer: ${named(moved)}`;
+  return moved.length === 0
+    ? commit
+    : `${commit}, on another version of the maintainer: ${named(moved)}. ${MISPLACED}`;
 }

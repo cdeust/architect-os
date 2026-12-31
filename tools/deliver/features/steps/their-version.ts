@@ -193,10 +193,6 @@ Then('the proposal says that the maintainer has another version of the file', fu
   assert.deepEqual(scene(this).moved, [FILE]);
 });
 
-Then('the proposal says that the maintainer has another version of {string}', function (path: string) {
-  assert.deepEqual(scene(this).moved, [path]);
-});
-
 Then('the proposal says nothing of the versions of the maintainer', function () {
   assert.deepEqual(scene(this).moved, []);
 });

@@ -34,7 +34,7 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
       Given a <adapter> target whose merged Build changes a file from "<before>" to "<after>", at the maintainer's "<after>"
       When the commit is tested
       Then only the other file of the change is proposed
-      And the proposal says that the maintainer has another version of the file
+      And the proposal says nothing of the versions of the maintainer
 
       Examples:
         | adapter   | case    | before  | after      |
@@ -110,11 +110,11 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
         | they changed it under its old name  | changed "old.ts"            | old.ts         |
         | they have another file of its name  | added "new.ts"              | new.ts         |
 
-    Scenario: a file both renamed, each to its own name, keeps both names, and the operator is told to read it
+    Scenario: a file both renamed, each to its own name, keeps both names, and the old one is not named: no branch holds it
       Given a git target whose merged Build renames "old.ts" to "new.ts", and a maintainer who renamed "old.ts" "other.ts"
       When the commit is tested
       Then the proposal changes "new.ts" alone
-      And the proposal says that the maintainer has another version of "old.ts"
+      And the proposal says nothing of the versions of the maintainer
 
     Scenario Outline: a file of theirs is where the change needs <needs> (<adapter>)
       Given a <adapter> target whose merged Build adds "<added>", and a maintainer who added "<theirs>"
@@ -191,7 +191,7 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
 
   Rule: the operator is told where the maintainer had moved
 
-    Scenario: the link says which files to read again
+    Scenario: the link says which files of the branch to read again, and what to look for in them
       Given an in-memory target whose merged Build changes a file from "a b c d e" to "a B c d e", at the maintainer's "a b c d E"
       And the maintainer changed the other file as the Build did
       When the commit is tested
@@ -200,7 +200,7 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
         """
         The branch `fix-step` holds this change alone, on `master` of maintainer/project. [Open the pull request](https://github.com/maintainer/project/compare/master...operator:fix-step?quick_pull=1&title=Fix%20%28all%29%20the%20%22parser%22%20%26%20co): you write its text, and the maintainer decides.
 
-        The maintainer's branch no longer held the version of these files that was reviewed: `<src/file.ts>`, `<src/other.ts>`. The reviewed difference was put on their version without a conflict, and the checks passed on the result. Read them on the branch before you open the pull request.
+        The maintainer's branch no longer held the version of these files that was reviewed: `<src/file.ts>`. The reviewed difference was put on their version without a conflict, and the checks passed on the result. A reviewed line can now stand under the wrong heading or the wrong version, such as in the notes of a release they published since. Look for one in each file, on the branch, before you open the pull request.
         """
 
   Rule: a generated file is judged by the check that generates it again

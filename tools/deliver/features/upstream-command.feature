@@ -48,7 +48,7 @@ Feature: the two commands of upstream-branch.yml prepare the branch for a mainta
     And the commit follows "theirs" of the maintainer, and holds "a B c d E" in "docs/a.md"
     And the summary of the job is:
       """
-      check: <commit>, on another version of the maintainer: `"docs/a.md"`, `"docs/b.md"`
+      check: <commit>, on another version of the maintainer: `"docs/a.md"`, `"docs/b.md"`. A reviewed line can now stand under the wrong heading or the wrong version, such as in the notes of a release they published since.
       """
     When the upstream command "create step <before> <after> 7 <base> <commit>" runs with a token in GH_TOKEN
     Then the upstream command exited 0

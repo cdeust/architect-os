@@ -15,7 +15,7 @@ export interface ProposedCommit {
   readonly base: string;
   /** The paths it changes, in the order of git. */
   readonly files: readonly string[];
-  /** The paths of the reviewed change whose version at the maintainer's is not the one that was reviewed. */
+  /** The paths among them whose version at the maintainer's was not the reviewed one: it now has the reviewed lines. */
   readonly moved: readonly string[];
 }
 
@@ -39,7 +39,6 @@ function changesOn(
   assembly: Assembly,
 ): { readonly changes: readonly TreeChange[]; readonly moved: readonly string[] } | Refused {
   const apart = new Map(assembly.changes(base, before).map((change) => [change.path, change.before]));
-  const moved = pathsOf(reviewed).filter((path) => apart.has(path));
   const blocked = new Set(obstructed(reviewed, theirs));
   const changes = reviewed.map((change) => {
     const { path } = change;
@@ -52,7 +51,8 @@ function changesOn(
   const left = (changes as readonly TreeChange[]).filter(
     ({ before: held, after }) => !isDeepStrictEqual(held, after),
   );
-  return left.length === 0 ? { reason: 'le mainteneur a déjà ce changement' } : { changes: left, moved };
+  if (left.length === 0) return { reason: 'le mainteneur a déjà ce changement' };
+  return { changes: left, moved: pathsOf(left).filter((path) => apart.has(path)) };
 }
 
 /**
