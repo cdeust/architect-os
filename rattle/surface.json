@@ -123,6 +123,8 @@
   "packages/sandbox/src/target-skills.ts",
   "packages/sandbox/src/tool.ts",
   "packages/sandbox/src/tree-fingerprint.ts",
+  "plugins/architect-os/templates/target/.github/workflows/intent-delivery.yml",
+  "plugins/architect-os/templates/target/.github/workflows/loop-stage.yml",
   "rattle",
   "scripts/build-bundle.mjs",
   "scripts/build-passes.mjs",
