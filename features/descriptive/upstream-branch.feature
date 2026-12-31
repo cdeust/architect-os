@@ -1,8 +1,8 @@
 Feature: the workflow that prepares the branch for a maintainer keeps the code of the project away from what can write
   Journal §506. A target calls .github/workflows/upstream-branch.yml, pinned to a commit, on a push of its default branch.
   The code of the project runs in the job `check` alone, which holds no secret and a token that can only read; the job
-  `push` can write and runs none of that code. Each rule has a broken copy refused, and the commands of the two jobs are
-  played in a shell with a real git.
+  `push` can write and runs none of that code. Each rule has a broken copy refused, and the command of `push` is played in
+  a shell with a real git; the one of `check` is in features/repository/upstream-worktree.feature.
 
   Scenario: the committed workflow holds every rule
     Then upstream-branch.yml holds every rule of the branch for a maintainer
@@ -35,12 +35,11 @@ Feature: the workflow that prepares the branch for a maintainer keeps the code o
       | whose push goes on when the checks failed                  | the push waits for the checks                             |
       | whose push does not wait for the checks                    | the push waits for the checks                             |
       | whose checks run for a push that is no Build               | the checks are of a merged Build                          |
+      | whose checkout reads the attributes of the target          | no Git reads the attributes of the target                 |
+      | whose push reads the attributes of the target              | no Git reads the attributes of the target                 |
+      | whose worktree is made by the Git of the machine           | no Git reads the attributes of the target                 |
       | that stops the preparation of a large target               | no job sets a limit of time                               |
 
-  Scenario: the command of the job check works in a linked worktree of the target, from the launcher
-    When the shell of the job "check" plays its command over a checkout of a target
-    Then the launcher was asked, in the linked worktree at the merge, for "check demo <before> <after>"
-
   Scenario: the command of the job push works in the checkout of the target, from the launcher
-    When the shell of the job "push" plays its command over a checkout of a target
+    When the shell of the job push plays its command over a checkout of a target
     Then the launcher was asked, in the checkout of the target, for "create demo <before> <after> 7 <base> <commit>"

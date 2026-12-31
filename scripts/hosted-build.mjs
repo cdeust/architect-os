@@ -19,6 +19,7 @@ import { publishStepInputs } from '../tools/plan/dist/src/infrastructure/publish
 import { settingsForLauncher } from './planning-launcher.mjs';
 import { approvedSourceFiles } from './openai-agent.mjs';
 import { jobTarget } from './hosted-target.mjs';
+import { linkWorktree } from './linked-worktree.mjs';
 import { fetchRevision } from './stage-revision.mjs';
 
 const api = 'https://api.github.com';
@@ -129,7 +130,7 @@ export async function admitHostedBuild(delivered) {
     git(root, fetchRevision(address, execution_sha), tokenConfiguration({ address, token: access.token }));
     // The ephemeral checkout's detached SHA need not have a tracking ref.
     git(root, ['update-ref', '--no-deref', 'refs/remotes/origin/' + destination, main]);
-    git(root, ['worktree', 'add', '-q', '-b', 'step/' + step, worktree, execution_sha]);
+    linkWorktree(root, step, { commit: execution_sha, branch: 'step/' + step });
   } catch {
     throw Error('BUILD_CHECKOUT_FAILED');
   }

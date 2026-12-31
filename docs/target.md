@@ -110,6 +110,8 @@ The files of the target are text the loop did not write. Its code runs in three 
 
 Both preparations are one code and follow the same rules. A command that fails stops the job (`TARGET_PREPARATION_FAILED`), so does an environment that is not there at the end (`TARGET_ENVIRONMENT_ABSENT`), and so does a command that changes a file the project follows (`TARGET_PREPARATION_CHANGED_FILES`): that change would be tested and be in no commit.
 
+In all three places the files are the bytes Git stores. The loop reads no `.gitattributes`: a file you see with the line ends of Windows can have others there, and a file kept by Git LFS is its pointer.
+
 An installed package can make a check say it passed. It cannot reach a secret nor change what is published. The independent review, the CI of the project and your own merge come after it.
 
 ## Move to another commit of Architect OS

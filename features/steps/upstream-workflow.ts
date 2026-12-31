@@ -6,6 +6,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
+import { closedGitOptions } from '@architect-os/sandbox/git-closed';
+import type { ArchitectWorld } from '../support/world.js';
 import { ROOT, stored, Then, When } from './helpers.js';
 import { placeTarget } from './loop-jobs.js';
 
@@ -17,7 +19,7 @@ interface Step {
   with?: Record<string, unknown>;
   env?: Record<string, string>;
 }
-interface Job {
+export interface Job {
   if?: string;
   needs?: string | string[];
   environment?: string;
@@ -31,7 +33,7 @@ interface Workflow {
   jobs: Record<'decide' | 'check' | 'push', Job>;
 }
 
-const committed = (): Workflow =>
+export const committed = (): Workflow =>
   parse(readFileSync(join(ROOT, '.github/workflows/upstream-branch.yml'), 'utf8')) as Workflow;
 
 /** The commands every job starts with: the launcher, installed from its lockfile. */
@@ -63,8 +65,17 @@ const TARGET = {
   'persist-credentials': false,
 };
 
-const checkouts = (job: Job) =>
-  job.steps.filter((step) => step.uses?.startsWith('actions/checkout@')).map((step) => step.with!);
+const checkoutSteps = (job: Job) => job.steps.filter((step) => step.uses?.startsWith('actions/checkout@'));
+const checkouts = (job: Job) => checkoutSteps(job).map((step) => step.with!);
+/** The step that brings the target, after the one of the launcher. */
+export const targetCheckout = (job: Job): Step => checkoutSteps(job)[1]!;
+
+const commandsOf = (job: Job): string[] => job.steps.flatMap(({ run }) => (run === undefined ? [] : [run]));
+
+/** The empty tree the closed Git of the host reads attributes from (packages/sandbox/git-closed.json). */
+const ATTRIBUTES = closedGitOptions()
+  .find((option) => option.startsWith('--attr-source='))!
+  .replace('--attr-source=', '');
 
 /** The places of the file that name the token of the job, or a secret. */
 function tokenPlaces({ jobs }: Workflow): string[] {
@@ -128,12 +139,23 @@ const RULES: Readonly<Record<string, (workflow: Workflow) => void>> = {
     for (const job of [jobs.check, jobs.push]) assert.deepEqual(checkouts(job).slice(1), [TARGET]);
   },
   'the commands of the job push': ({ jobs }) => {
-    const runs = (job: Job) => job.steps.flatMap(({ run }) => (run === undefined ? [] : [run]));
+    const runs = commandsOf;
     assert.deepEqual(runs(jobs.push).slice(0, -1), [...INSTALL, ...COMMANDS.push]);
     assert.deepEqual(runs(jobs.decide), [...INSTALL, ...COMMANDS.decide]);
     assert.match(
       runs(jobs.push).at(-1)!,
       /^\.\/aos -- bash -e -o pipefail <<'ADMITTED'\ncd target\nnpm [^\n]* --upstream create [^\n]*\nADMITTED\n$/,
+    );
+  },
+  // Git writes other bytes than its objects where an attribute of the project says so: the line ends of a file, a filter.
+  'no Git reads the attributes of the target': ({ jobs }) => {
+    for (const job of [jobs.check, jobs.push])
+      assert.deepEqual(targetCheckout(job).env, { GIT_ATTR_SOURCE: ATTRIBUTES });
+    // The programs of the launcher alone start Git, by its closed options.
+    assert.doesNotMatch(Object.values(jobs).flatMap(commandsOf).join('\n'), /^\s*git\b/m);
+    assert.match(
+      commandsOf(jobs.check).at(-1)!,
+      /^node --import tsx scripts\/upstream-worktree\.mjs target$/m,
     );
   },
   // How long a target takes is not ours to know: the limit GitHub sets on every job is the only one.
@@ -190,6 +212,14 @@ const BREAKS: Readonly<Record<string, (workflow: Workflow) => void>> = {
     void (jobs.push.steps.at(-1)!.run = jobs.check.steps.at(-1)!.run!),
   'whose push goes on when the checks failed': ({ jobs }) => void (jobs.push.if = 'always()'),
   'whose push does not wait for the checks': ({ jobs }) => void (jobs.push.needs = 'decide'),
+  'whose checkout reads the attributes of the target': ({ jobs }) =>
+    void delete targetCheckout(jobs.check).env,
+  'whose push reads the attributes of the target': ({ jobs }) => void delete targetCheckout(jobs.push).env,
+  'whose worktree is made by the Git of the machine': ({ jobs }) => {
+    const last = jobs.check.steps.at(-1)!;
+    const plain = 'git -C target worktree add --detach .claude/worktrees/upstream';
+    last.run = last.run!.replace(/^node .*upstream-worktree.*$/m, plain);
+  },
   'that stops the preparation of a large target': ({ jobs }) => {
     Object.assign(jobs.push, { 'timeout-minutes': 10 });
   },
@@ -216,7 +246,7 @@ Then(
 
 // The commands of the two jobs, played.
 
-const VALUES = {
+export const VALUES = {
   STEP: 'demo',
   BEFORE: 'b'.repeat(40),
   AFTER: 'a'.repeat(40),
@@ -225,9 +255,40 @@ const VALUES = {
   COMMIT: 'd'.repeat(40),
 };
 
-When('the shell of the job {string} plays its command over a checkout of a target', function (name: string) {
+/**
+ * The last command of a job, in the shell GitHub gives a step that names none, over the launcher and its `target`. What
+ * it asks the launcher, at the end, is answered: the folder it is asked in, the commit there, and the words.
+ * source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
+ */
+export function playCommand(job: Job, workspace: string, own: NodeJS.ProcessEnv = {}): string[] {
+  const programs = {
+    aos: '#!/bin/sh\n[ "$1" = -- ] && shift && exec "$@"\n',
+    npm: '#!/bin/sh\n{ pwd -P; git rev-parse HEAD; printf "%s\\n" "$@"; } > "$GITHUB_WORKSPACE/asked"\n',
+  };
+  for (const [name, text] of Object.entries(programs))
+    writeFileSync(join(workspace, name), text, { mode: 0o755 });
+  const step = job.steps.at(-1)!;
+  const given = Object.keys(step.env!).filter((variable) => variable !== 'GH_TOKEN');
+  const env = Object.fromEntries(
+    given.map((variable) => [variable, VALUES[variable as keyof typeof VALUES]]),
+  );
+  const { status, stderr } = spawnSync('bash', ['-e', '-c', step.run!], {
+    cwd: workspace,
+    encoding: 'utf8',
+    env: { ...own, PATH: `${workspace}:${process.env['PATH']}`, GITHUB_WORKSPACE: workspace, ...env },
+  });
+  assert.equal(status, 0, stderr);
+  return readFileSync(join(workspace, 'asked'), 'utf8').trimEnd().split('\n');
+}
+
+export function newWorkspace(world: ArchitectWorld): string {
   const workspace = realpathSync(mkdtempSync(join(tmpdir(), 'aos-upstream-')));
-  this.cleanups.push(() => rmSync(workspace, { recursive: true, force: true }));
+  world.cleanups.push(() => rmSync(workspace, { recursive: true, force: true }));
+  return workspace;
+}
+
+When('the shell of the job push plays its command over a checkout of a target', function () {
+  const workspace = newWorkspace(this);
   const target = join(workspace, 'target');
   mkdirSync(target);
   const git = (...args: string[]) => {
@@ -238,47 +299,20 @@ When('the shell of the job {string} plays its command over a checkout of a targe
   };
   git('init', '--quiet');
   git('commit', '--quiet', '--allow-empty', '--message', 'merge');
-  const programs = {
-    aos: '#!/bin/sh\n[ "$1" = -- ] && shift && exec "$@"\n',
-    npm: '#!/bin/sh\n{ pwd -P; git rev-parse HEAD; printf "%s\\n" "$@"; } > "$GITHUB_WORKSPACE/asked"\n',
-  };
-  for (const [name, text] of Object.entries(programs))
-    writeFileSync(join(workspace, name), text, { mode: 0o755 });
-  const step = committed().jobs[name as 'check' | 'push'].steps.at(-1)!;
-  const given = Object.keys(step.env!).filter((variable) => variable !== 'GH_TOKEN');
-  const env = Object.fromEntries(
-    given.map((variable) => [variable, VALUES[variable as keyof typeof VALUES]]),
-  );
-  // The shell GitHub gives a step that names none.
-  // source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idstepsshell
-  const { status, stderr } = spawnSync('bash', ['-e', '-c', step.run!], {
-    cwd: workspace,
-    encoding: 'utf8',
-    env: { PATH: `${workspace}:${process.env['PATH']}`, GITHUB_WORKSPACE: workspace, ...env },
-  });
-  assert.equal(status, 0, stderr);
-  this.state['asked'] = readFileSync(join(workspace, 'asked'), 'utf8').trimEnd().split('\n');
+  this.state['asked'] = playCommand(committed().jobs.push, workspace);
   this.state['workspace'] = workspace;
   this.state['merge'] = git('rev-parse', 'HEAD');
 });
 
 Then(
-  /^the launcher was asked, in the (linked worktree at the merge|checkout of the target), for "([^"]*)"$/,
-  function (place: string, asked: string) {
+  'the launcher was asked, in the checkout of the target, for "create demo <before> <after> 7 <base> <commit>"',
+  function () {
     const workspace = stored<string>(this, 'workspace');
-    const folder = place.startsWith('linked') ? 'target/.claude/worktrees/upstream' : 'target';
-    const places = {
-      '<before>': VALUES.BEFORE,
-      '<after>': VALUES.AFTER,
-      '<base>': VALUES.BASE,
-      '<commit>': VALUES.COMMIT,
-    };
-    const words = Object.entries(places).reduce((line, [name, hash]) => line.replace(name, hash), asked);
     assert.deepEqual(stored<string[]>(this, 'asked'), [
-      join(workspace, folder),
+      join(workspace, 'target'),
       stored<string>(this, 'merge'),
-      ...['--prefix', workspace, 'run', '--silent', 'deliver', '--', '--upstream'],
-      ...words.split(' '),
+      ...['--prefix', workspace, 'run', '--silent', 'deliver', '--', '--upstream', 'create'],
+      ...['demo', VALUES.BEFORE, VALUES.AFTER, '7', VALUES.BASE, VALUES.COMMIT],
     ]);
   },
 );

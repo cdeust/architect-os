@@ -26,6 +26,8 @@ const address = (repository: string): string => `https://github.com/${repository
 export interface Scene {
   readonly root: string;
   readonly gitProgram: string;
+  /** Where the command is asked, when it is not the checkout of the target. */
+  worktree?: string;
   readonly answers: string;
   /** What the description of the target says at the commit before the merge; undefined when there is none. */
   description: Record<string, unknown> | undefined;
@@ -235,7 +237,7 @@ export async function runCommand(world: DeliverWorld, text: string, token: strin
   const env: Record<string, string | undefined> = {
     ...process.env,
     ...locale,
-    INIT_CWD: work,
+    INIT_CWD: s.worktree ?? work,
     RUNNER_TEMP: s.root,
   };
   // A token of the machine that runs the suite is not one of the scenario.
