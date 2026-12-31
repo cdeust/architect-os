@@ -64,6 +64,13 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | that a target calls without naming a launcher |
       | whose decision reads a target nothing placed |
       | whose Build does not name the launcher it places a target for |
+      | whose preparation of a target holds the subscription |
+      | whose preparation of a target is told the token of its job |
+      | whose preparation of a target enters an environment |
+      | whose preparation of a target can write its repository |
+      | that installs a target in the job that holds the subscription |
+      | that builds a target whose preparation failed |
+      | whose Build takes the environment of no digest |
       | that hides the launcher from the delivery of a Build |
       | that hides the launcher from the delivery of a Spec |
       | that keeps the credentials          |

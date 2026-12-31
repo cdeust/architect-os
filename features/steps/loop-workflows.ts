@@ -16,7 +16,7 @@ import {
   placeTarget,
   type Job,
 } from './loop-jobs.js';
-import { assertBuildCaller, assertBuildJob } from './build-jobs.js';
+import { assertBuildCaller, assertBuildJob, assertPrepareJob } from './build-jobs.js';
 
 interface Workflow {
   name?: string;
@@ -77,7 +77,7 @@ function assertStage(text: string, entry: string): void {
   // Forbid workflow-level environment variables, including credentials inherited by both providers.
   assert.deepEqual(Object.keys(doc).sort(), ['concurrency', 'jobs', 'name', 'on', 'permissions', 'run-name']);
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
-  assert.ok(!/pull_request_target|download-artifact/.test(text), 'the stage names what it must not');
+  assert.ok(!/pull_request_target/.test(text), 'the stage names what it must not');
   assert.deepEqual(Object.keys(doc.jobs).sort(), [
     'build',
     'build-openai',
@@ -86,6 +86,7 @@ function assertStage(text: string, entry: string): void {
     'deliver-spec',
     'generate-openai',
     'generate-spec',
+    'prepare',
   ]);
   assert.equal(
     doc['run-name'],
@@ -102,6 +103,7 @@ function assertStage(text: string, entry: string): void {
     ['build-openai']: buildOpenAI,
     ['deliver-spec']: deliver,
     build,
+    prepare,
     ['deliver-build']: publish,
     ...other
   } = doc.jobs;
@@ -109,6 +111,7 @@ function assertStage(text: string, entry: string): void {
   assertSpecJob(generateOpenAI!, true);
   assertBuildJob(buildOpenAI, true);
   assertSpecDelivery(deliver!);
+  assertPrepareJob(prepare);
   assertBuildJob(build);
   assertBuildCaller(publish);
   assert.ok(!/\bsecrets\.|id-token/.test(JSON.stringify({ ...doc, jobs: other })));
@@ -450,6 +453,35 @@ const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
     inJob(yaml, 'decide', 'scripts/place-target.mjs', 'scripts/other.mjs'),
   'whose Build does not name the launcher it places a target for': (yaml) =>
     inJob(yaml, 'build', 'AOS_LAUNCHER: ${{ inputs.launcher }}', 'AOS_LAUNCHER: ${{ github.sha }}'),
+  'whose preparation of a target holds the subscription': (yaml) =>
+    inJob(
+      yaml,
+      'prepare',
+      '        id: install\n',
+      '        id: install\n        env:\n          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n',
+    ),
+  'whose preparation of a target is told the token of its job': (yaml) =>
+    inJob(
+      yaml,
+      'prepare',
+      '        id: install\n',
+      '        id: install\n        env:\n          GITHUB_TOKEN: ${{ github.token }}\n',
+    ),
+  'whose preparation of a target enters an environment': (yaml) =>
+    inJob(yaml, 'prepare', '    runs-on:', '    environment: delivery\n    runs-on:'),
+  'whose preparation of a target can write its repository': (yaml) =>
+    inJob(yaml, 'prepare', 'contents: read', 'contents: write'),
+  'that installs a target in the job that holds the subscription': (yaml) =>
+    inJob(yaml, 'build', 'target-environment.mjs restore', 'target-environment.mjs prepare'),
+  'that builds a target whose preparation failed': (yaml) =>
+    inJob(yaml, 'build', "needs.prepare.result == 'success'", 'true'),
+  'whose Build takes the environment of no digest': (yaml) =>
+    inJob(
+      yaml,
+      'build',
+      'ENVIRONMENT_SHA256: ${{ needs.prepare.outputs.sha256 }}',
+      'ENVIRONMENT_SHA256: any',
+    ),
   'that hides the launcher from the delivery of a Build': (yaml) =>
     inJob(yaml, 'deliver-build', '      launcher: ${{ inputs.launcher }}\n', ''),
   'that hides the launcher from the delivery of a Spec': (yaml) =>

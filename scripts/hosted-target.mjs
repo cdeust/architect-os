@@ -33,7 +33,7 @@ export function jobTarget(env = process.env) {
   const target = parseLoopTarget(raw, place.foreign);
   if (!target.ok || (env.GITHUB_REPOSITORY ?? target.repository) !== target.repository)
     throw Error('HOSTED_TARGET_INVALID');
-  const { repository, destination, identity } = target;
+  const { repository, destination, identity, prepare } = target;
   return {
     ...place,
     repository,
@@ -41,5 +41,6 @@ export function jobTarget(env = process.env) {
     ref: 'refs/heads/' + destination,
     address: 'https://github.com/' + repository,
     application: identity === 'operator' ? undefined : identity.app,
+    prepare,
   };
 }

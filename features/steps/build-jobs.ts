@@ -45,12 +45,73 @@ const review = {
   DEFINE_GROUNDING_SHA256: output('define_grounding_sha256'),
 };
 
+/** A target is built once its project is installed; ours has no such job, and one skipped by a failure stops the Build. */
+const prepared =
+  "((inputs.launcher == '' && needs.prepare.result == 'skipped') || (inputs.launcher != '' && needs.prepare.result == 'success'))";
+const restored = [
+  {
+    uses: 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333',
+    if: "needs.prepare.outputs.artifact_id != ''",
+    with: {
+      'artifact-ids': '${{ needs.prepare.outputs.artifact_id }}',
+      path: '${{ runner.temp }}/environment',
+      'digest-mismatch': 'error',
+    },
+  },
+  {
+    name: 'Put the installed project of the target back at its path',
+    if: "inputs.launcher != ''",
+    env: { ENVIRONMENT_SHA256: '${{ needs.prepare.outputs.sha256 }}' },
+    run: './aos -- node --import tsx scripts/target-environment.mjs restore',
+  },
+];
+
+/**
+ * The commands of a target are code this repository did not write (journal 510): the job that plays them names no secret
+ * and no environment, reads its own repository alone, and gives them nothing of the step that starts them.
+ */
+export function assertPrepareJob(job: unknown) {
+  assert.deepEqual(job, {
+    name: 'loop / prepare target',
+    needs: 'decide',
+    if: "${{ !cancelled() && needs.decide.result == 'success' && inputs.launcher != '' && needs.decide.outputs.stage == 'build' && needs.decide.outputs.provider == 'anthropic' }}",
+    'runs-on': 'ubuntu-24.04',
+    permissions: { contents: 'read' },
+    outputs: {
+      sha256: '${{ steps.install.outputs.sha256 }}',
+      artifact_id: '${{ steps.upload.outputs.artifact-id }}',
+    },
+    steps: [
+      ...launcherSetup,
+      { run: './aos -- npm exec --no -- tsc -b tools/deliver' },
+      placeTarget,
+      {
+        name: 'Install the project of the target',
+        id: 'install',
+        run: './aos -- node --import tsx scripts/target-environment.mjs prepare',
+      },
+      {
+        id: 'upload',
+        if: "steps.install.outputs.sha256 != ''",
+        uses: 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02',
+        with: {
+          name: 'environment-' + review.STEP + '-' + review.EXECUTION_SHA,
+          path: '${{ runner.temp }}/environment/',
+          'if-no-files-found': 'error',
+        },
+      },
+    ],
+  });
+}
+
 export function assertBuildJob(job: unknown, openai = false) {
   assert.deepEqual(job, {
     name: openai ? 'loop / build openai' : 'loop / build',
-    needs: 'decide',
+    needs: openai ? 'decide' : ['decide', 'prepare'],
     if:
-      "${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt && needs.decide.outputs.provider == " +
+      "${{ !cancelled() && needs.decide.result == 'success' && " +
+      (openai ? '' : prepared + ' && ') +
+      "needs.decide.outputs.stage == 'build' && needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt && needs.decide.outputs.provider == " +
       (openai ? "'openai' && " + openaiMain + ' }}' : "'anthropic' }}"),
     'runs-on': 'ubuntu-24.04',
     environment: openai ? 'openai-bot' : 'claude-bot',
@@ -61,7 +122,7 @@ export function assertBuildJob(job: unknown, openai = false) {
       artifact_id: '${{ steps.upload.outputs.artifact-id }}',
     },
     steps: [
-      ...(openai ? [...trustedSetup, compile] : setup),
+      ...(openai ? [...trustedSetup, compile] : [...setup, ...restored]),
       host(openai),
       {
         name: 'Recheck the Plan and run the admitted Step',

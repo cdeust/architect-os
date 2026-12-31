@@ -53,12 +53,14 @@ export function parseLoopTarget(
       workPrefix: string;
       operators: readonly number[] | 'none';
       identity: 'operator' | { readonly app: string };
+      /** How the project is installed before its checks, when it declares it. */
+      prepare: { environment: string; commands: string[][] } | undefined;
     }
   | { ok: false; reason: string } {
   const parsed = foreign ? parseHostDeliveryTarget(raw) : parseLauncherDeliveryTarget(raw);
   if (!parsed.ok) return parsed;
-  const { repository, destination, workPrefix, operators, requires } = parsed.target;
-  return { ok: true, repository, destination, workPrefix, operators, identity: requires.identity };
+  const { repository, destination, workPrefix, operators, requires, prepare } = parsed.target;
+  return { ok: true, repository, destination, workPrefix, operators, identity: requires.identity, prepare };
 }
 
 export interface DeliveryDemands {

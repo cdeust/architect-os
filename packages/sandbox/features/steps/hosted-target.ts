@@ -45,11 +45,19 @@ Then(
     const own = committed();
     const { repository, destination, workPrefix, operators, requires } = own;
     const { identity } = requires as { identity: unknown };
-    const read = { ok: true, repository, destination, workPrefix, operators, identity };
+    const read = { ok: true, repository, destination, workPrefix, operators, identity, prepare: undefined };
     assert.deepEqual(parseLoopTarget(own, false), read);
     const refused = parseLoopTarget(own, true);
     assert.ok(!refused.ok && refused.reason.includes('requires.gate'), JSON.stringify(refused));
     const target = { ...own, appendOnly: [], requires: { ...(requires as object), gate: 'none' } };
     assert.deepEqual(parseLoopTarget(target, true), read);
+    const prepare = { environment: '/home/runner/environment', commands: [['true']] };
+    const checks = [{ name: 'tests', command: ['true'], limitSeconds: 60 }];
+    const declared = {
+      ...target,
+      requires: { ...target.requires, step: { outcome: 'passed', checks } },
+      prepare,
+    };
+    assert.deepEqual(parseLoopTarget(declared, true), { ...read, prepare });
   },
 );

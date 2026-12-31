@@ -15,6 +15,7 @@ const { responsesAgent } = await import('./openai-agent.mjs');
 const { executionPath, publicErrors, sessionProcess, stepErrors, takeSubscription } =
   await import('./hosted-launcher.mjs');
 const { verifyHostedCommit } = await import('./hosted-build-result.mjs');
+const { targetPlace } = await import('./hosted-target.mjs');
 const { keepRefusedBuild, nameTheStop, openaiTrace, publicPass, stoppedCheck, unservedSession } =
   await import('./refused-build.mjs');
 
@@ -45,10 +46,12 @@ function context() {
 
 /**
  * Only the admitted parent has the launcher's manifests and scripts. Prepare it before any session edits the tree.
- * Otherwise Node can follow the launcher's workspace links instead.
+ * Otherwise Node can follow the launcher's workspace links instead. A target of another repository was installed by a job
+ * without a secret (target-environment.mjs): nothing of it runs here outside the sandbox.
  * @param {string} worktree @param {NodeJS.ProcessEnv} env
  */
 async function prepare(worktree, env) {
+  if (targetPlace().foreign) return;
   const preparation = new ProcessGate(
     worktree,
     ['npm', 'run', 'typecheck'],

@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LAUNCHER_REPOSITORY, LAUNCHER_TARGET } from '@architect-os/sandbox/delivery-target';
 import {
-  EMPTY_LEDGER,
   FOREIGN,
   FOREIGN_APP,
   FOREIGN_WORKFLOW,
   foreignCaller,
   foreignDescription,
   foreignTarget,
+  foreignTree,
   type ForeignTarget,
 } from '../support/foreign-target.js';
 import { admittedEnvironment } from '../support/admitted-environment.js';
@@ -91,9 +91,7 @@ const BROKEN: Record<string, (scene: Scene) => void> = {
 Given('a repository in Python that calls the loop from its default branch', function () {
   scenes.set(this, {
     files: {
-      [FOREIGN_WORKFLOW]: foreignCaller(head),
-      [TARGET]: described(() => undefined),
-      [LEDGER]: EMPTY_LEDGER,
+      ...foreignTree(head),
       'snakes/__init__.py': 'raise SystemExit("the code of the target ran")\n',
       '.gitattributes': '* filter=theirs\n',
     },
@@ -150,6 +148,7 @@ Then(
       ref: 'refs/heads/aos',
       address: 'https://github.com/' + FOREIGN,
       application: FOREIGN_APP,
+      prepare: undefined,
     });
   },
 );
@@ -193,6 +192,7 @@ Then('nothing is placed and the job works on the launcher', async function () {
     ref: 'refs/heads/main',
     address: 'https://github.com/' + LAUNCHER_REPOSITORY,
     application: 'aos-livraison-cdeust',
+    prepare: undefined,
   });
 });
 

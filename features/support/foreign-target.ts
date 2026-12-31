@@ -51,6 +51,18 @@ jobs:
 export const EMPTY_LEDGER =
   JSON.stringify({ version: 1, reflected: [], provenance: [], entries: [] }, null, 2) + '\n';
 
+/** The files such a target commits on its default branch: its caller, its description, its ledger and its project. */
+export const foreignTree = (
+  at: string,
+  description: object = foreignDescription(),
+): Record<string, string> => ({
+  [FOREIGN_WORKFLOW]: foreignCaller(at),
+  '.aos/target.json': JSON.stringify(description),
+  'reflection/errors.json': EMPTY_LEDGER,
+  'snakes/__init__.py': 'def length(scales):\n    return 2 * scales\n',
+  'tests/check.py': 'import snakes\n\nassert snakes.length(7) == 14\n',
+});
+
 export interface ForeignTarget {
   readonly temp: string;
   readonly origin: string;
