@@ -100,7 +100,7 @@ const invitation = ({ upstream }: UpstreamTarget, branch: string, link: string):
   `[Open the pull request](${link}): you write its text, and the maintainer decides.`;
 
 /** What a merge without a conflict can still get wrong, and no check sees. */
-export const MISPLACED =
+export const misplaced = (): string =>
   'A reviewed line can now stand under the wrong heading or the wrong version, such as in the notes of a release they ' +
   'published since.';
 
@@ -110,5 +110,5 @@ const advance = (files: readonly string[]): string =>
     ? ''
     : `\n\nThe maintainer's branch no longer held the version of these files that was reviewed: ` +
       `${files.map((file) => `\`${file}\``).join(', ')}. The reviewed difference was put on their version without a ` +
-      `conflict, and the checks passed on the result. ${MISPLACED} Look for one in each file, on the branch, before you ` +
+      `conflict, and the checks passed on the result. ${misplaced()} Look for one in each file, on the branch, before you ` +
       `open the pull request.`;

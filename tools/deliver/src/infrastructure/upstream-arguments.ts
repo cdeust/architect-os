@@ -1,7 +1,7 @@
 import { quoted } from '@architect-os/sandbox';
 import { isStepName } from '@architect-os/sandbox/step-record';
 import { z } from 'zod';
-import { MISPLACED, type checkUpstream, type createUpstream } from '../application/propose-upstream.js';
+import { misplaced, type checkUpstream, type createUpstream } from '../application/propose-upstream.js';
 import type { BuildMerge } from '../application/upstream-commit.js';
 
 /** The merged Build a job of upstream-branch.yml works on. */
@@ -59,5 +59,5 @@ export function upstreamLine(result: Result): string {
   const { commit, moved } = result;
   return moved.length === 0
     ? commit
-    : `${commit}, on another version of the maintainer: ${named(moved)}. ${MISPLACED}`;
+    : `${commit}, on another version of the maintainer: ${named(moved)}. ${misplaced()}`;
 }
