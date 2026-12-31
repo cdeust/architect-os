@@ -12,10 +12,10 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { getSystemErrorMap } from 'node:util';
+import { frames } from '../../src/frames.js';
 import { closes, guestTools, PAGE, serveTools } from '../../src/tool-guest.js';
 import { Then, type SandboxWorld } from './helpers.js';
 import { guestPlace, sessionFolders } from './tool-fixture.js';
@@ -41,13 +41,13 @@ function session(
   writeFileSync(place.settings, JSON.stringify({ permissions }));
   const input = new PassThrough();
   const output = new PassThrough();
-  const served = serveTools(input, output, place);
-  const lines = createInterface({ input: output })[Symbol.asyncIterator]();
+  const served = serveTools(frames(input), output, place);
+  const lines = frames(output);
   let calls = 0;
   async function raw(name: string, given: string): Promise<string> {
     const id = 'call-' + ++calls;
     input.write(JSON.stringify({ id, name, given }) + '\n');
-    const { id: answered, said } = JSON.parse((await lines.next()).value!);
+    const { id: answered, said } = (await lines.next()).value;
     assert.equal(answered, id);
     return said;
   }
@@ -448,7 +448,7 @@ Then('the tools of a session refuse a profile whose path rules they do not know'
     rmSync(place.outputs, { recursive: true, force: true });
     const input = new PassThrough();
     input.end();
-    await serveTools(input, new PassThrough(), place);
+    await serveTools(frames(input), new PassThrough(), place);
   };
   for (const rule of ['Bash(rm *)', 'Read', 'Edit', 'Edit(//a)', 'Read(//a/b c/**)'])
     await serve('deny', rule);

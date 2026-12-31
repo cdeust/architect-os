@@ -1,5 +1,10 @@
-/** The JSON lines a guest writes, one value each: a line past `limit` bytes, cut or unreadable ends the reading. */
-export async function* frames(stream: NodeJS.ReadableStream, limit: number) {
+/**
+ * The JSON lines of a stream, one value each: a line past `limit` bytes, cut or unreadable ends the reading. A host
+ * gives a limit to what a guest writes; what the host itself writes needs none. Only the byte of a line feed ends a line:
+ * JSON leaves U+2028 and U+2029 as they are in a text, and `node:readline` cuts there too.
+ * Node also runs this file as it is, for the tools of a session (tool-guest-main.mjs).
+ */
+export async function* frames(stream: NodeJS.ReadableStream, limit = Infinity) {
   let parts: Buffer[] = [];
   let bytes = 0;
   for await (const raw of stream) {

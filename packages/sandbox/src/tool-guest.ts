@@ -19,8 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { createInterface } from 'node:readline';
-import type { Readable, Writable } from 'node:stream';
+import type { Writable } from 'node:stream';
 import { LONGEST_TIMER_MS } from '@architect-os/contracts';
 import { z } from 'zod';
 
@@ -176,8 +175,12 @@ function page(file: string, offset: number): string {
 export const explained = (error: unknown): string =>
   error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message;
 
-/** Serves the calls of the host, one line each and one at a time, until it ends the input. */
-export async function serveTools(input: Readable, output: Writable, place: GuestPlace): Promise<void> {
+/** Serves the calls of the host (`frames` of its input), one at a time, until it ends them. An answer is one line. */
+export async function serveTools(
+  calls: AsyncIterable<unknown>,
+  output: Writable,
+  place: GuestPlace,
+): Promise<void> {
   const permitted = permissions(place.settings);
   mkdirSync(place.outputs, { mode: 0o700 });
   let commands = 0;
@@ -260,8 +263,8 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
     }
   }
 
-  for await (const line of createInterface({ input, crlfDelay: Infinity })) {
-    const { id, name, given } = JSON.parse(line) as { id: string; name: string; given: string };
+  for await (const asked of calls) {
+    const { id, name, given } = asked as { id: string; name: string; given: string };
     output.write(JSON.stringify({ id, said: await answer(name, given) }) + '\n');
   }
 }

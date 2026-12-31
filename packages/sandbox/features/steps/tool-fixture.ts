@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { frames } from '../../src/frames.js';
 import type { Sandbox, SandboxExit, SandboxRequest } from '../../src/port.js';
 import { loadTemplate, resolveProfile } from '../../src/profile.js';
 import type { SessionPlace } from '../../src/responses-agent.js';
@@ -57,7 +58,7 @@ export function memoryPlace(root: string, guest?: Guest) {
   const started: { request: SandboxRequest; variables: Readonly<Record<string, string>>; stops: number }[] =
     [];
   const tools: Guest = (stdin, stdout, { profile, cwd }) =>
-    serveTools(stdin, stdout, guestPlace(root, profile, cwd));
+    serveTools(frames(stdin), stdout, guestPlace(root, profile, cwd));
   const place: SessionPlace = {
     node: '/fixture/node',
     guest: '/fixture/tool-guest-main.mjs',

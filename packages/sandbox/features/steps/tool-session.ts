@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-import type { PassThrough } from 'node:stream';
+import { PassThrough, Transform } from 'node:stream';
+import { frames } from '../../src/frames.js';
 import { SandboxError } from '../../src/port.js';
+import { guestTools, PAGE, serveTools } from '../../src/tool-guest.js';
 import { ToolsLost, withTools } from '../../src/tool-session.js';
 import { Then, type SandboxWorld } from './helpers.js';
-import { memoryPlace, sessionFolders } from './tool-fixture.js';
+import { guestPlace, memoryPlace, sessionFolders } from './tool-fixture.js';
 
 const going = () => new AbortController().signal;
 
@@ -75,6 +76,61 @@ Then(
   },
 );
 
+/** Gives each byte alone: a character of several bytes is then always cut. */
+const byteByByte = () =>
+  new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      for (const byte of chunk) this.push(Buffer.of(byte));
+      done();
+    },
+  });
+
+Then(
+  'a session with tools writes, reads, edits and prints a text that holds every line end of Unicode, byte by byte',
+  async function () {
+    const { root, worktree } = folders(this);
+    const cut = (stdin: PassThrough, stdout: PassThrough) => {
+      const answers = byteByByte();
+      answers.pipe(stdout);
+      return serveTools(frames(stdin.pipe(byteByByte())), answers, guestPlace(root, 'builder', worktree));
+    };
+    const file = join(worktree, 'a.txt');
+    const ends = ['\u2028', '\u2029', '\u0085', '\r', '\r\n', '\n', '\v', '\f'];
+    const text = ends.map((end) => `é${end}読🙂`).join('');
+    const play = (guest?: typeof cut) =>
+      withTools(
+        memoryPlace(root, guest).place,
+        { profile: 'builder', cwd: worktree },
+        going(),
+        async (call) => {
+          const ask = (name: keyof typeof guestTools, given: object) => call(name, JSON.stringify(given));
+          const read = () => ask('read', { path: 'a.txt', offset: null });
+          assert.equal(await ask('write', { path: 'a.txt', content: text }), 'Wrote ' + file);
+          assert.equal(readFileSync(file, 'utf8'), text);
+          assert.equal(await read(), text);
+          for (const end of ends.slice(0, 2)) {
+            const change = { old_string: `é${end}`, new_string: `${end}${end}`, replace_all: false };
+            assert.equal(await ask('edit', { path: 'a.txt', ...change }), `Replaced 1 in ${file}`);
+          }
+          const changed = text.replace('é\u2028', '\u2028\u2028').replace('é\u2029', '\u2029\u2029');
+          assert.equal(await read(), changed);
+          const command = `printf %s '\u2028\u2029🙂'`;
+          assert.equal(await ask('bash', { command, wait_seconds: null }), '[exit code 0]\n\u2028\u2029🙂');
+          // The answers have a bound, which a page of what JSON writes the longest respects; the calls have none.
+          if (guest) return;
+          const long = '\u0001'.repeat(PAGE);
+          await ask('write', { path: 'a.txt', content: long });
+          assert.equal(await read(), long);
+          const large = 'x'.repeat(2 * 1024 * 1024);
+          await ask('write', { path: 'a.txt', content: large });
+          assert.equal(readFileSync(file, 'utf8'), large);
+        },
+      );
+    await play();
+    await play(cut);
+  },
+);
+
 Then('a session with tools is lost when its sandbox {string}', async function (event: string) {
   const { root, worktree } = folders(this);
   const limit = new AbortController();
@@ -82,8 +138,7 @@ Then('a session with tools is lost when its sandbox {string}', async function (e
     // What the sandbox says of itself is not read, and never holds it.
     if (!stderr.write(Buffer.alloc(1024 * 1024))) await once(stderr, 'drain');
     let served = 0;
-    for await (const line of createInterface({ input: stdin })) {
-      const { id } = JSON.parse(line);
+    for await (const { id } of frames(stdin)) {
       const good = JSON.stringify({ id, said: 'good' }) + '\n';
       // The first call is served, so that what follows is the loss of a session that works.
       if (served++ === 0) stdout.write(event === 'answers twice' ? good + good : good);

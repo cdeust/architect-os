@@ -12,6 +12,10 @@ Feature: the tools of a session whose model the host reaches, in a real srt sand
       | edit  | {"path":"value.mjs","old_string":"2","new_string":"3","replace_all":false}                                                | holds "Replaced 1 in"                   |
       | bash  | {"command":"npm run --silent check","wait_seconds":null}                                                                  | is "[exit code 0], the value is 3, "    |
       | write | {"path":"src/added.txt","content":"new"}                                                                                  | holds "Wrote"                           |
+      | write | {"path":"src/lines.txt","content":"one\u2028two\u2029"}                                                                   | holds "Wrote"                           |
+      | edit  | {"path":"src/lines.txt","old_string":"one\u2028","new_string":"\u2029","replace_all":false}                               | holds "Replaced 1 in"                   |
+      | bash  | {"command":"printf '\u2029two\u2029' \| cmp - src/lines.txt","wait_seconds":null}                                         | is "[exit code 0], "                    |
+      | read  | {"path":"src/lines.txt","offset":null}                                                                                    | holds "two"                             |
       | bash  | {"command":"env \| grep -c -e SECRET -e TOKEN -e OPENAI -e ACTIONS_; printenv ANTHROPIC_API_KEY","wait_seconds":null}     | is "[exit code 0], 0, , "               |
       | bash  | {"command":"curl --silent --max-time 5 --output /dev/null http://127.0.0.1:${listener}/; echo asked","wait_seconds":null} | is "[exit code 0], asked, "             |
       | bash  | {"command":"curl --silent --max-time 5 --output /dev/null https://api.openai.com/ \|\| echo closed","wait_seconds":null}  | is "[exit code 0], closed, "            |

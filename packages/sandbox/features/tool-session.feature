@@ -6,6 +6,9 @@ Feature: One sandbox holds the tools of a session, from its first call to its la
   Scenario: The sandbox of a session is the one of a client, without its credential
     Then a session with tools starts one sandbox of its profile and ends it with its last call
 
+  Scenario: A text goes to the tools and comes back whole, whatever ends a line in it and wherever its bytes are cut
+    Then a session with tools writes, reads, edits and prints a text that holds every line end of Unicode, byte by byte
+
   Scenario Outline: A sandbox that stops answering ends the session
     Then a session with tools is lost when its sandbox "<event>"
 
