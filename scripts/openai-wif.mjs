@@ -13,6 +13,24 @@ const positive = (n) => Number.isSafeInteger(n) && n > 0;
 const identifier = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id) && !id.startsWith('sk-');
 const bearer = (s) => typeof s === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(s);
 
+// The permissions documented as enough for POST /v1/responses, one console choice per line, its
+// names sorted. Anything more, List models included, is access this host never uses.
+// https://developers.openai.com/api/docs/guides/terraform/service-accounts#assign-least-privilege-permissions
+// https://developers.openai.com/api/docs/guides/rbac#batch-permission-implications
+const sufficient = ['api.responses.write', 'api.model.request', 'api.model.request model.request'];
+// Dotted lowercase words, as every documented name. An encoded token or an identifier is not one.
+const permission = /^[a-z_]+(\.[a-z_]+)+$/;
+
+// What a public log may show of a refused scope: the names, and how many other words came with them.
+function receivedScope(scope, token) {
+  if (scope === undefined) return 'absent';
+  if (typeof scope !== 'string') return 'not text';
+  const words = scope.split(' ');
+  const names = words.filter((word) => permission.test(word) && !token.includes(word));
+  const withheld = words.length - names.length;
+  return (withheld ? [...names, '(' + withheld + ' withheld)'] : names).join(' ');
+}
+
 // The JSON of an accepted answer, read whole. Neither OAuth error descriptions nor a
 // provider's non-JSON response are safe diagnostics for a public workflow.
 export async function acceptedJson(response) {
@@ -76,7 +94,8 @@ function trustedJob(env) {
 }
 
 // Only these locally created refusals carry a public stage. Never read a message, cause
-// or property from a thrown value to construct a workflow diagnostic.
+// or property from a thrown value to construct a workflow diagnostic. A refused scope adds the
+// permission names of the reply, read before the refusal by receivedScope alone.
 const stages = new WeakMap();
 function refusal(code, stage) {
   const error = Error(code);
@@ -183,8 +202,9 @@ export function workloadIdentity(env, transport = fetch) {
           result.expires_at > claims.exp
         )
           throw Error();
-        stage = 'token-scope';
-        if (result.scope !== 'api.model.request') throw Error();
+        stage = 'token-scope: ' + receivedScope(result.scope, result.access_token);
+        // A list in any order. A reply without text here is refused by the split itself.
+        if (!sufficient.includes(result.scope.split(' ').sort().join(' '))) throw Error();
         stage = 'interrupted';
         signal.throwIfAborted();
         return result.access_token;

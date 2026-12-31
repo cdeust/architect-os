@@ -215,8 +215,12 @@ async function diagnostics() {
     ['openai-reply', {}, {}, 1],
     ['token-contract', {}, { exchange: { refresh_token: accessToken } }],
     ['token-lifetime', {}, { exchange: { expires_at: now + 600 } }],
-    ['token-scope', {}, { exchange: { scope: 'api.model.request api.model.read' } }],
-    ['token-scope', {}, { exchange: { scope: undefined } }],
+    [
+      'token-scope: api.model.request api.model.read',
+      {},
+      { exchange: { scope: 'api.model.request api.model.read' } },
+    ],
+    ['token-scope: absent', {}, { exchange: { scope: undefined } }],
   ]) {
     const env = environment('qualify', 'identity', {}, changes);
     const { transport } = server(env, options);
@@ -444,6 +448,100 @@ async function panels() {
   const calls = [...limited.calls];
   await assert.rejects(limited.host.answer(review, 'retry', 30));
   assert.deepEqual(limited.calls, calls);
+}
+// OpenAI documents each of these as enough to create a response. The order carries no meaning.
+const enough = [
+  'api.responses.write',
+  'api.model.request',
+  'api.model.request model.request',
+  'model.request api.model.request',
+];
+const long = 'api.' + 'very_long_'.repeat(400) + 'name.read';
+// Each scope the host refuses, with everything it may print about it.
+const refusedScopes = [
+  ['api.responses.write api.responses.read', 'api.responses.write api.responses.read'],
+  ['api.responses.read api.responses.write', 'api.responses.read api.responses.write'],
+  ['api.model.read api.model.request', 'api.model.read api.model.request'],
+  ['api.responses.write api.model.request', 'api.responses.write api.model.request'],
+  ['api.model.request model.request api.files.read', 'api.model.request model.request api.files.read'],
+  ['api.responses.write api.responses.write', 'api.responses.write api.responses.write'],
+  ['api.responses.read', 'api.responses.read'],
+  ['model.request', 'model.request'],
+  ['files.content.read api.vector_store.read', 'files.content.read api.vector_store.read'],
+  [long, long],
+  [undefined, 'absent'],
+  [null, 'not text'],
+  [['api.responses.write'], 'not text'],
+  [{ toString: 'api.responses.write' }, 'not text'],
+  ['', '(1 withheld)'],
+  ['api.responses.write ', 'api.responses.write (1 withheld)'],
+  ['api.responses.write\tapi.files.read', '(1 withheld)'],
+  ['api.responses.write\n', '(1 withheld)'],
+  ['api.responses.write\n::error::forged', '(1 withheld)'],
+  ['api.files.read \u001b[31mapi.files.write', 'api.files.read (1 withheld)'],
+  ['responses api. .write api..read', '(4 withheld)'],
+  [accessToken + ' api.files.read ' + jobToken, 'api.files.read (2 withheld)'],
+  [grant.serviceAccountId + ' ' + grant.identityProviderId + ' sk-proj-abc.def', '(3 withheld)'],
+  ['eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln API.files.read api.files.2', '(3 withheld)'],
+];
+async function scopes() {
+  for (const scope of enough) {
+    const env = environment('qualify', 'identity');
+    const { calls, transport } = server(env, { exchange: { scope } });
+    assert.equal(await qualifyOpenAI(env, [], transport), 0);
+    assert.deepEqual(calls, [0, 1]);
+  }
+  for (const [scope, shown] of refusedScopes) {
+    const env = environment('qualify', 'identity');
+    const { calls, transport } = server(env, { exchange: { scope } });
+    await assert.rejects(qualifyOpenAI(env, [], transport), (error) => {
+      assert.equal(error.message, 'HOSTED_OPENAI_EXCHANGE_REFUSED');
+      assert.equal(identityRefusalStage('identity', error), 'token-scope: ' + shown);
+      assert.equal(identityRefusalStage('specimens', error), undefined);
+      return true;
+    });
+    assert.deepEqual(calls, [0, 1]);
+  }
+  // A token can have the form of a name. Neither it nor a piece of it is ever shown.
+  const named = {
+    access_token: 'fixture.access.token',
+    scope: 'fixture.access.token access.token api.files.read',
+  };
+  const env = environment('qualify', 'identity');
+  await assert.rejects(qualifyOpenAI(env, [], server(env, { exchange: named }).transport), (error) => {
+    assert.equal(identityRefusalStage('identity', error), 'token-scope: api.files.read (2 withheld)');
+    return true;
+  });
+}
+// Every job that sends an input stops at the exchange when the scope is refused.
+async function scopedJobs() {
+  const panel = async (host) => {
+    const [turn] = await host.reserveBatch([{ model: review, prompt: 'Review input', effort: 'high' }], 30);
+    return turn();
+  };
+  const execution = (model) => (host) =>
+    host.execute({ model, effort: 'high', limitSeconds: 30 }, 'Instructions', 'Step input');
+  for (const [job, stage, submit] of [
+    ['generate-openai', 'spec', (host) => host.answer(build, 'Spec input', 30)],
+    ['generate-openai', 'plan', panel],
+    ['build-openai', 'build', execution(build)],
+    ['build-openai', 'build', execution(review)],
+  ]) {
+    for (const scope of [...enough, 'api.responses.write api.files.read', undefined]) {
+      const env = environment(job, stage);
+      const { calls, transport } = server(env, { exchange: { scope } });
+      const host = openaiHost(env, transport);
+      if (enough.includes(scope)) {
+        assert.equal((await submit(host)).text, 'A message');
+        assert.deepEqual(calls, [0, 1, 2, 3]);
+      } else {
+        const message = submit === panel ? 'HOSTED_OPENAI_BUDGET' : 'HOSTED_OPENAI_RESPONSE_REFUSED';
+        await assert.rejects(submit(host), { message });
+        assert.deepEqual(calls, [0, 1]);
+      }
+      scrubbed(env);
+    }
+  }
 }
 async function budget() {
   for (const change of [
@@ -973,6 +1071,8 @@ await {
   identity,
   diagnostics,
   authority,
+  scopes,
+  scopedJobs,
   budget,
   panels,
   edits,

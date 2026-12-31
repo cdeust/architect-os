@@ -17,7 +17,7 @@ Use a dedicated project in the linked organization. Verify that the organization
 ## Configure GitHub and OpenAI
 
 1. Use the reviewed launchers on `main`. Protect the GitHub environment `openai-bot` with a deployment branch rule allowing only `main` and no tags. Keep the existing owner approvals, branch protections, `claude-bot` environment and delivery App unchanged.
-2. Follow [GitHub federation for the OpenAI API](https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions). Create a project service account for this workload alone. Restrict its project permissions and both mappings to `api.model.request`. Allow the [pinned models](../tools/plan/models-openai.json) in that project. Configure the GitHub issuer `https://token.actions.githubusercontent.com` and audience `https://api.openai.com/v1`.
+2. Follow [GitHub federation for the OpenAI API](https://developers.openai.com/api/docs/guides/workload-identity-federation/github-actions). Create a project service account for this workload alone. Restrict its project permissions and both mappings to one choice, Responses API `Write`: [`api.responses.write` creates responses](https://developers.openai.com/api/docs/guides/terraform/service-accounts#assign-least-privilege-permissions), the narrowest permission OpenAI documents for this route. Select nothing else, and do not leave the permissions of a mapping blank. Allow the [pinned models](../tools/plan/models-openai.json) in that project. Configure the GitHub issuer `https://token.actions.githubusercontent.com` and audience `https://api.openai.com/v1`.
 3. Configure two separate mappings for the same service account. Require every common claim and exactly one of the workflow and event pairs below. Match the repository and owner IDs too where supported. GitHub documents the [claims issued to each job](https://docs.github.com/en/actions/reference/security/oidc). Never log or paste the token to inspect them.
 
 | Required claim       | Exact value           |
@@ -37,17 +37,29 @@ Use a dedicated project in the linked organization. Verify that the organization
 
 ### Diagnose a refused identity check
 
-The `identity` probe can print one additional line after `HOSTED_OPENAI_QUALIFICATION_REFUSED`. The value of `HOSTED_OPENAI_IDENTITY_STAGE` names the first check that stopped the probe. It contains no claim, identifier, scope value, token or response text. The `specimens` job never prints this line.
+The `identity` probe can print one additional line after `HOSTED_OPENAI_QUALIFICATION_REFUSED`. The value of `HOSTED_OPENAI_IDENTITY_STAGE` names the first check that stopped the probe. On `token-scope` it also gives the permission names received. It contains no claim, identifier, token or other response text. The `specimens` job never prints this line.
 
-| Stage                                             | What to check                                                                                                                                                                                                                       |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `job`, `credentials`, `github-url`                | Check the owner dispatch, first attempt, runner, repository variables and job identity configuration. The host stopped before sending a request.                                                                                    |
-| `github-request`, `openai-request`                | The request did not return a response to the host. Check connectivity and interruptions.                                                                                                                                            |
-| `github-http`, `openai-http`                      | The endpoint returned a non-200 status. For the exchange, verify the issuer, audience and mapping against the workflow.                                                                                                             |
-| `github-reply`, `openai-reply`                    | The host could not read the bounded response or decode the GitHub identity.                                                                                                                                                         |
-| `github-claims`                                   | The identity did not match the job or was expired. No exchange took place.                                                                                                                                                          |
-| `token-contract`, `token-lifetime`, `token-scope` | Check the [exchange contract](https://developers.openai.com/api/reference/workload-identity-federation), expiration and restricted permissions. The host requires exactly `api.model.request`. A missing or wider scope also fails. |
-| `interrupted`                                     | The host stopped at a cancellation check.                                                                                                                                                                                           |
+| Stage                              | What to check                                                                                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `job`, `credentials`, `github-url` | Check the owner dispatch, first attempt, runner, repository variables and job identity configuration. The host stopped before sending a request. |
+| `github-request`, `openai-request` | The request did not return a response to the host. Check connectivity and interruptions.                                                         |
+| `github-http`, `openai-http`       | The endpoint returned a non-200 status. For the exchange, verify the issuer, audience and mapping against the workflow.                          |
+| `github-reply`, `openai-reply`     | The host could not read the bounded response or decode the GitHub identity.                                                                      |
+| `github-claims`                    | The identity did not match the job or was expired. No exchange took place.                                                                       |
+| `token-contract`, `token-lifetime` | Check the [exchange contract](https://developers.openai.com/api/reference/workload-identity-federation) and expiration.                          |
+| `token-scope: <names received>`    | The mapping gives a permission too many, too few or none. Compare the names with the accepted lists below.                                       |
+| `interrupted`                      | The host stopped at a cancellation check.                                                                                                        |
+
+The host reads `scope` as a list, in any order, and accepts exactly one of these:
+
+| Names received                                     | Console choice               | What OpenAI documents                                                                                                                                                           |
+| -------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api.responses.write`                              | Responses API `Write`        | [Creates responses](https://developers.openai.com/api/docs/guides/terraform/service-accounts#assign-least-privilege-permissions). Prefer this one.                              |
+| `api.model.request`, alone or with `model.request` | Model capabilities `Request` | [Covers `/v1/responses`](https://developers.openai.com/api/docs/guides/rbac#batch-permission-implications), and also chat, audio, embeddings, images, moderations and realtime. |
+
+Anything else stops the job before it sends an input, `api.model.read` included: this route never lists models. After `token-scope:`, the line shows only the words that have the form of a permission name (lowercase words joined by dots) and are no part of the token. It counts the others as `(<n> withheld)`. `absent` means that the reply had no `scope`: [the mapping has no permissions](https://developers.openai.com/api/reference/workload-identity-federation), so nothing narrows the token. `not text` means that `scope` was not a string.
+
+OpenAI does not document every name a console choice returns, nor which permission the input counter requires. If a mapping limited to Responses API `Write` is refused, the names on the line show what to check in the documentation before the accepted lists change. Do not widen the mapping to pass the check.
 
 If there is no stage, the job log alone does not establish where the exchange stopped. Keep the grant unset until a fresh identity check succeeds. Never print the token or enable request tracing to investigate a refusal.
 
