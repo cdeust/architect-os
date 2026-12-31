@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { mock } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { exclusive } from '../../src/host-lock.js';
-import { storedAccount } from '../../src/sbx-keychain.js';
+import { storedAccount } from '../../src/openai-keychain.js';
 import { accountHost, installedAccountHost, signInCommand } from '../../src/host-settings.js';
 import { sha256 } from '../../src/step-record.js';
 import { Then, withFs, type SandboxWorld } from './helpers.js';
@@ -25,7 +25,7 @@ const [, SOL] = codexModels;
 function installation(world: SandboxWorld) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'account-settings-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-  const dir = join(root, 'state', 'sbx');
+  const dir = join(root, 'state', 'openai');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const registration = {
     issuer: 'https://auth.openai.com',
@@ -66,15 +66,15 @@ Then(
         await withFs(replaced, () => assert.rejects(async () => operation(), refusal));
     };
     await interrupted(() => accountHost(dir));
-    assert.throws(() => installedAccountHost(dir), { message: 'SBX_SIGN_IN_REQUIRED' });
+    assert.throws(() => installedAccountHost(dir), { message: 'OPENAI_SIGN_IN_REQUIRED' });
     const [host, other] = await Promise.all([accountHost(dir), accountHost(dir)]);
     assert.equal(host.hostId, other.hostId);
     await interrupted(() => host.registered(registration));
-    assert.throws(() => installedAccountHost(dir), { message: 'SBX_SIGN_IN_REQUIRED' });
+    assert.throws(() => installedAccountHost(dir), { message: 'OPENAI_SIGN_IN_REQUIRED' });
     await host.registered(registration);
     // The first registration stays: a second account is refused and replaces nothing.
     await assert.rejects(async () => other.registered({ ...registration, accountHash: sha256('other') }), {
-      message: 'SBX_ACCOUNT_CHANGED',
+      message: 'OPENAI_ACCOUNT_CHANGED',
     });
     const { registered: _, ...installed } = installedAccountHost(dir);
     assert.deepEqual(installed, { hostId: host.hostId, previous: registration });
@@ -98,7 +98,7 @@ Then(
     const settings = { 'host-id': hostId, 'registration.json': JSON.stringify(registration) };
     // Ended before the link: the setting is still absent, and the next installation publishes it.
     writeFileSync(join(dir, 'host-id' + uuid), 'urn:uuid:unfinished', { mode: 0o600 });
-    assert.throws(() => installedAccountHost(dir), { message: 'SBX_SIGN_IN_REQUIRED' });
+    assert.throws(() => installedAccountHost(dir), { message: 'OPENAI_SIGN_IN_REQUIRED' });
     assert.match((await accountHost(dir)).hostId, /^urn:uuid:[a-f0-9-]{36}$/);
     // Ended after the link, before the first name was removed.
     for (const [name, text] of Object.entries(settings)) {
@@ -157,7 +157,7 @@ Then(
     writeFileSync(second, 'urn:uuid:unfinished', { mode: 0o600 });
     rmSync(setting);
     await withFs({ readdirSync: listed, rmSync: refuse }, async () =>
-      assert.throws(() => installedAccountHost(dir), { message: 'SBX_SIGN_IN_REQUIRED' }),
+      assert.throws(() => installedAccountHost(dir), { message: 'OPENAI_SIGN_IN_REQUIRED' }),
     );
   },
 );
@@ -174,20 +174,20 @@ Then(
     writeFileSync(join(dir, unrelated), hostId, { mode: 0o600 });
     const logs: string[] = [];
     const proc = {
-      argv: ['node', 'sbx-sign-in.ts', SOL],
+      argv: ['node', 'openai-sign-in.ts', SOL],
       env: { ARCHITECT_OS_RUNTIME_ROOT: root },
       stdout: { write: () => assert.fail('a refused host signed in') },
       stderr: { write: (s: string) => logs.push(s) },
     } as unknown as NodeJS.Process;
     assert.equal(await signInCommand(proc, () => assert.fail('a refused host opened its account')), 1);
-    assert.deepEqual(logs.splice(0), ['SBX sign-in failed: SBX_HOST_SETTING.\n']);
+    assert.deepEqual(logs.splice(0), ['OpenAI sign-in failed: OPENAI_HOST_SETTING.\n']);
     assert.deepEqual(settingsOf(dir), ['host-id', unrelated, ...names].sort());
     // Only a code of this host is shown, never the words of a service.
     for (const name of names) rmSync(join(dir, name));
     for (const failure of [
-      Error('private SBX_REFUSED'),
-      Error('SBX_REFUSED private'),
-      { message: 'SBX_REFUSED' },
+      Error('private OPENAI_REFUSED'),
+      Error('OPENAI_REFUSED private'),
+      { message: 'OPENAI_REFUSED' },
     ])
       assert.equal(
         await signInCommand(proc, () => ({
@@ -198,7 +198,7 @@ Then(
         })),
         1,
       );
-    assert.deepEqual(logs, Array(3).fill('SBX sign-in failed.\n'));
+    assert.deepEqual(logs, Array(3).fill('OpenAI sign-in failed.\n'));
   },
 );
 
@@ -209,7 +209,7 @@ Then('an exposed lock of the settings or of a sign-in is refused by its name', a
     chmodSync(join(dir, name), 0o644);
   };
   expose('settings.lock');
-  await assert.rejects(accountHost(dir), { message: 'SBX_HOST_SETTING' });
+  await assert.rejects(accountHost(dir), { message: 'OPENAI_HOST_SETTING' });
   assert.deepEqual(settingsOf(dir), []);
   expose('sign-in.lock');
   const account = storedAccount(
@@ -228,7 +228,7 @@ Then('an exposed lock of the settings or of a sign-in is refused by its name', a
     }),
     async () => assert.fail('unexpected request'),
   );
-  await assert.rejects(account.signIn(new AbortController().signal), { message: 'SBX_ACCOUNT_LOCK' });
+  await assert.rejects(account.signIn(new AbortController().signal), { message: 'OPENAI_ACCOUNT_LOCK' });
   account.close();
 });
 
@@ -295,7 +295,7 @@ Then(
       renewed();
       await renewal;
       const result = await answer;
-      if (command === 'second sign-in') assert.equal((result as Error).message, 'SBX_CONSENT_CANCELLED');
+      if (command === 'second sign-in') assert.equal((result as Error).message, 'OPENAI_CONSENT_CANCELLED');
     };
     await duringRenewal(false);
     // Now a sign-in stays open: its browser has not answered.
@@ -315,7 +315,7 @@ Then(
       'Waiting for the ChatGPT sign-in that another command left open. Finish it in the browser, or stop that command.\n',
     ]);
     signIn.close();
-    assert.equal(await consent, 'SBX_CONSENT_CANCELLED');
+    assert.equal(await consent, 'OPENAI_CONSENT_CANCELLED');
     const result = await second;
     if (command === 'ready') assert.equal(result, true);
     if (command === 'catalogue') assert.deepEqual(result, [model]);

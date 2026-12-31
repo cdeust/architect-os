@@ -1,4 +1,4 @@
-@sbx-offline
+@openai-offline
 Feature: The host relays the native Responses protocol
 
   Scenario: Native tool calls, results and a new notification retain their wire bytes
@@ -139,8 +139,8 @@ Feature: The host relays the native Responses protocol
       | concurrent request |
       | builder exits |
 
-  Scenario: Both host listeners bind only to loopback and close outstanding connections
-    Then the host binds and tears down both Step listeners on loopback
+  Scenario: The host listener binds only to loopback and closes outstanding connections
+    Then the host binds and tears down the Step listener on loopback
 
   Scenario: Native response headers can precede the first event
     Then the HTTP relay delivers headers before the first provider chunk and omits an absent turn state

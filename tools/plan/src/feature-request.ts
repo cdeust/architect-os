@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
-import { hostBilling, parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
+import { hostBilling, parseStepPolicy, readPlanningTarget, requireLocalDocker } from '@architect-os/sandbox';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
@@ -43,7 +43,11 @@ function publish(requestPath: string, policyPath: string, request: unknown, poli
  */
 export function runFeatureRequest(
   proc: RequestProcess,
-  check = preflightStepPolicy,
+  check = (step: Parameters<typeof preflightStepPolicy>[0]) => {
+    if ([step.build, ...step.reviews].some((role) => role.provider === 'openai'))
+      requireLocalDocker(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
+    preflightStepPolicy(step);
+  },
   readForm: () => IntentForm = loadIntentForm,
   launcherTarget?: Parameters<typeof readPlanningTarget>[2],
 ): number {
@@ -99,8 +103,9 @@ export function runFeatureRequest(
   const requested: unknown = parsed.provider;
   if (requested !== undefined && requested !== 'anthropic' && requested !== 'openai')
     return fail('FEATURE_PROVIDER_UNAVAILABLE');
-  if (requested === 'openai' && parsed.intent === undefined) return fail('OPENAI_INTENT_REQUIRED');
   const roles = [...Object.values(preset.planning), selected, preset.execution.review];
+  const usesOpenAI = requested === 'openai' || roles.some((role) => role.provider === 'openai');
+  if (usesOpenAI && parsed.intent === undefined) return fail('OPENAI_INTENT_REQUIRED');
   const matches = (provider: string) => roles.every((role) => role.provider === provider);
   if (requested !== undefined && !matches(requested)) return fail('FEATURE_INTENT_PROVIDER_MISMATCH');
   let described:
@@ -124,7 +129,7 @@ export function runFeatureRequest(
     try {
       const approved = parseIntent(form, text);
       const provider = intentProvider(approved);
-      const routeMatches = provider === undefined ? requested !== 'openai' : matches(provider);
+      const routeMatches = provider === undefined ? !usesOpenAI : matches(provider);
       if (
         provedIn('planning_route')('selection', { configured: true, billingMatches: true, routeMatches }) !==
         'selected'

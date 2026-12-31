@@ -3,8 +3,8 @@ Feature: one commit per pass, made by the host on the work branch of the worktre
   folder steps/<name>/ on the branch HEAD names, a pass refused by its reviews included, under a fixed identity, with a message that
   names the pass and carries the hash of its record. The next pass starts from that commit: its fingerprint is clean,
   and it is replayed from the repository alone (docs/design/orchestration-fable-5-2.md §14, « Un commit par passe »).
-  The build cannot write .git nor steps/: under srt by the denyWrite of the builder profile, in the SBX VM by the
-  reserved list of the guest, bound read-only by bwrap (sbx/codex-guest.py). The host does not rely on either: a
+  The build cannot write .git nor steps/: under srt by the denyWrite of the builder profile, in the container by the
+  private copy and the checked changes (docker/delta.py). The host does not rely on either: a
   rewritten folder of an earlier pass and a rewritten .git pointer are refused on real git.
 
   Rule: the work branch is admitted before any session

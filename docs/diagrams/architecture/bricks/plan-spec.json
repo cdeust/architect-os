@@ -14,6 +14,6 @@
     "tools/define/features/spec-planning.feature",
     "tools/define/features/planning-cost.feature",
     "tools/define/features/provider-sessions.feature",
-    "packages/sandbox/features/sbx-planning.feature"
+    "packages/sandbox/features/openai-planning.feature"
   ]
 }

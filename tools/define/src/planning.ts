@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { DEFAULT_SESSION_PROVIDER, parseStepPolicy, readPlanningPolicy } from '@architect-os/sandbox';
+import {
+  DEFAULT_SESSION_PROVIDER,
+  parseStepPolicy,
+  readPlanningPolicy,
+  recordLocalStage,
+} from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import {
@@ -29,6 +34,7 @@ import type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 import { openPlanningJournal } from './infrastructure/planning-journal.js';
 import { confirmIntent, verifyIntent, type IntentTerminal } from './infrastructure/intent-decision.js';
 import { withPlanningSpec } from './infrastructure/prd-gen.js';
+import { localDecisions } from './infrastructure/local-decisions.js';
 
 export type { ClaudeModelDispatcher } from './domain/dispatcher.js';
 
@@ -71,6 +77,10 @@ export async function runSpecPlanning(
 /** The launcher pins both producers. Only committed bytes enter the Codebase sandbox. */
 export interface WorkstationGrounding {
   readonly policy: unknown;
+  pages?: {
+    specificationPage(define: string, review: string): string;
+    planPage(define: string, proposal: string, policy: string): string;
+  };
   observe(feature: string): Promise<DefineGrounding>;
   check(): void;
 }
@@ -98,7 +108,7 @@ function workstationPolicy(config: SpecPlanningConfig, raw: unknown) {
   return policy;
 }
 
-/** One local request and operator decision, two independent producer homes. No hosted approval is inferred. */
+/** One local request and quota, separate human decisions and independent producer homes. */
 export async function runGroundedPlanning(
   node: string,
   specRoot: string,
@@ -120,10 +130,14 @@ export async function runGroundedPlanning(
     config,
     model,
     async (host, journal) => {
+      const local = config.drafter.route.provider === 'openai';
+      const pages = local ? grounding.pages : undefined;
+      if (local && !pages) throw Error('SPEC_LOCAL_PAGES_REQUIRED');
+      const decisions = pages && localDecisions(journal, config, terminal);
       const result = await driveHostedDefine(
         {
           ...host,
-          verifyIntent: () => confirmIntent(config, false, terminal),
+          verifyIntent: decisions?.confirm ?? (() => confirmIntent(config, false, terminal)),
           readGrounding: async (feature) => {
             const packet = defineGrounding.parse(await grounding.observe(feature));
             if (!packet.matched_symbols.length) throw Error('SPEC_GROUNDING_EMPTY');
@@ -143,6 +157,14 @@ export async function runGroundedPlanning(
       journal.writeArtifact('define.json', result.define);
       journal.writeArtifact('define-review.json', result.review);
       grounding.check();
+      const decision =
+        decisions &&
+        (await decisions.specification(
+          pages!.specificationPage(result.define, result.review),
+          result.define,
+          result.review,
+        ));
+      if (decision) grounding.check();
       const plan = await withSession(
         node,
         specRoot,
@@ -153,7 +175,7 @@ export async function runGroundedPlanning(
           driveHostedPlan(
             {
               ...next,
-              verifyIntent: async () => verifyIntent(config),
+              verifyIntent: async () => (decision ? decision.verify() : verifyIntent(config)),
               priorReservations: state.history.flatMap((entry) => entry.reservations),
             },
             config,
@@ -167,7 +189,8 @@ export async function runGroundedPlanning(
       );
       if (plan.status !== 'plan_reviewed') return plan;
       grounding.check();
-      verifyIntent(config);
+      if (decision) decision.verify();
+      else verifyIntent(config);
       const reviewed_plan_sha256 = createHash('sha256').update(plan.reviewed_plan).digest('hex');
       const evidence = {
         packet,
@@ -175,11 +198,17 @@ export async function runGroundedPlanning(
         reviewed_plan_sha256,
         target_sha256: target.proof.target_sha256,
       };
-      journal.writeArtifact('reviewed-plan.json', plan.reviewed_plan);
-      journal.writeArtifact(
-        'grounded-policy.json',
-        JSON.stringify({ ...policy, grounding: evidence }, null, 2) + '\n',
-      );
+      const grounded = JSON.stringify({ ...policy, grounding: evidence }, null, 2) + '\n';
+      const files = { 'reviewed-plan.json': plan.reviewed_plan, 'grounded-policy.json': grounded };
+      for (const [name, text] of Object.entries(files)) journal.writeArtifact(name, text);
+      if (decision) {
+        const page = pages!.planPage(result.define, plan.reviewed_plan, grounded);
+        journal.writeArtifact('plan.md', page);
+        const commit = recordLocalStage(journal.home, 'plan', { ...files, 'plan.md': page }, decision.spec);
+        terminal.stderr.write(
+          '\nReviewed Plan commit: ' + commit + '\nRead the Plan and run plan-approve separately.\n',
+        );
+      }
       return {
         status: 'reviewed' as const,
         run_id: plan.run_id,

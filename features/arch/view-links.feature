@@ -176,8 +176,8 @@ Feature: the README and its pages show the views, and every document opens a vie
         | a record of a step         | steps/briefs-b/brief.md    | ../../docs/diagrams/architecture.svg |
         | a section of the journal   | docs/design/journal/270.md | ../../diagrams/architecture.svg      |
 
-  Scenario: The linked reference puts the SBX builder with its proof, and no row of the roadmap names it
+  Scenario: The linked reference puts the native OpenAI builder with its proof, and no row of the roadmap names it
     Whether a next row of the builder's trial is still on the roadmap is no business of this scenario: a next brick and
     its next row are held to each other by the reading of the bricks (architecture-diagram.feature, journal §227).
     Given the text of the committed file "docs/loop-in-detail.md"
-    Then the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it
+    Then the linked technical reference puts the native OpenAI builder with its proof, and no row of the roadmap names it

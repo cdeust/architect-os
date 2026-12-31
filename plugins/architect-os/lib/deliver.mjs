@@ -507,7 +507,10 @@ function handleDeliver(flags) {
     if (until !== 'ci') throw new Error('--until only accepts "ci".');
     args.push('--until', 'ci');
   }
-  const result = runAos(launcher, worktree, 'deliver', args);
+  // Only the trusted host knows from the sealed admission whether it needs a terminal decision.
+  const result = runAos(launcher, worktree, 'deliver', args, {
+    inherit: process.stdin.isTTY && process.stderr.isTTY,
+  });
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   return result.status;

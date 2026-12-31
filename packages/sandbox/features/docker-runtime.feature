@@ -134,3 +134,7 @@ Feature: Only an inspected, local rootless Docker guest can run
 
   Scenario: Cleanup diagnostics retain only known failure codes
     Then Docker preserves a bounded failure cause without exposing either raw exception
+
+  Scenario: Workspace validation rejects aliases, special files and multiply linked files
+    Then Docker checks the workspace tree and path before any CLI call
+    And Docker refuses a worktree with a hard link to an outside witness

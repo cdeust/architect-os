@@ -181,6 +181,14 @@ Then(
         process.env = { ...prior, ...ctx.env, ARCHITECT_OS_CLAUDE_AUTH: mode };
         drafter.billing = reviewer.billing = hostBilling(process.env);
         writeFileSync(plugin.requestFile, JSON.stringify(plugin.request));
+        const ungrounded = privateCommand(plugin);
+        assert.equal(
+          await planSpecCommand(ungrounded.proc, undefined, () =>
+            assert.fail('an ungrounded session must not construct an OpenAI account'),
+          ),
+          2,
+        );
+        assert.equal(ungrounded.error(), 'architect-os plan:spec: SPEC_ROUTE_REFUSED\n');
         const command = privateCommand(plugin);
         const code = await planSpecCommand(
           command.proc,
@@ -528,6 +536,8 @@ async function intentRun(world: World, variant: string) {
   }
   const path = join(plugin.root, 'intent.md');
   const substitution = variant.startsWith('substituted ');
+  const implicit = variant === 'implicit OpenAI role';
+  if (implicit) chmodSync(plugin.requestFile, 0o600);
   const accepted = variant === 'with a panel' || variant === 'without a panel';
   const exclusive = substitution || accepted;
   const canonical = exclusive
@@ -556,6 +566,10 @@ async function intentRun(world: World, variant: string) {
       ...plugin.request,
       feature_description,
       intent_source,
+      ...(implicit && {
+        drafter: { ...role('drafter'), route: { model: 'fixture-author', provider: 'anthropic' } },
+        reviewer: role('reviewer'),
+      }),
       ...(exclusive && {
         drafter: role('drafter'),
         reviewer: role('reviewer'),
@@ -593,7 +607,7 @@ async function intentRun(world: World, variant: string) {
         stderr,
       },
       () =>
-        substitution
+        substitution || implicit
           ? { ...answers, preflight: async () => assert.fail('refuse before account access') }
           : answers,
       {
@@ -607,6 +621,7 @@ async function intentRun(world: World, variant: string) {
       },
       loadPricing(),
       () => costs,
+      implicit ? () => assert.fail('refuse before binding an undeclared account') : undefined,
     );
     assert.equal(answers.requests.length, 0);
     if (accepted) {
@@ -621,7 +636,11 @@ async function intentRun(world: World, variant: string) {
     }
     // A run Spec started ends with the cost of its answers, none here; one refused before has no cost line.
     // Refused when its request is read, a run has no cost line; any other run the host accepted ends with it.
-    return { text: variant === 'relative source' || substitution ? text : costOff(text), output, code };
+    return {
+      text: variant === 'relative source' || substitution || implicit ? text : costOff(text),
+      output,
+      code,
+    };
   };
   const prior = process.env;
   try {

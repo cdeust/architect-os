@@ -54,16 +54,16 @@ label = 19 mono
 </g>
 <!-- place build 2 -->
 <rect x="32" y="864" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-builder-sbx" role="group" aria-label="Builder: Codex in a Docker SBX VM · ready" data-status="ready">
-<title>Builder: Codex in a Docker SBX VM · ready</title>
-<desc>The pinned native client runs in a VM, metered by the Step&apos;s Responses proxy; the record keeps its usage.</desc>
+<g id="brick-builder-docker" role="group" aria-label="Builder: Codex in rootless Docker · ready" data-status="ready">
+<title>Builder: Codex in rootless Docker · ready</title>
+<desc>The host meters the isolated client and checks its changes. Review gets a read-only copy.</desc>
 <rect x="35" y="870" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="864" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="887" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="904" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
-<text x="56" y="942" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Builder: Codex in a Docker SBX VM</text>
-<text x="56" y="974" data-type-role="brick-text" font-size="20" fill="#4b4038">The pinned native client runs in a VM, metered by the Step&apos;s</text>
-<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">Responses proxy; the record keeps its usage.</text>
+<text x="56" y="942" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Builder: Codex in rootless Docker</text>
+<text x="56" y="974" data-type-role="brick-text" font-size="20" fill="#4b4038">The host meters the isolated client and checks its changes. Review</text>
+<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">gets a read-only copy.</text>
 <text x="56" y="1120" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Subagents, p. 27-29</text>
 </g>
 <!-- place build 3 -->

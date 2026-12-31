@@ -86,7 +86,8 @@ export async function runPlanSpec(
   if (accounts.some((account) => account.billing !== host.billing)) return refuse('SPEC_BILLING_MISMATCH', 2);
   let binding: WorkstationGrounding | undefined;
   try {
-    if (request.intent_source && (ground || host.preflight)) verifyIntent(request);
+    if (request.intent_source && (ground || host.preflight))
+      verifyIntent(request, !!ground && accounts.some(({ route }) => route.provider === 'openai'));
     binding = ground?.(request, resolve(root));
   } catch (error) {
     const message = (error as Error).message;
@@ -129,6 +130,7 @@ export async function runPlanSpec(
     return 0;
   } catch (error) {
     const message = String((error as Error).message);
+    if (message === 'LOCAL_STAGE_INVALID') return refuse('SPEC_LOCAL_STAGE_INVALID', 2);
     if (message.startsWith('SPEC_') || message === 'RUNTIME_ENTRY_REQUIRED') return refuse(message, 2);
     return refuse('SPEC_PLANNING_FAILED', 3);
   } finally {

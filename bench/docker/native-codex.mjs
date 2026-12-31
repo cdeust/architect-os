@@ -4,15 +4,13 @@ import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,realpathSync} fr
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {codexModels} from '@architect-os/contracts';
-import {SbxBuilder,SbxReviewer} from '../../packages/sandbox/src/sbx-builder.ts';
+import {OpenAIBuilder,OpenAIReviewer} from '../../packages/sandbox/src/openai-builder.ts';
 import {dockerPolicySchema} from '../../packages/sandbox/src/docker-contract.ts';
-import {sbxPolicySchema} from '../../packages/sandbox/src/sbx-vm.ts';
 import {requireAdmittedRun} from '../../packages/sandbox/src/runtime-context.ts';
 
 requireAdmittedRun();
 const root=resolve(import.meta.dirname,'../..');
 const PKG=join(root,'packages/sandbox');
-const policy=sbxPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'sbx/isolation.json'),'utf8')));
 const pinned=dockerPolicySchema.parse(JSON.parse(readFileSync(join(PKG,'docker/isolation.json'),'utf8')));
 const archive=realpathSync(process.argv[2]);
 const assets={policy:pinned,archive,bootstrap:join(PKG,'docker/app-server.py'),guest:join(PKG,'docker/codex-guest.py'),install:join(PKG,'docker/install-kit.py'),delta:join(PKG,'docker/delta.py')};
@@ -29,7 +27,7 @@ const request={config:{provider:'openai',model,effort:'medium',limitSeconds:120}
 function settings(role){
   let calls=0;const receipts=[];const selected=role==='build'?model:reviewModel,callId=role==='build'?'docker-write':'docker-read';
   const value={
-    allowRegistry:false,policy,archive,guestSource:assets.bootstrap,docker:assets,budget:{requests:4,tokens:500,bytes:64*1024*1024},
+    docker:assets,budget:{requests:4,tokens:500,bytes:64*1024*1024},
     access:async()=> 'fixture-only-host-account',
     record:r=>receipts.push(r),
     upstream:async(url,init)=>{
@@ -67,7 +65,7 @@ function settings(role){
 }
 try {
   const b=settings('build');
-  const built=await new SbxBuilder(b.value).build(request);
+  const built=await new OpenAIBuilder(b.value).build(request);
   assert.equal(built.provider,'openai');assert.equal(built.backend,'docker');
   assert.equal(built.measure.completed,true,JSON.stringify({exitCode:built.exitCode,stopped:built.stopped,requests:b.count()}));
   assert.equal(b.count(),2);
@@ -75,7 +73,7 @@ try {
   assert.equal(readFileSync(join(workspace,'existing.txt'),'utf8'),'original');
   assert.equal(readFileSync(join(workspace,'.git'),'utf8'),'fixture metadata');
   const r=settings('review');
-  const reviewed=await new SbxReviewer(r.value).review({...request,config:{...request.config,model:reviewModel},brief:'Return the fixture verdict only',reviewSchema:JSON.stringify({type:'object',required:['verdict'],properties:{verdict:{const:'accept'}},additionalProperties:false})});
+  const reviewed=await new OpenAIReviewer(r.value).review({...request,config:{...request.config,model:reviewModel},brief:'Return the fixture verdict only',reviewSchema:JSON.stringify({type:'object',required:['verdict'],properties:{verdict:{const:'accept'}},additionalProperties:false})});
   assert.equal(reviewed.backend,'docker');
   assert.equal(reviewed.measure.completed,true,JSON.stringify({exitCode:reviewed.exitCode,stopped:reviewed.stopped,requests:r.count()}));
   assert.deepEqual(reviewed.measure.structuredOutput,{verdict:'accept'});

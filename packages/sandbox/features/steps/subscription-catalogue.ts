@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { Then } from '@cucumber/cucumber';
-import { storedAccount } from '../../src/sbx-keychain.js';
-import { hostAccountSession } from '../../src/sbx-account.js';
+import { storedAccount } from '../../src/openai-keychain.js';
+import { hostAccountSession } from '../../src/openai-account.js';
 import { catalogueCommand } from '../../src/subscription-catalogue.js';
 
 const [ASTRA, SOL] = codexModels;
@@ -84,11 +84,11 @@ Then(
       else if (kind === 'cancelled') await assert.rejects(session.catalogue(), { name: 'AbortError' });
       else {
         const reasons: Record<string, string> = {
-          'missing grant': 'SBX_SIGN_IN_REQUIRED',
-          'foreign identity': 'SBX_ACCOUNT_IDENTITY',
-          'transport failure': 'SBX_ACCOUNT_TRANSPORT',
-          'invalid catalogue': 'SBX_ACCOUNT_MODEL',
-          'missing models': 'SBX_ACCOUNT_MODEL',
+          'missing grant': 'OPENAI_SIGN_IN_REQUIRED',
+          'foreign identity': 'OPENAI_ACCOUNT_IDENTITY',
+          'transport failure': 'OPENAI_ACCOUNT_TRANSPORT',
+          'invalid catalogue': 'OPENAI_ACCOUNT_MODEL',
+          'missing models': 'OPENAI_ACCOUNT_MODEL',
         };
         assert.ok(reasons[kind]);
         await assert.rejects(session.catalogue(), { message: reasons[kind] });
@@ -108,16 +108,18 @@ Then('the private catalogue command handles {string} without a new session', asy
     closes = 0;
   try {
     mkdirSync(join(root, 'state'), { mode: 0o700 });
-    mkdirSync(join(root, 'state/sbx'), { mode: 0o700 });
+    mkdirSync(join(root, 'state/openai'), { mode: 0o700 });
     const hasHost = !['missing identity', 'missing host'].includes(kind);
-    if (hasHost) writeFileSync(join(root, 'state/sbx/host-id'), id, { mode: 0o600 });
+    if (hasHost) writeFileSync(join(root, 'state/openai/host-id'), id, { mode: 0o600 });
     if (!['missing identity', 'missing registration'].includes(kind))
-      writeFileSync(join(root, 'state/sbx/registration.json'), JSON.stringify(registration), { mode: 0o600 });
+      writeFileSync(join(root, 'state/openai/registration.json'), JSON.stringify(registration), {
+        mode: 0o600,
+      });
     const faults: Record<string, unknown> = {
-      'account refusal': Error('SBX_ACCOUNT_MODEL'),
-      'foreign prefix': Error('fixture SBX_ACCOUNT_MODEL'),
-      'private suffix': Error('SBX_ACCOUNT_MODEL fixture'),
-      'unknown error': { message: 'SBX_ACCOUNT_MODEL' },
+      'account refusal': Error('OPENAI_ACCOUNT_MODEL'),
+      'foreign prefix': Error('fixture OPENAI_ACCOUNT_MODEL'),
+      'private suffix': Error('OPENAI_ACCOUNT_MODEL fixture'),
+      'unknown error': { message: 'OPENAI_ACCOUNT_MODEL' },
     };
     const result = await catalogueCommand(
       {
@@ -142,7 +144,7 @@ Then('the private catalogue command handles {string} without a new session', asy
         assert.equal(host.hostId, id);
         assert.equal(host.consentPage, undefined);
         if (kind === 'installed')
-          assert.throws(() => host.registered(registration), { message: 'SBX_ACCOUNT_CHANGED' });
+          assert.throws(() => host.registered(registration), { message: 'OPENAI_ACCOUNT_CHANGED' });
         assert.equal(chosen, model);
         return {
           catalogue: async () => {
@@ -169,13 +171,13 @@ Then('the private catalogue command handles {string} without a new session', asy
       assert.equal(result, 2);
       assert.equal(stdout, '');
       const reason = kind.startsWith('missing ')
-        ? 'SBX_SIGN_IN_REQUIRED'
+        ? 'OPENAI_SIGN_IN_REQUIRED'
         : kind === 'account refusal'
-          ? 'SBX_ACCOUNT_MODEL'
-          : 'SBX_CATALOGUE_REFUSED';
+          ? 'OPENAI_ACCOUNT_MODEL'
+          : 'OPENAI_CATALOGUE_REFUSED';
       assert.equal(stderr, 'architect-os subscription catalogue: ' + reason + '\n');
     }
-    assert.equal(existsSync(join(root, 'state/sbx/host-id')), hasHost);
+    assert.equal(existsSync(join(root, 'state/openai/host-id')), hasHost);
     assert.deepEqual([opens, closes], kind === 'installed' || kind in faults ? [1, 1] : [0, 0]);
     assert.ok(!stdout.includes('accountHash') && !stderr.includes('fixture'));
   } finally {

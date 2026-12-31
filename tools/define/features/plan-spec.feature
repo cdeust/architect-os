@@ -54,6 +54,7 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | substituted reviewer   | SPEC_INTENT_PROVIDER_MISMATCH    |
       | substituted drafter    | SPEC_INTENT_PROVIDER_MISMATCH    |
       | substituted panel      | SPEC_INTENT_PROVIDER_MISMATCH    |
+      | implicit OpenAI role   | SPEC_INTENT_PROVIDER_MISMATCH    |
       | relative source        | SPEC_REQUEST_INVALID             |
       | missing source         | SPEC_INTENT_CHANGED              |
 

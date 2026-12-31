@@ -20,7 +20,7 @@ import { specimenDependencies, specimenSources, type SpecimenProcess } from '../
 import { Given, stored, Then, When, type SandboxWorld } from './helpers.js';
 import { approver, replayHost } from './native-backends.js';
 
-type Engine = 'sbx' | 'docker';
+type Engine = 'docker';
 const [BUILD, REVIEW] = codexModels;
 const ARCHIVE = 'offline client fixture';
 
@@ -60,14 +60,14 @@ function sourcesOf(engine: Engine) {
 /** The session of the model: it writes what the case expects, or is lost. */
 async function session(host: Host, request: BuildRequest): Promise<BuildOutcome> {
   host.sessions++;
-  if (host.lost) throw Error('SBX_COMMAND_FAILED');
+  if (host.lost) throw Error('OPENAI_COMMAND_FAILED');
   const target = join(request.worktree, 'packages/sandbox/src/clamp.ts');
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, 'export function clamp() {}');
   const { pin } = sourcesOf(host.engine);
   return {
     provider: 'openai',
-    ...(host.engine === 'docker' && { backend: 'docker' as const }),
+    backend: 'docker' as const,
     exitCode: 0,
     stopped: false,
     client: { version: pin.clientVersion, sha256: pin.clientSha256 },
@@ -79,8 +79,8 @@ async function session(host: Host, request: BuildRequest): Promise<BuildOutcome>
 async function replayCase(host: Host) {
   const { root, snapshot } = host.base;
   const { pin, source } = sourcesOf(host.engine);
-  mkdirSync(join(root, 'cache', 'sbx'), { recursive: true });
-  writeFileSync(join(root, 'cache', 'sbx', pin.archive), ARCHIVE);
+  mkdirSync(join(root, 'cache', 'openai'), { recursive: true });
+  writeFileSync(join(root, 'cache', 'openai', pin.archive), ARCHIVE);
   const [stdout, stderr] = [new PassThrough(), new PassThrough()];
   const proc: SpecimenProcess = {
     ...process,
@@ -142,17 +142,12 @@ Given('a host that selected {string} and has no decision of the operator', funct
 Given('the operator approved a pair of replay series on {string}', async function (engine: Engine) {
   await approve(hostOf(this, engine));
 });
-Given('the host now selects {string}', function (engine: Engine) {
-  const host = stored<Host>(this, 'replayHost');
-  writeFileSync(join(host.base.dir, 'backend.json'), JSON.stringify({ backend: engine }));
-  host.engine = engine;
-});
 Given('a native session was lost after its observation was reserved', async function () {
   const host = stored<Host>(this, 'replayHost');
   host.lost = true;
   await replayCase(host);
   host.lost = false;
-  assert.deepEqual(host.ended, { code: 2, said: 'architect-os native specimens: SBX_COMMAND_FAILED\n' });
+  assert.deepEqual(host.ended, { code: 2, said: 'architect-os native specimens: OPENAI_COMMAND_FAILED\n' });
   assert.deepEqual([host.sessions, reservations(host).length, host.records.size], [1, 1, 0]);
 });
 Given('the runtime root now ends with {}', function (end: string) {

@@ -47,10 +47,10 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
             'model_providers.step.supports_websockets=false', 'model_providers.step.request_max_retries=0',
             'model_providers.step.stream_max_retries=0',
             # The default of 300 s would end a call whose model still thinks. The host alone ends the session: this is
-            # LONGEST_TIMER_MS, the longest duration it can wait itself, as in sbx/codex-guest.py.
+            # LONGEST_TIMER_MS, the longest duration it can wait itself.
             'model_providers.step.stream_idle_timeout_ms=2147483647',
             'mcp_servers={}', 'approval_policy="never"',
-            # No sub-agent and no question to a user, as in sbx/codex-guest.py: --disable does not hold them back.
+            # No sub-agent and no question to a user: --disable does not hold them back.
             'agents.enabled=false', 'tools.experimental_request_user_input.enabled=false',
             'analytics.enabled=false', 'feedback.enabled=false', 'web_search="disabled"',
             'check_for_update_on_startup=false', 'model_reasoning_effort=' + json.dumps(spec['effort']),

@@ -1,5 +1,6 @@
 /** Explicit owner-run native prompt replay. No API key, Claude session, or synthetic evidence can enter this command. */
-import { mkdirSync, existsSync, lstatSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { dockerPolicySchema } from './docker-contract.js';
 import { join } from 'node:path';
 import { PKG } from './code-tool.js';
 import { committedTree } from './committed-tree.js';
@@ -20,10 +21,10 @@ import {
   whileReplaysHold,
   replayWitnessRefusal,
   selectedNativeBackend,
-  sbxReviewReady,
-  buildSbxStep,
-  reviewSbxStep,
-} from './sbx-step.js';
+  openaiReviewReady,
+  buildOpenAIStep,
+  reviewOpenAIStep,
+} from './openai-step.js';
 import { privateStateDirectory } from './state-journal.js';
 import { parseTool } from './tool.js';
 import { verdictJsonSchema } from './review-verdict.js';
@@ -46,7 +47,11 @@ import {
 import { cohortSchema, type Cohort } from './openai-qualification.js';
 import type { BuildOutcome } from './builder.js';
 import { sessionPlace, type ResponsesAgent } from './responses-agent.js';
-import { requireNativeArchive, type SbxReviewOutcome, type SbxReviewRequest } from './sbx-builder.js';
+import {
+  requireNativeArchive,
+  type OpenAIReviewOutcome,
+  type OpenAIReviewRequest,
+} from './openai-builder.js';
 import type { CheckReport } from './step-checks.js';
 
 /** Only the committed launcher definition is eligible, even for a read-only native replay. */
@@ -60,7 +65,7 @@ function committedLauncher(file: string, read: (file: string) => string, root: s
 }
 
 function reservationPath(runtime: string, filename: string) {
-  return join(privateStateDirectory(runtime, ['sbx', 'native-specimen-reservations']), filename);
+  return join(privateStateDirectory(runtime, ['openai', 'native-specimen-reservations']), filename);
 }
 
 export interface NativeSpecimenPorts {
@@ -76,9 +81,9 @@ export interface NativeSpecimenPorts {
   retainReplayObservation: typeof retainReplayObservation;
   whileReplaysHold: typeof whileReplaysHold;
   replayWitness: typeof replayWitness;
-  ready: typeof sbxReviewReady;
-  build: typeof buildSbxStep;
-  review: typeof reviewSbxStep;
+  ready: typeof openaiReviewReady;
+  build: typeof buildOpenAIStep;
+  review: typeof reviewOpenAIStep;
   place: typeof sessionPlace;
   reserved(runtime: string, filename: string): boolean;
   reserve(
@@ -100,9 +105,9 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   retainReplayObservation,
   whileReplaysHold,
   replayWitness,
-  ready: sbxReviewReady,
-  build: buildSbxStep,
-  review: reviewSbxStep,
+  ready: openaiReviewReady,
+  build: buildOpenAIStep,
+  review: reviewOpenAIStep,
   place: sessionPlace,
   reserved: (runtime, filename) =>
     lstatSync(reservationPath(runtime, filename), { throwIfNoEntry: false }) !== undefined,
@@ -144,6 +149,18 @@ async function replay(
   const schema = direct ? responsesSpecimenRouteSchema : nativeSpecimenRouteSchema;
   const route = schema.safeParse({ provider: 'openai', model, backend });
   try {
+    // The operator can verify the installation before sign-in. No grant, workspace, replay slot or model.
+    if (!direct && verb === 'check-host' && id === undefined) {
+      const runtime = proc.env.ARCHITECT_OS_RUNTIME_ROOT!;
+      const engine = ports.backend(runtime);
+      const file = 'docker/isolation.json';
+      const raw = ports.launcher(file, (path) => readFileSync(join(PKG, path), 'utf8'), PKG);
+      const pin = dockerPolicySchema.parse(JSON.parse(raw));
+      await requireNativeArchive(join(runtime, 'cache', 'openai', pin.archive), pin.archiveSha512);
+      await ports.inspectReplayHost(engine, { [file]: raw });
+      proc.stdout.write(JSON.stringify({ backend: engine, installation: 'checked', model_calls: 0 }) + '\n');
+      return 0;
+    }
     if (!direct && verb === 'approve-pair' && id && model && backend === undefined) {
       await ports.approveReplayPair(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, PKG, id, model, proc);
       return 0;
@@ -251,7 +268,7 @@ async function replay(
           : await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend, policyDigest);
       if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
       if (!direct)
-        await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
+        await requireNativeArchive(join(runtime, 'cache', 'openai', bound.archive!), bound.archiveSha512!);
       if (chosen.backend !== 'responses') {
         await ports.inspectReplayHost(chosen.backend, bound.launcher);
         let visible: string[];
@@ -288,7 +305,7 @@ async function replay(
         maxBytes: tool.authProxy.policy.maxBodyBytes,
         onOutput: () => {},
       };
-      let outcome: BuildOutcome | SbxReviewOutcome;
+      let outcome: BuildOutcome | OpenAIReviewOutcome;
       const commands: Record<string, { exitCode: number | null; stopped: boolean }> = {};
       const checks: CheckReport[] = [];
       let changed: string[] | null;
@@ -340,7 +357,7 @@ async function replay(
       }
       if (
         outcome.provider !== 'openai' ||
-        (outcome.backend ?? 'sbx') !== chosen.backend ||
+        outcome.backend !== chosen.backend ||
         outcome.receipts.length === 0
       )
         throw Error('NATIVE_SPECIMEN_SESSION_NOT_SERVED');
@@ -434,7 +451,7 @@ async function replay(
     }
   } catch (error) {
     const reason =
-      error instanceof Error && /^(?:NATIVE|SBX|SPECIMEN)_[A-Z_]+$/.test(error.message)
+      error instanceof Error && /^(?:NATIVE|OPENAI|SPECIMEN)_[A-Z_]+$/.test(error.message)
         ? error.message
         : 'NATIVE_SPECIMEN_REFUSED';
     proc.stderr.write('architect-os native specimens: ' + reason + '\n');

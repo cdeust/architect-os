@@ -529,12 +529,9 @@ Then('a response with {string} is refused and its source is disposed', async fun
 import { withResponsesHttp } from '../../src/responses-http.js';
 Then('the HTTP Responses listener observes {string} at the host boundary', async function (kind: string) {
   const f = fixture(kind === 'cut response' ? 'cut' : kind === 'token limit' ? 'token excess' : 'completed');
-  let url = '',
-    canary = '';
-  const response = await withResponsesHttp(f.proxy, f.request.body.length, async ({ port, deniedPort }) => {
+  let url = '';
+  const response = await withResponsesHttp(f.proxy, f.request.body.length, async ({ port }) => {
     url = 'http://127.0.0.1:' + port + '/v1/responses';
-    canary = 'http://127.0.0.1:' + deniedPort;
-    assert.equal((await fetch(canary)).status, 204);
     const headers: Record<string, string> = { 'x-codex-turn-state': 'opaque', cookie: 'private-marker' };
     if (kind !== 'missing authorization')
       headers.authorization =
@@ -584,7 +581,6 @@ Then('the HTTP Responses listener observes {string} at the host boundary', async
     ['request too large', 'bad JSON', 'cut response', 'token limit'].includes(kind),
   );
   assert.equal(f.sent(), ['native bytes', 'cut response', 'token limit'].includes(kind) ? 1 : 0);
-  await assert.rejects(fetch(canary));
   await assert.rejects(fetch(url));
   assert.throws(() => f.proxy.authorize('POST', '/v1/responses', f.proxy.token), {
     message: 'RESPONSES_TOKEN',
@@ -641,19 +637,16 @@ Then(
 
 import { Server as TcpServer } from 'node:net';
 import { Server as HttpServer } from 'node:http';
-Then('the host binds and tears down both Step listeners on loopback', async function () {
+Then('the host binds and tears down the Step listener on loopback', async function () {
   const f = fixture();
   const bind = mock.method(TcpServer.prototype, 'listen'),
     close = mock.method(HttpServer.prototype, 'closeAllConnections');
   try {
-    const servers = await withResponsesHttp(f.proxy, 4096, async (net) => net);
-    assert.notEqual(servers.result.port, servers.result.deniedPort);
+    const server = await withResponsesHttp(f.proxy, 4096, async (net) => net);
+    assert.ok(server.result.port > 0);
     assert.deepEqual(
       bind.mock.calls.map((c) => c.arguments),
-      [
-        [0, '127.0.0.1'],
-        [0, '127.0.0.1'],
-      ],
+      [[0, '127.0.0.1']],
     );
     assert.deepEqual(
       new Set(close.mock.calls.map((c) => c.this)),

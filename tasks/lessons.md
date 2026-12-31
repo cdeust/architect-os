@@ -65,3 +65,7 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Un refus de lecture de l’inventaire des Codespaces laisse leur état inconnu. Vérifier séparément quelles machines les workflows utilisent. La présence d’un Codespace ne démontre ni sa participation à Actions ni l’accès au compte du modèle.
 
 - Pour un lanceur qui exige une admission, tester aussi un démarrage direct avec Node sans chargeur. Node résout les imports statiques avant d’exécuter le premier module. Différer les dépendances qui nécessitent le chargeur jusqu’après le contrôle d’entrée.
+
+- For local OpenAI delivery, check the selected Docker engine, host, account and native evidence independently. A Claude SRT run or a hosted API response cannot qualify a local Codex session. Check the Git artifact and the human decision separately at each transition.
+- The owner excluded SBX and any grant of access to the Mac. Use Docker only on an isolated Linux host with no Mac shares or forwarded credentials. Stay offline until the owner explicitly confirms real use. Never start a VM, a daemon or a sign-in to infer consent.
+- Remove the Docker Sandboxes execution path completely. Keep the existing Claude selection, SRT and human decisions unchanged. Docker checks belong only to the OpenAI workstation path. Prove the default route without a daemon.

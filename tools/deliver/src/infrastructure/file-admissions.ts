@@ -33,6 +33,7 @@ export class FileAdmissions implements Admissions {
     const { worktree, target } = sealed.payload;
     return {
       step: sealed.payload.step,
+      ...(sealed.payload.specimens.some(({ model }) => model.provider === 'openai') && { openAI: true }),
       worktree: { commit: worktree.commit, tree: worktree.tree },
       target,
     };

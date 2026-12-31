@@ -95,7 +95,7 @@ const admission = (world: World): Admission => {
 const calls = (state: Admission) =>
   state.requests.length + state.nextRequests.length + state.specimens.length + state.proofs.length;
 const USAGE =
-  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen> | admit native-specimen <specimen> <model> <sbx|docker>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out\n';
+  'architect-os admit: usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen> | admit native-specimen <specimen> <model> docker; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out\n';
 const ISSUED: IssuedAdmission = {
   path: '/authority/delivery-' + 'c'.repeat(64) + '.json',
   approved_sha256: 'c'.repeat(64),
@@ -414,7 +414,7 @@ function changedArguments(world: World, change: string): string[] {
       args = ['receipt', 'build-anchor'];
       break;
     case 'four arguments of another form':
-      args = ['receipt', 'build-anchor', ASTRA, 'sbx'];
+      args = ['receipt', 'build-anchor', ASTRA, 'docker'];
       break;
     case 'the native specimen without a backend':
       args = ['native-specimen', 'build-anchor', ASTRA];

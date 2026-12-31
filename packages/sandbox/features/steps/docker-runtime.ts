@@ -40,7 +40,7 @@ import {
 } from '../../src/docker-runtime.js';
 import { removeDockerStage } from '../../src/docker-worktree.js';
 import { runInOwnGroup } from '../../src/own-group.js';
-import { inspectReplayHost } from '../../src/sbx-step.js';
+import { inspectReplayHost } from '../../src/openai-step.js';
 import { create as boundRun, type Context } from './bound-run.js';
 import { imageId, inspect, policy } from './docker-contract.js';
 
@@ -623,7 +623,7 @@ Then('Docker refuses an unsupported platform, identity, worktree or host asset b
         return assets;
       },
     },
-    'SBX_WORKTREE_ENTRY',
+    'DOCKER_WORKTREE_ENTRY',
   );
 });
 
@@ -790,14 +790,14 @@ Then('Docker preserves a bounded failure cause without exposing either raw excep
   };
   const clean = 'DOCKER_CLEANUP_ROOT';
   for (const code of [
-    'SBX_COMMAND_FAILED',
+    'OPENAI_RESULT_INVALID',
     'DOCKER_INSPECTION_REFUSED:network',
     'DOCKER_INSPECTION_REFUSED:limits,client',
   ])
     await sanitized(Error(code), Error(clean), clean, code);
   for (const unsafe of [
     Error('private DOCKER_FAILED'),
-    Error('SBX_FAILED:private'),
+    Error('OPENAI_FAILED:private'),
     { message: 'DOCKER_FAILED' },
   ])
     await sanitized(unsafe, Error(clean), clean, 'DOCKER_PRIMARY_FAILURE');

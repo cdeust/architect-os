@@ -23,7 +23,7 @@ const [ASTRA, SOL] = codexModels;
 const hostContext = { launcher_commit: 'a'.repeat(40), host_policy_sha256: 'b'.repeat(64) };
 const approvedPair = { ...hostContext, build: ASTRA, review: SOL } as const;
 const witnessed = () => true;
-type Engine = 'sbx' | 'docker';
+type Engine = 'docker';
 function nativeSeries(kind: string, source = specimenSources(), backend: Engine = 'docker') {
   const review = kind.includes('review') || kind === 'duplicate session';
   const specimen = specimensFileSchema()
@@ -116,7 +116,7 @@ function nativeSeries(kind: string, source = specimenSources(), backend: Engine 
       if (kind === 'duplicate run') row.run = 'r000001';
       if (kind === 'duplicate session') row.sessionId = 'fixture-1';
       if (kind === 'wrong model') row.model = SOL;
-      if (kind === 'wrong backend') Reflect.set(row, 'backend', backend === 'sbx' ? 'docker' : 'sbx');
+      if (kind === 'wrong backend') Reflect.set(row, 'backend', 'responses');
       if (kind === 'wrong client') row.client = { ...row.client, sha256: '0'.repeat(64) };
       if (kind === 'wrong binding') row.binding_sha256 = '0'.repeat(64);
       if (kind === 'wrong receipt model') row.receipts[0]!.model = SOL;
@@ -185,13 +185,11 @@ Then('Docker refuses mixed qualification contexts and shared executions across n
   };
   const admit = () => provenSpecimens(sources, routes, 'docker', undefined, witnessed);
   const refused = { message: 'ADMIT_SPECIMENS_NOT_HELD' };
-  // An observation of either engine names the host that made it.
+  // A Docker observation names the host that made it.
   const first = JSON.parse([...build.files.values()][0]!);
   const { host, ...legacy } = first;
-  for (const backend of localBackends) {
-    assert.deepEqual(parseNativeSpecimenEvidence({ ...first, backend }), { ...first, backend });
-    assert.throws(() => parseNativeSpecimenEvidence({ ...legacy, backend }), { name: 'ZodError' });
-  }
+  assert.deepEqual(parseNativeSpecimenEvidence(first), first);
+  assert.throws(() => parseNativeSpecimenEvidence(legacy), { name: 'ZodError' });
   assert.throws(() => parseNativeSpecimenEvidence({ ...first, backend: 'unregistered' }), {
     name: 'ZodError',
   });
@@ -205,7 +203,7 @@ Then('Docker refuses mixed qualification contexts and shared executions across n
   const changed = nativeSpecimenBinding(
     build.specimen,
     build.inputs,
-    (file) => build.source.readLauncher(file) + (file === 'src/sbx-step.ts' ? ' changed' : ''),
+    (file) => build.source.readLauncher(file) + (file === 'src/openai-step.ts' ? ' changed' : ''),
     build.model,
     'docker',
   );
@@ -288,7 +286,7 @@ Then('Docker refuses mixed qualification contexts and shared executions across n
 Then(
   'the native specimen evidence fixture {string} is judged by the original host oracle',
   (kind: string) => {
-    for (const engine of localBackends) judged(kind, engine);
+    judged(kind, 'docker');
   },
 );
 
@@ -353,10 +351,7 @@ function judged(kind: string, engine: Engine) {
     }
     assert.throws(next, { message: 'NATIVE_SPECIMEN_ALREADY_HELD' });
     assert.throws(() => provenSpecimens(fixture, [route]), refused);
-    assert.throws(
-      () => provenSpecimens(fixture, [route], engine === 'sbx' ? 'docker' : 'sbx', undefined, witnessed),
-      refused,
-    );
+    assert.throws(() => provenSpecimens(fixture, [route], 'responses', undefined, witnessed), refused);
     assert.throws(() => provenSpecimens(fixture, [{ ...route, tool: 'absent.json' }], engine), refused);
     const manifest = JSON.parse(source.readSpecimens());
     manifest.specimens.push({ ...specimen, id: 'retired-case', retired: 'journal §223: old case' });
@@ -430,7 +425,7 @@ function judged(kind: string, engine: Engine) {
 }
 
 // Independent expectations shared by the subscription and direct qualification cases.
-export const localBackends = ['docker', 'sbx'] as const;
+export const localBackends = ['docker'] as const;
 
 Then('a native specimen binds every host and guest asset to the subscription client', () => {
   const source = specimenSources();
@@ -451,40 +446,39 @@ Then('a native specimen binds every host and guest asset to the subscription cli
         inputs,
         source.readLauncher,
         model,
-        'sbx',
+        'docker',
       ),
     unavailable,
   );
-  assert.throws(() => nativeSpecimenBinding(specimen, inputs, source.readLauncher, model, 'other' as 'sbx'), {
-    name: 'ZodError',
-  });
+  assert.throws(
+    () => nativeSpecimenBinding(specimen, inputs, source.readLauncher, model, 'other' as 'docker'),
+    {
+      name: 'ZodError',
+    },
+  );
   for (const backend of localBackends) {
     const bound = nativeSpecimenBinding(specimen, inputs, source.readLauncher, model, backend);
     const files = [
-      'sbx/isolation.json',
-      ...(backend === 'docker'
-        ? [
-            'docker/isolation.json',
-            'docker/app-server.py',
-            'docker/codex-guest.py',
-            'docker/install-kit.py',
-            'docker/delta.py',
-            'src/docker-contract.ts',
-            'src/docker-runtime.ts',
-            'src/docker-worktree.ts',
-          ]
-        : ['sbx/codex-guest.py', 'src/sbx-vm.ts']),
+      'docker/isolation.json',
+      'docker/app-server.py',
+      'docker/codex-guest.py',
+      'docker/install-kit.py',
+      'docker/delta.py',
+      'src/docker-contract.ts',
+      'src/docker-runtime.ts',
+      'src/docker-worktree.ts',
+      'src/local-docker.ts',
       'src/native-specimens.ts',
       'src/native-specimen-evidence.ts',
       'src/native-specimen-slots.ts',
       'src/specimen-tool.ts',
-      'src/sbx-builder.ts',
+      'src/openai-builder.ts',
       'src/frames.ts',
-      'src/sbx-step.ts',
+      'src/openai-step.ts',
       'src/host-settings.ts',
       'src/codex-client.ts',
-      'src/sbx-account.ts',
-      'src/sbx-keychain.ts',
+      'src/openai-account.ts',
+      'src/openai-keychain.ts',
       'src/host-lock.ts',
       'src/operator-end.ts',
       'src/own-group.ts',
@@ -531,7 +525,7 @@ Then('a native build specimen receipt refuses substitution {string}', (kind: str
   const native: NativeSpecimenRoute = {
     provider: 'openai',
     model: ASTRA,
-    backend: kind === 'exact sbx' ? 'sbx' : 'docker',
+    backend: 'docker',
   };
   const bound = nativeSpecimenBinding(specimen, inputs, source.readLauncher, native.model, native.backend);
   const payload = {
@@ -551,12 +545,11 @@ Then('a native build specimen receipt refuses substitution {string}', (kind: str
     native: { ...native },
   };
   if (kind === 'other model') subject.native.model = SOL;
-  if (kind === 'other backend') subject.native.backend = 'sbx';
+  if (kind === 'other backend') Reflect.set(subject.native, 'backend', 'responses');
   if (kind === 'missing route') Reflect.deleteProperty(subject, 'native');
   if (kind === 'other provider') Object.assign(subject.native, { provider: 'anthropic' });
   if (kind === 'replaced asset') subject.launcher['docker/app-server.py'] += '\n';
-  if (kind === 'exact' || kind === 'exact sbx')
-    assert.equal(requireSpecimenAdmission(receipt, subject), receipt.approved_sha256);
+  if (kind === 'exact') assert.equal(requireSpecimenAdmission(receipt, subject), receipt.approved_sha256);
   else
     assert.throws(() => requireSpecimenAdmission(receipt, subject), {
       message: 'SPECIMEN_ADMISSION_MISMATCH',
@@ -586,7 +579,7 @@ import {
   type NativeSpecimenPorts,
 } from '../../src/native-specimens.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
-import { buildSbxStep, inspectReplayHost } from '../../src/sbx-step.js';
+import { buildOpenAIStep, inspectReplayHost } from '../../src/openai-step.js';
 import { PKG } from '../../src/code-tool.js';
 Then('native replay reads exact committed files and consumes each private reservation once', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-replay-host-')));
@@ -609,7 +602,7 @@ Then('native replay reads exact committed files and consumes each private reserv
     assert.throws(() => launcher('alias', () => 'policy/tool.json', root), drift);
     mkdirSync(join(root, 'state'), { mode: 0o700 });
     const slot = 'native-slot.json';
-    const path = join(root, 'state', 'sbx', 'native-specimen-reservations', slot);
+    const path = join(root, 'state', 'openai', 'native-specimen-reservations', slot);
     const subject = { run: 'r000001', attempt: 1, subject: sha256(text) };
     assert.equal(reserved(root, slot), false);
     reserve(root, slot, subject);
@@ -627,13 +620,11 @@ Then('native replay reads exact committed files and consumes each private reserv
 
 Then(
   'the native replay command fixture {string} keeps subscription evidence and refusal boundaries',
-  async (row: string) => {
-    const backend = row.startsWith('sbx ') ? 'sbx' : 'docker',
-      kind = row === 'sbx held' ? row : row.replace(/^sbx /, ''),
+  async (kind: string) => {
+    const backend = 'docker',
       review = kind.startsWith('review'),
       model: CodexModel = review ? SOL : ASTRA,
       id = review ? 'review-anchor' : 'build-anchor';
-    const otherBackend = backend === 'sbx' ? 'docker' : 'sbx';
     const base = realpathSync(mkdtempSync(join(tmpdir(), 'native-specimen-replay-'))),
       original = specimenSources(),
       records = new Map<string, string>(),
@@ -657,9 +648,9 @@ Then(
     if (kind === 'review checks held')
       selected.checks = [{ name: 'lint', command: ['node', 'lint.mjs'], limitSeconds: 30 }];
     const errors: Record<string, unknown> = {
-      'unsafe prefix': Error('fixture-access SBX_REFUSED'),
-      'unsafe suffix': Error('SBX_REFUSED fixture-access'),
-      'non error': { message: 'SBX_REFUSED' },
+      'unsafe prefix': Error('fixture-access OPENAI_REFUSED'),
+      'unsafe suffix': Error('OPENAI_REFUSED fixture-access'),
+      'non error': { message: 'OPENAI_REFUSED' },
     };
     let reads = 0;
     const source = {
@@ -732,7 +723,7 @@ Then(
     };
     const result = () => ({
       provider: 'openai' as const,
-      ...(backend === 'sbx' || kind === 'wrong session backend' ? {} : { backend: 'docker' as const }),
+      backend: 'docker' as const,
       exitCode: kind === 'interrupted slot' ? 1 : 0,
       stopped: kind === 'interrupted slot',
       client: bound.client,
@@ -904,7 +895,7 @@ Then(
             assert.deepEqual([name, commit, patch], [id, spec.base, inputs.patch]);
             const root = mkdtempSync(join(base, 'work-'));
             roots.push(root);
-            if (kind === 'sbx held') mkdirSync(join(root, 'steps'), { mode: 0o700 });
+            if (kind === 'existing steps held') mkdirSync(join(root, 'steps'), { mode: 0o700 });
             if (kind === 'setup failure') rmSync(root, { recursive: true });
             workspaces++;
             return {
@@ -942,7 +933,7 @@ Then(
       backend: () => {
         if (kind in errors) throw errors[kind];
         return kind === 'wrong backend' || (catalogueProbes && kind === 'backend drift')
-          ? otherBackend
+          ? ('retired' as 'docker')
           : backend;
       },
       ready: async (_config, dir, _root, _open, _backend, policyHash) => {
@@ -965,9 +956,7 @@ Then(
           assert.equal(reservations.size, hostProbes++);
           if (kind.endsWith('unavailable')) throw Error('fixture-access daemon diagnostics');
         };
-        const other = async () => assert.fail('the other engine was inspected');
-        const { [otherBackend]: _, ...only } = { sbx: inspected, docker: inspected };
-        await inspectReplayHost(engine, launcher, { sbx: other, docker: other, ...only });
+        await inspectReplayHost(engine, launcher, { docker: inspected });
       },
       replayModels: async (runtime, role, policy) => {
         assert.equal(runtime, base);
@@ -1032,7 +1021,9 @@ Then(
           writeFileSync(path, code + unsafe);
         }
         if (kind === 'wrong build provider') return { ...result(), provider: 'anthropic' };
-        return result();
+        const outcome = result();
+        if (kind === 'wrong session backend') Reflect.deleteProperty(outcome, 'backend');
+        return outcome;
       },
       review: async (request, _snapshot, _launcher, _runtime, _a, _b, expected, policyHash) => {
         assert.equal(policyHash, hostContext.host_policy_sha256);
@@ -1049,7 +1040,7 @@ Then(
       },
     };
     try {
-      const cache = join(base, 'cache', 'sbx');
+      const cache = join(base, 'cache', 'openai');
       mkdirSync(cache, { recursive: true });
       if (kind !== 'missing archive')
         writeFileSync(join(cache, pin.archive), kind === 'damaged archive' ? 'changed' : archive);
@@ -1085,6 +1076,9 @@ Then(
           ['replay', '', model, backend],
           ['replay', id, model, backend, 'other'],
           ['replay', id, 'bad', backend],
+          ['replay', id, model, 'retired'],
+          ['replay', id, model, 'responses'],
+          ['replay', id, model],
         ]) {
           stderr = '';
           assert.equal(
@@ -1222,12 +1216,11 @@ Then(
           'no active peer': 'NATIVE_SPECIMEN_UNAVAILABLE',
           'orphan reservation': 'NATIVE_SPECIMEN_RESERVED',
           'review orphan peer': 'NATIVE_SPECIMEN_RESERVED',
-          unavailable: 'NATIVE_SPECIMEN_SBX_UNAVAILABLE',
           'old client': 'NATIVE_SPECIMEN_CLIENT_TOO_OLD',
           'docker unavailable': 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE',
           'review unavailable': 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE',
-          'missing archive': 'SBX_ARCHIVE_REQUIRED',
-          'damaged archive': 'SBX_ARCHIVE_DIGEST',
+          'missing archive': 'OPENAI_ARCHIVE_REQUIRED',
+          'damaged archive': 'OPENAI_ARCHIVE_DIGEST',
           'missing admission': 'SPECIMEN_ADMISSION_REQUIRED',
           'wrong build provider': 'NATIVE_SPECIMEN_PROVIDER',
           'review wrong provider': 'NATIVE_SPECIMEN_SESSION_NOT_SERVED',
@@ -1274,10 +1267,12 @@ Then(
       model,
       backend,
     );
-    const scripts =
-      backend === 'docker'
-        ? ['docker/app-server.py', 'docker/codex-guest.py', 'docker/delta.py', 'docker/install-kit.py']
-        : ['sbx/codex-guest.py'];
+    const scripts = [
+      'docker/app-server.py',
+      'docker/codex-guest.py',
+      'docker/delta.py',
+      'docker/install-kit.py',
+    ];
     assert.deepEqual(
       Object.keys(bound.launcher)
         .filter((file) => file.endsWith('.py'))
@@ -1286,31 +1281,29 @@ Then(
     );
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-frozen-')));
     const worktree = join(root, 'work');
-    const state = join(root, 'state', 'sbx');
-    const cache = join(root, 'cache', 'sbx');
+    const state = join(root, 'state', 'openai');
+    const cache = join(root, 'cache', 'openai');
     try {
       mkdirSync(worktree);
       mkdirSync(state, { recursive: true, mode: 0o700 });
       mkdirSync(cache, { recursive: true });
       writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend }), { mode: 0o600 });
-      if (backend === 'docker') {
-        writeFileSync(join(state, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000000', {
-          mode: 0o600,
-        });
-        writeFileSync(
-          join(state, 'registration.json'),
-          JSON.stringify({
-            issuer: 'https://auth.openai.com',
-            client_id: 'oaiapp_fixture',
-            accountHash: 'a'.repeat(64),
-          }),
-          { mode: 0o600 },
-        );
-      }
+      writeFileSync(join(state, 'host-id'), 'urn:uuid:00000000-0000-4000-8000-000000000000', {
+        mode: 0o600,
+      });
+      writeFileSync(
+        join(state, 'registration.json'),
+        JSON.stringify({
+          issuer: 'https://auth.openai.com',
+          client_id: 'oaiapp_fixture',
+          accountHash: 'a'.repeat(64),
+        }),
+        { mode: 0o600 },
+      );
       writeFileSync(join(state, 'limits.json'), JSON.stringify({ bytes: 1, tokens: 1, requests: 1 }), {
         mode: 0o600,
       });
-      // Stop after the real filesystem checks and before a VM, container or provider can be started.
+      // Stop after the real filesystem checks and before a container or provider can be started.
       const pin = JSON.parse(source.readLauncher(backend + '/isolation.json'));
       assert.equal(bound.archive, pin.archive);
       assert.equal(bound.archiveSha512, pin.archiveSha512);
@@ -1321,7 +1314,7 @@ Then(
         const frozen = freezeStepLauncher(files, worktree);
         try {
           await assert.rejects(
-            buildSbxStep(
+            buildOpenAIStep(
               {
                 worktree,
                 config: { provider: 'openai', model, effort: 'medium', limitSeconds: 1 },
@@ -1337,7 +1330,9 @@ Then(
               undefined,
               backend,
             ),
-            missing ? { code: 'ENOENT', path: join(frozen.dir, missing) } : { message: 'SBX_ARCHIVE_DIGEST' },
+            missing
+              ? { code: 'ENOENT', path: join(frozen.dir, missing) }
+              : { message: 'OPENAI_ARCHIVE_DIGEST' },
           );
         } finally {
           frozen.dispose();

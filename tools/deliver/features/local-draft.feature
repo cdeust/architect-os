@@ -25,6 +25,20 @@ Feature: Local delivery holds a draft without claiming hosted authority
   Scenario: A missing publication decision cannot release a ready branch
     Then delivery refuses an unrecognized publication decision before any push
 
+  Scenario Outline: A local OpenAI Build must be reviewed before contacting the forge
+    Given the local draft CI answers "green"
+    Then a local OpenAI publication with "<decision>" yields "<outcome>"
+
+    Examples:
+      | decision           | outcome                         |
+      | no terminal        | DELIVER_BUILD_APPROVAL_REQUIRED |
+      | redirected prompt  | DELIVER_BUILD_APPROVAL_REQUIRED |
+      | another commit     | DELIVER_BUILD_APPROVAL_REQUIRED |
+      | generic approval   | DELIVER_BUILD_APPROVAL_REQUIRED |
+      | no decision port   | DELIVER_BUILD_APPROVAL_REQUIRED |
+      | changed worktree   | DELIVER_BUILD_CHANGED           |
+      | the Build commit   | published                       |
+
   Scenario: a full draft retains the actual local Gate and exact CI
     Given the local draft CI answers "green"
     When I deliver "step" as a local draft

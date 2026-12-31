@@ -1538,42 +1538,33 @@ Then(
   function () {
     const item = issuance(this);
     const step = parseStepFile(JSON.parse(readFileSync(join(item.request.folder, 'step.json'), 'utf8')));
-    const previous = process.env.ARCHITECT_OS_RUNTIME_ROOT;
-    const state = join(item.root, 'state', 'sbx');
-    mkdirSync(state, { recursive: true, mode: 0o700 });
-    writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend: 'docker' }), { mode: 0o600 });
-    try {
-      process.env.ARCHITECT_OS_RUNTIME_ROOT = item.root;
-      const backend = productionAdmissionHost().nativeBackend!();
-      assert.equal(backend, 'docker');
-      preflightStepPolicy(step, {
-        ...item.host,
-        nativeBackend: () => assert.fail('Claude-only policy read the native backend'),
+    preflightStepPolicy(step, {
+      ...item.host,
+      nativeBackend: () => assert.fail('Claude-only policy read the native backend'),
+    });
+    const id = 'build-anchor';
+    const native = { provider: 'openai', model: ASTRA, backend: 'docker' } as const;
+    for (const nativeBackend of [undefined, () => 'responses' as const]) {
+      assert.throws(() => issueSpecimenAdmission(id, { ...item.host, nativeBackend }, native), {
+        message: 'ADMIT_SPECIMENS_NOT_HELD',
       });
-      const id = 'build-anchor';
-      const native = { provider: 'openai' as const, model: ASTRA, backend };
-      const issued = issueSpecimenAdmission(id, item.host, native);
-      const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
-      const subject = specimenSubject(item, id);
-      const specimen = item.held.specimens().find((s) => s.id === id)!;
-      const { launcher } = nativeSpecimenBinding(
-        specimen,
-        subject,
-        item.host.readLauncher,
-        native.model,
-        backend,
-      );
-      assert.equal(
-        requireSpecimenAdmission(receipt, { ...subject, launcher, native }),
-        issued.approved_sha256,
-      );
-      assert.throws(() => requireSpecimenAdmission(receipt, { ...subject, native }), {
-        message: 'SPECIMEN_ADMISSION_MISMATCH',
-      });
-    } finally {
-      if (previous === undefined) delete process.env.ARCHITECT_OS_RUNTIME_ROOT;
-      else process.env.ARCHITECT_OS_RUNTIME_ROOT = previous;
     }
+    const host = { ...item.host, nativeBackend: () => 'docker' as const };
+    const issued = issueSpecimenAdmission(id, host, native);
+    const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
+    const subject = specimenSubject(item, id);
+    const specimen = item.held.specimens().find((s) => s.id === id)!;
+    const { launcher } = nativeSpecimenBinding(
+      specimen,
+      subject,
+      item.host.readLauncher,
+      native.model,
+      native.backend,
+    );
+    assert.equal(requireSpecimenAdmission(receipt, { ...subject, launcher, native }), issued.approved_sha256);
+    assert.throws(() => requireSpecimenAdmission(receipt, { ...subject, native }), {
+      message: 'SPECIMEN_ADMISSION_MISMATCH',
+    });
   },
 );
 

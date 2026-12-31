@@ -696,21 +696,23 @@ Then(
     s.step.build = { provider: 'openai', model: SOL, effort: 'high', limitSeconds: 90 };
     const receipt = admittedFixture(s);
     assert.equal(requireStepAdmission(receipt, s), receipt.approved_sha256);
-    // A proof made on an engine of this host names the decision it was made under, whichever the engine.
-    for (const engine of ['sbx', 'docker'] as const) {
+    // A local proof names Docker and the decision it was made under.
+    {
       const local = structuredClone(receipt);
       const build = local.payload.specimens.find((row) => row.role === 'build')!;
-      build.native_backend = engine;
+      build.native_backend = 'docker';
       local.approved_sha256 = sha(JSON.stringify(parseStepAdmissionPayload(local.payload)));
       assert.equal(requireStepAdmission(local, s), local.approved_sha256);
       Reflect.deleteProperty(build, 'host_policy_sha256');
+      assert.throws(() => parseStepAdmissionPayload(local.payload), { name: 'ZodError' });
+      Object.assign(build, { native_backend: 'retired', host_policy_sha256: 'b'.repeat(64) });
       assert.throws(() => parseStepAdmissionPayload(local.payload), { name: 'ZodError' });
     }
     const legacy = structuredClone(receipt);
     Object.assign(
       legacy.payload.specimens.find((row) => row.role.startsWith('review:'))!,
       {
-        native_backend: 'sbx',
+        native_backend: 'docker',
         host_policy_sha256: 'b'.repeat(64),
       },
     );

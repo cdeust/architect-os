@@ -108,7 +108,7 @@ function launcherCheckout(world: ArchitectWorld, specimens: (sandbox: string, mo
   mkdirSync(sandbox, { recursive: true });
   for (const name of readdirSync(SANDBOX))
     if (name.endsWith('.json')) copyFileSync(join(SANDBOX, name), join(sandbox, name));
-  for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx'])
+  for (const folder of ['prompts', 'profiles', 'rubrics'])
     cpSync(join(SANDBOX, folder), join(sandbox, folder), { recursive: true });
   copyFileSync(join(CHECKOUT, 'package-lock.json'), join(checkout, 'package-lock.json'));
   // The files of the repository the specimens bind, which a launcher checkout holds (journal §223).

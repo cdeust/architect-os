@@ -1,4 +1,4 @@
-// The ephemeral Docker alternative. All daemon operations are host-only; the container never sees the daemon socket.
+// Ephemeral Docker execution. All daemon operations are host-only; the container never sees the daemon socket.
 // A host Unix socket forwards to the one existing ResponsesProxy loopback port. No container network or DNS is enabled.
 import {
   spawn,
@@ -37,8 +37,22 @@ import { operatorEnd } from './operator-end.js';
 import { runInOwnGroup } from './own-group.js';
 import { publishPrivate } from './private-publication.js';
 import { removalProgram, requireAdmittedRun } from './runtime-context.js';
-import { checkSbxWorktree } from './sbx-vm.js';
 import { removeDockerStage, reservedDockerPaths, stageDockerWorktree } from './docker-worktree.js';
+
+// A host hard link can make an apparently local write modify a second pathname outside the mount.
+export function checkDockerWorktree(root: string) {
+  if (realpathSync(root) !== root) throw Error('DOCKER_WORKTREE');
+  function visit(dir: string) {
+    for (const name of readdirSync(dir)) {
+      const file = join(dir, name);
+      const stat = lstatSync(file);
+      if (stat.isDirectory()) visit(file);
+      else if (!stat.isSymbolicLink() && (!stat.isFile() || stat.nlink !== 1))
+        throw Error('DOCKER_WORKTREE_ENTRY');
+    }
+  }
+  visit(root);
+}
 
 /** Trusted host primitives. Admission, command construction and both inspections stay in the runtime. */
 export interface DockerHost {
@@ -206,7 +220,7 @@ export async function withDockerContainer<T>(
   host: DockerHost = productionDockerHost(),
 ) {
   requireAdmittedRun();
-  checkSbxWorktree(workspace);
+  checkDockerWorktree(workspace);
   const hostUid = dockerHostUid(host);
   const uid = 10001,
     gid = 10001;
@@ -371,7 +385,7 @@ export async function withDockerContainer<T>(
       if (primary !== undefined) {
         const name =
           primary instanceof Error &&
-          /^(?:DOCKER|SBX)_[A-Z_]+(?::(?:image|network|process|mounts|limits|client)(?:,(?:image|network|process|mounts|limits|client))*)?$/.test(
+          /^(?:DOCKER|OPENAI)_[A-Z_]+(?::(?:image|network|process|mounts|limits|client)(?:,(?:image|network|process|mounts|limits|client))*)?$/.test(
             primary.message,
           )
             ? primary.message

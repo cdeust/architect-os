@@ -14,18 +14,18 @@ export async function* frames(stream: NodeJS.ReadableStream, limit = Infinity) {
       const newline = chunk.indexOf(10, start);
       const end = newline === -1 ? chunk.length : newline;
       bytes += end - start;
-      if (bytes > limit) throw Error('SBX_FRAME_LIMIT');
+      if (bytes > limit) throw Error('OPENAI_FRAME_LIMIT');
       parts.push(chunk.subarray(start, end));
       if (newline === -1) break;
       try {
         yield JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(parts)));
       } catch {
-        throw Error('SBX_FRAME_INVALID');
+        throw Error('OPENAI_FRAME_INVALID');
       }
       parts = [];
       bytes = 0;
       start = end + 1;
     }
   }
-  if (bytes) throw Error('SBX_FRAME_INCOMPLETE');
+  if (bytes) throw Error('OPENAI_FRAME_INCOMPLETE');
 }

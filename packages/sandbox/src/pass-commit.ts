@@ -2,8 +2,8 @@
 // de `npm run step`, l'hôte, et jamais la session de construction, commite le travail de la passe et son dossier
 // `steps/<nom>/` sur la branche de travail que le worktree a en tête. La passe suivante part de ce commit : son empreinte
 // est propre, et elle se rejoue depuis le dépôt seul. La construction ne peut écrire ni `.git` ni `steps/` : sous srt,
-// le `denyWrite` du profil `builder` ; dans la VM SBX, la liste réservée de l'invité, montée en lecture seule par bwrap
-// (`sbx/codex-guest.py`). Ce module ne s'en remet pas à elles : un dossier d'une passe précédente réécrit est refusé
+// le `denyWrite` du profil `builder` ; dans le conteneur, la copie privée et le contrôle du delta
+// (`docker/delta.py`). Ce module ne s'en remet pas à elles : un dossier d'une passe précédente réécrit est refusé
 // ici, un pointeur `.git` réécrit par la résolution du worktree.
 //
 // Ce module tient les règles et les deux cas d'emploi ; le port `PassRepository` est ce qu'ils demandent à git. Ses deux

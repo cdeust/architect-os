@@ -314,7 +314,7 @@ Then('the legibility of the views is refused, because {string}', function (reaso
 });
 
 Then(
-  'the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it',
+  'the linked technical reference puts the native OpenAI builder with its proof, and no row of the roadmap names it',
   function () {
     const page = stored<string>(this, 'sourceText');
     assert.match(page, /\(technical-reference\.md#what-is-proven-and-how-to-replay-it\)/);
@@ -329,12 +329,12 @@ Then(
       .filter((line) => line.startsWith('|'))
       .map((row) => row.split('|')[1]!.trim());
     assert.ok(
-      !labels.some((label) => /builder from another provider|production sbx builder/i.test(label)),
+      !labels.some((label) => /builder from another provider|production native OpenAI builder/i.test(label)),
       'the implemented builder still appears on the roadmap',
     );
     const nativeProof = proof
       .split('\n')
-      .filter((row) => row.startsWith('|') && row.includes('(../bench/sbx/native-builder.feature)'));
+      .filter((row) => row.startsWith('|') && row.includes('(../bench/docker/native-codex.mjs)'));
     assert.ok(nativeProof.length > 0, 'expected a proof row linking the native builder scenarios');
     for (const row of nativeProof)
       assert.ok(!row.split('|')[1]!.includes('`next`'), 'a native proof is marked next');

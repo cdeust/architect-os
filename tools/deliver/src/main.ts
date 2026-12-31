@@ -1,14 +1,22 @@
 // The composition root of `npm run deliver` (docs/design/orchestration-fable-5-2.md §14): the one place that builds
 // objects. The entry `cli.ts` only hands it the process. Every dependency of the process is injected.
 import { readFileSync, realpathSync } from 'node:fs';
+import type { Readable } from 'node:stream';
 import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
-import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
+import {
+  isStepName,
+  readIntentFile,
+  loadIntentForm,
+  IntentFileRefusal,
+  readApprovalLine,
+  quoted,
+} from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { proposeIntent } from './application/propose-intent.js';
 import { fileURLToPath } from 'node:url';
-import { deliver, type Refusal } from './application/deliver.js';
+import { deliver, type Refusal, type DeliverPorts } from './application/deliver.js';
 import type { DeliverConfig } from './domain/config.js';
 import type { Reason } from './domain/ports.js';
 import { httpsAddress } from './domain/requirements.js';
@@ -43,7 +51,8 @@ export interface DeliverDependencies {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly stdout: { write(text: string): unknown };
-  readonly stderr: { write(text: string): unknown };
+  readonly stderr: { write(text: string): unknown; readonly isTTY?: boolean };
+  readonly stdin?: Readable & { readonly isTTY?: boolean };
   /** The program that runs git. */
   readonly git: string;
   /** The program that runs the GitHub client, and what goes before `api` in its argv. */
@@ -61,6 +70,27 @@ export interface DeliverDependencies {
   readonly launcher: Launcher;
   /** Optional override for the host step-admission authority directory (defaults to `stepAdmissionAuthority()`). */
   readonly authorityRoot?: string;
+}
+
+export function publicationPrompt(
+  deps: Pick<DeliverDependencies, 'stdin' | 'stderr'>,
+): NonNullable<DeliverPorts['publicationDecision']> {
+  return async (commit, target, mode) => {
+    if (!deps.stdin?.isTTY || !deps.stderr.isTTY) return null;
+    const action = mode === 'ci' ? 'run CI only' : mode === 'draft' ? 'open a draft PR' : 'open a ready PR';
+    deps.stderr.write(
+      '\nBuild commit: ' +
+        commit +
+        '\nPublish to ' +
+        quoted(target.repository) +
+        ' targeting ' +
+        quoted(target.destination) +
+        ' and ' +
+        action +
+        '?\nReview the commit, then enter its full ID to authorize publication: ',
+    );
+    return readApprovalLine(deps.stdin);
+  };
 }
 
 export interface Arguments {
@@ -272,6 +302,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress,
       admissions,
+      publicationDecision: publicationPrompt(deps),
       parseRecord: parseStepRecord,
     };
     const result = await deliver({ ...options, targetSha256: sha256 }, target, config, ports);
@@ -329,6 +360,7 @@ function runIntent(deps: DeliverDependencies, refuse: (reason: string) => number
 
 /** The process, as far as the command reads it. */
 export interface DeliverProcess {
+  readonly stdin?: Readable & { readonly isTTY?: boolean };
   readonly argv: readonly string[];
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly stdout: { write(text: string): unknown };
@@ -345,6 +377,7 @@ export function deliverDependencies(proc: DeliverProcess): DeliverDependencies {
     argv: proc.argv.slice(2),
     cwd: proc.cwd(),
     env: proc.env,
+    ...(proc.stdin && { stdin: proc.stdin }),
     stdout: proc.stdout,
     stderr: proc.stderr,
     git: 'git',

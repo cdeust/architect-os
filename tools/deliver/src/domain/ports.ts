@@ -12,6 +12,8 @@ export type Reason =
   | "dépôt imbriqué dans l'arbre"
   | 'arbre non propre'
   | 'empreinte de commit invalide'
+  | 'DELIVER_BUILD_APPROVAL_REQUIRED'
+  | 'DELIVER_BUILD_CHANGED'
   | "la branche distante n'est pas un ancêtre du commit"
   | "un fichier en ajout seul a changé ailleurs qu'à sa fin"
   | "nom de branche d'essai refusé"
@@ -221,6 +223,8 @@ export interface CiProgress {
 /** What a delivery reads from a sealed Step admission receipt. */
 export interface AdmissionReceiptView {
   readonly step: string;
+  /** Derived from the sealed role proofs, never from a CLI provider flag or the candidate. */
+  readonly openAI?: true;
   readonly worktree: { readonly commit: string; readonly tree: string };
   readonly target: {
     readonly path: string;

@@ -100,8 +100,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/profiles/checker.json                      |
       | packages/sandbox/prompts/fresh-inputs.schema.json           |
       | packages/sandbox/review.json                                |
-      | packages/sandbox/sbx/codex-guest.py                         |
-      | packages/sandbox/sbx/isolation.json                         |
       | packages/sandbox/scout.json                                 |
       | packages/sandbox/specimens/specimens.json                   |
       | packages/sandbox/src/build-claims.ts                        |

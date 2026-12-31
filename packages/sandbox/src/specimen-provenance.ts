@@ -13,7 +13,7 @@ import {
   type ReplaySources,
 } from './native-specimen-evidence.js';
 import { qualificationSlots, type VerifiedQualification } from './openai-qualification.js';
-import type { ReplayWitness } from './sbx-step.js';
+import type { ReplayWitness } from './openai-step.js';
 
 /**
  * La preuve de spécimens des rôles `routes`, dérivée des rejeux commités. Lève une erreur dont le message est le code :

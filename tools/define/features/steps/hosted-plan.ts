@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
+import { localStageCommit, requireLocalAcceptance, readLocalIntent } from '@architect-os/sandbox';
 import { Then } from '@cucumber/cucumber';
 import { codexModels, type SpecHostAction } from '@architect-os/contracts';
 import * as planning from '../../src/planning.js';
@@ -155,7 +156,7 @@ Then<PlanningWorld>(
   },
 );
 
-function exchange(change: string, hostedProvider?: 'anthropic') {
+function exchange(change: string, hostedProvider?: 'anthropic' | 'openai') {
   const { host, files, config } = fixture();
   if (hostedProvider) {
     config.drafter = {
@@ -391,9 +392,13 @@ Then<PlanningWorld>(
   'the grounded workstation handles {string} before publication',
   async function (change: string) {
     await withHostedStartupFixture(this, async (p, directory) => {
+      const openai = change.startsWith('OpenAI ');
       const { intent, feature, accepted, decision } = mergedIntent();
       const { grounding, define_grounding_sha256 } = reservedGrounding(decision.execution_sha);
-      const { config, host, turns, source, sourceRun, actions, done, projection } = exchange('', 'anthropic');
+      const { config, host, turns, source, sourceRun, actions, done, projection } = exchange(
+        '',
+        openai ? 'openai' : 'anthropic',
+      );
       const model = { billing: config.drafter.billing, authorize: host.authorize, invoke: host.invoke };
       const path = join(p.root, 'intent.md');
       const target = join(p.root, 'target.json');
@@ -441,7 +446,12 @@ Then<PlanningWorld>(
       );
       const build = { model: 'author', effort: 'medium', limitSeconds: 600 };
       const policy = {
-        step: { build, reviews: [{ ...build, model: 'reviewer', name: 'acceptance' }] },
+        step: openai
+          ? {
+              build: { ...build, provider: 'openai', model: ASTRA },
+              reviews: [{ ...build, provider: 'openai', model: SOL, name: 'acceptance' }],
+            }
+          : { build, reviews: [{ ...build, model: 'reviewer', name: 'acceptance' }] },
         scout_questions: {},
       };
       let checks = 0;
@@ -459,6 +469,11 @@ Then<PlanningWorld>(
         }
       };
       let displayed = '';
+      const input = Object.assign(new PassThrough(), { isTTY: change !== 'OpenAI noninteractive' });
+      const pages = {
+        specificationPage: () => 'Reviewed specification',
+        planPage: () => 'Reviewed plan',
+      };
       const start = () =>
         planning.runGroundedPlanning(
           process.execPath,
@@ -467,18 +482,38 @@ Then<PlanningWorld>(
           config,
           model,
           {
-            stdin: Object.assign(Readable.from([change === 'decline' ? 'stop\n' : 'accept\n']), {
-              isTTY: true,
-            }),
+            stdin: openai
+              ? input
+              : Object.assign(Readable.from([change === 'decline' ? 'stop\n' : 'accept\n']), {
+                  isTTY: true,
+                }),
             stderr: {
               isTTY: true,
               write(text: string) {
                 displayed += text;
+                const match = /\n(intent|spec) commit: ([a-f0-9]{40})\n/.exec(text);
+                if (!match) return;
+                const stage = match[1] as 'intent' | 'spec';
+                assert.equal(match[2], localStageCommit(directory, stage));
+                assert.deepEqual(turns, stage === 'intent' ? [] : ['author']);
+                assert.equal(existsSync(join(directory, 'plan/spec-started')), false);
+                if (stage === 'spec') {
+                  assert.ok(text.includes('Reviewed specification'));
+                  if (change === 'OpenAI changed Spec') writeFileSync(join(directory, 'spec.md'), 'changed');
+                }
+                const answer =
+                  change === 'OpenAI decline ' + stage
+                    ? 'stop'
+                    : stage === 'spec' && change === 'OpenAI stale decision'
+                      ? localStageCommit(directory, 'intent')
+                      : match[2];
+                input.write(answer + '\n');
               },
             },
           },
           {
             policy,
+            pages: change === 'OpenAI missing pages' ? undefined : pages,
             check,
             async observe(canonical) {
               assert.equal(canonical, feature);
@@ -489,6 +524,12 @@ Then<PlanningWorld>(
         );
       const read = (name: string) => readFileSync(join(directory, name), 'utf8');
       const errors: Record<string, string> = {
+        'OpenAI decline intent': 'SPEC_INTENT_DECLINED',
+        'OpenAI decline spec': 'SPEC_APPROVAL_DECLINED',
+        'OpenAI stale decision': 'SPEC_APPROVAL_DECLINED',
+        'OpenAI changed Spec': 'SPEC_APPROVAL_CHANGED',
+        'OpenAI noninteractive': 'SPEC_INTENT_TERMINAL_REQUIRED',
+        'OpenAI missing pages': 'SPEC_LOCAL_PAGES_REQUIRED',
         decline: 'SPEC_INTENT_DECLINED',
         'empty graph': 'SPEC_GROUNDING_EMPTY',
         'intent edit': 'SPEC_INTENT_CHANGED',
@@ -499,7 +540,7 @@ Then<PlanningWorld>(
         'packet changed': 'SPEC_GROUNDING_JOURNAL_MISMATCH',
         exhaustion: 'SPEC_PLAN_TURNS_MISSING',
       };
-      if (change === 'success') {
+      if (change === 'success' || change === 'OpenAI success') {
         assert.deepEqual(await start(), {
           status: 'reviewed',
           run_id: sourceRun,
@@ -530,7 +571,16 @@ Then<PlanningWorld>(
           define_handoff_v1: source.define,
           define_review_v1: json(review),
         });
-        assert.equal(checks, 4);
+        assert.equal(checks, openai ? 5 : 4);
+        if (openai) {
+          assert.equal(readLocalIntent(directory), feature);
+          assert.ok(!displayed.includes('<!-- note -->'));
+          for (const stage of ['intent', 'spec'] as const)
+            requireLocalAcceptance(directory, stage, localStageCommit(directory, stage));
+          const commit = localStageCommit(directory, 'plan');
+          assert.ok(displayed.includes(commit));
+          assert.throws(() => requireLocalAcceptance(directory, 'plan', commit), /LOCAL_STAGE_INVALID/);
+        } else assert.equal(existsSync(join(directory, '.stages.git')), false);
         await assert.rejects(start(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
         assert.deepEqual(turns, ['author', 'author', 'reviewer']);
       } else {
@@ -540,11 +590,21 @@ Then<PlanningWorld>(
         assert.equal(existsSync(join(directory, 'reviewed-plan.json')), false);
         if (change === 'exhaustion') assert.deepEqual(turns, ['author', 'author']);
         else if (change === 'edit after Plan') assert.deepEqual(turns, ['author', 'author', 'reviewer']);
-        else if (['packet changed', 'tree moved', 'Plan refusal', 'no Plan stage'].includes(change))
+        else if (
+          [
+            'packet changed',
+            'tree moved',
+            'Plan refusal',
+            'no Plan stage',
+            'OpenAI decline spec',
+            'OpenAI stale decision',
+            'OpenAI changed Spec',
+          ].includes(change)
+        )
           assert.deepEqual(turns, ['author']);
         else assert.deepEqual(turns, []);
       }
-      assert.equal(displayed.split('Type accept').length, change === 'no Define stage' ? 1 : 2);
+      if (!openai) assert.equal(displayed.split('Type accept').length, change === 'no Define stage' ? 1 : 2);
     });
   },
 );

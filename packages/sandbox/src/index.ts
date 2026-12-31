@@ -19,6 +19,8 @@ export * from './step-intake.js';
 export * from './intent-source.js';
 export { readPlanningPolicy, readPlanningTarget } from './planning-target.js';
 export * from './decision-line.js';
+export * from './local-stage-history.js';
+export { requireLocalDocker } from './local-docker.js';
 export * from './refusal-brief.js';
 export * from './credential-shapes.js';
 export * from './error-base.js';
@@ -27,6 +29,6 @@ export { cacheReadShare, type ModelTokens } from './measure.js';
 export * from './committed-tree.js';
 export { quoted } from './quoted.js';
 export { responsesText, type TextResponseSettings } from './responses-text.js';
-export { subscriptionPlanningSession, subscriptionReviewSession } from './sbx-planning.js';
+export { subscriptionPlanningSession, subscriptionReviewSession } from './openai-planning.js';
 
 export { produceNativeReviewPart } from './native-pr-review.js';

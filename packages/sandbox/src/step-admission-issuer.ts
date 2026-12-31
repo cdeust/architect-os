@@ -53,7 +53,8 @@ import {
   type NativeSpecimenBackend,
 } from './native-specimen-evidence.js';
 import { VerifiedQualification } from './openai-qualification.js';
-import { selectedNativeBackend, replayApproval, replayWitness, type ReplayWitness } from './sbx-step.js';
+import { replayApproval, replayWitness, type ReplayWitness } from './openai-step.js';
+import { LocalDockerRefusal, requireLocalDocker } from './local-docker.js';
 import {
   launcherFilesOf,
   committedSpecimenSources,
@@ -189,7 +190,10 @@ export function productionAdmissionHost(root = PKG): AdmissionHost {
     authority: stepAdmissionAuthority,
     uid: () => process.getuid?.(),
     launcherTarget: () => committedLauncherTarget(root),
-    nativeBackend: () => selectedNativeBackend(process.env.ARCHITECT_OS_RUNTIME_ROOT!),
+    nativeBackend: () => {
+      requireLocalDocker(process.env.ARCHITECT_OS_RUNTIME_ROOT!);
+      return 'docker';
+    },
     replayWitness: replayWitness(process.env.ARCHITECT_OS_RUNTIME_ROOT!),
     replayApproval: () => replayApproval(process.env.ARCHITECT_OS_RUNTIME_ROOT!),
     env: process.env,
@@ -468,6 +472,14 @@ function committedSpecimens(host: AdmissionHost): Omit<SpecimenSources, 'readLau
   }
 }
 
+function nativeBackendOf(host: AdmissionHost) {
+  try {
+    return host.nativeBackend?.();
+  } catch (error) {
+    return refuse(error instanceof LocalDockerRefusal ? error.message : 'ADMIT_SPECIMENS_NOT_HELD');
+  }
+}
+
 /**
  * La preuve de spécimens de l'étape, dérivée des rejeux du commit du lanceur que la vérification dit tenus
  * (`provenSpecimens`), puis jugée comme Step la jugera : celle que le reçu porte, que l'opérateur lit et garde, et à
@@ -485,9 +497,9 @@ function derivedSpecimens(
     let backend: NativeSpecimenBackend | undefined;
     let approvedPair: ReturnType<typeof replayApproval> | undefined;
     if (routes.some((route) => route.provider === 'openai')) {
+      backend = nativeBackendOf(host);
       try {
-        backend = host.nativeBackend?.();
-        if (backend && backend !== 'responses') approvedPair = host.replayApproval!();
+        if (backend === 'docker') approvedPair = host.replayApproval!();
       } catch {
         throw Error('ADMIT_SPECIMENS_NOT_HELD');
       }
@@ -748,8 +760,7 @@ export function issueSpecimenAdmission(
     // Une entrée ou un fichier du lanceur manque : le rejeu ne pourrait pas le lire non plus.
   }
   if (!read) return refuse('ADMIT_LAUNCHER_UNREADABLE');
-  if (chosen?.backend === 'responses' && host.nativeBackend?.() !== 'responses')
-    return refuse('ADMIT_SPECIMENS_NOT_HELD');
+  if (chosen && nativeBackendOf(host) !== chosen.backend) return refuse('ADMIT_SPECIMENS_NOT_HELD');
   const payload = {
     specimen: id,
     base: specimen.base,

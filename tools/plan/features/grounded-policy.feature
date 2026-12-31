@@ -17,6 +17,9 @@ Feature: A private Plan policy binds Codebase evidence to the two Spec reviews
   Scenario: Every byte of the private policy contributes to the manifest
     Then a previous Plan approval cannot be reused after a private policy change
 
+  Scenario: Only the current local OpenAI Plan commit reaches the human approval issuer
+    Then a grounded OpenAI Plan needs its two accepted parents and a new decision on the displayed revision
+
   Scenario: Older policies still yield the same document, Step and admission
     Given the Plan fixture "clsx-set"
     Then the reviewed Plan without private grounding retains the original approval

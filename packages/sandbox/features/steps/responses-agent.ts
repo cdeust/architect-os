@@ -9,7 +9,7 @@ import { offeredTools, responsesAgent, sessionPlace, type TurnSeen } from '../..
 import type { AnswerItem, TurnFields } from '../../src/responses-conversation.js';
 import { verdictJsonSchema } from '../../src/review-verdict.js';
 import { admittedOutputBound } from '../../src/runtime-context.js';
-import type { SbxReviewRequest } from '../../src/sbx-builder.js';
+import type { OpenAIReviewRequest } from '../../src/openai-builder.js';
 import { sessionIncident } from '../../src/specimen-tool.js';
 import { PKG, Then, type SandboxWorld } from './helpers.js';
 import {
@@ -50,7 +50,7 @@ function stage(
     onOutput: (chunk) => (stream += String(chunk)),
     ...change,
   });
-  const review = (change: Partial<BuildRequest> = {}): SbxReviewRequest => ({
+  const review = (change: Partial<BuildRequest> = {}): OpenAIReviewRequest => ({
     ...build(change),
     config: { provider: 'openai', model: SOL, effort: 'high', limitSeconds: 30 },
     reviewSchema: verdictJsonSchema(),

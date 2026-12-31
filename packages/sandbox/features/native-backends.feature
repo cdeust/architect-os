@@ -1,5 +1,8 @@
-@sbx-offline
+@openai-offline
 Feature: Native Step host binds its selected backend, credentials and returned changes
+
+  Scenario: Installation checks work before the owner gives access to an account
+    Then the offline installation check verifies the pinned archive and daemon without opening any account
 
   Scenario Outline: Review checks the local prerequisites without attempting sign-in
     Then native review preflight checks "<case>" on the selected backend before opening a grant
@@ -7,9 +10,8 @@ Feature: Native Step host binds its selected backend, credentials and returned c
     Examples:
       | case                 |
       | default              |
-      | explicit sbx         |
       | explicit docker      |
-      | expected sbx         |
+      | wrong admission      |
       | expected docker      |
       | no registration      |
       | missing limits       |
@@ -23,7 +25,6 @@ Feature: Native Step host binds its selected backend, credentials and returned c
 
     Examples:
       | role   | backend |
-      | review | sbx     |
       | review | docker  |
       | build  | docker  |
 
@@ -40,7 +41,7 @@ Feature: Native Step host binds its selected backend, credentials and returned c
       | build  | wrong base       | DOCKER_DELTA_BASE       |
       | build  | output limit     | BUILDER_OUTPUT_LIMIT    |
       | build  | output refused   | BUILDER_OUTPUT_REFUSED  |
-      | build  | wrong uid        | SBX_RESULT_INVALID      |
+      | build  | wrong uid        | OPENAI_RESULT_INVALID      |
       | build  | abort during run | stopped                 |
       | build  | mute after its right ended | stopped       |
       | build  | right ended before its start | stopped     |
@@ -114,4 +115,3 @@ Feature: Native Step host binds its selected backend, credentials and returned c
     Examples:
       | engine |
       | docker |
-      | sbx    |

@@ -24,4 +24,3 @@ Feature: The pinned Codex client serves every admitted model
     Examples:
       | engine |
       | docker |
-      | sbx    |

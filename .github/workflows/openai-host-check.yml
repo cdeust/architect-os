@@ -15,7 +15,7 @@ on:
       - packages/sandbox/src/openai-qualification.ts
       - packages/sandbox/src/frames.ts
       - packages/sandbox/src/responses-*.ts
-      - packages/sandbox/src/sbx-builder.ts
+      - packages/sandbox/src/openai-builder.ts
       - packages/sandbox/src/specimen-tool.ts
       - packages/sandbox/src/tool-*
       - packages/sandbox/specimens/specimens.json

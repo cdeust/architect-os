@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { createHash } from 'node:crypto';
-import { parseArguments } from '../../src/main.js';
+import { Readable } from 'node:stream';
+import { parseArguments, publicationPrompt } from '../../src/main.js';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
@@ -1194,6 +1195,53 @@ Then('delivery refuses an unrecognized publication decision before any push', as
   );
   assert.equal(s.log.entries.length, 0);
 });
+
+Then(
+  'a local OpenAI publication with {string} yields {string}',
+  async function (decision: string, outcome: string) {
+    const s = scene(this);
+    const receipt = s.admissions.receipt('step', DEFAULT_ADMISSION_DIGEST)!;
+    s.admissions.add(DEFAULT_ADMISSION_DIGEST, { ...receipt, openAI: true });
+    const reply =
+      decision === 'another commit' ? s.parent : decision === 'generic approval' ? 'approve' : s.commit;
+    let prompt = '';
+    const publicationDecision = publicationPrompt({
+      stdin: Object.assign(Readable.from([reply + '\n']), { isTTY: decision !== 'no terminal' }),
+      stderr: {
+        isTTY: decision !== 'redirected prompt',
+        write(text) {
+          assert.ok(!s.journal.calls.includes('canonicalName'));
+          if (decision === 'changed worktree') s.repository.clean = false;
+          prompt += text;
+        },
+      },
+    });
+    const result = await deliver(
+      { name: 'step', until: 'end', draft: true, targetSha256: s.targetSha256 },
+      s.target,
+      s.config,
+      {
+        ...s,
+        decide: provedIn('planning_route'),
+        gate: () => s.gate,
+        ...(decision !== 'no decision port' && { publicationDecision }),
+      },
+    );
+    if (outcome === 'published') {
+      assert.ok(
+        prompt.includes(s.commit) && prompt.includes(s.target.repository) && prompt.includes('draft PR'),
+      );
+      assert.notEqual(result.outcome, 'stopped');
+      assert.equal(s.forge.pulls.length, 1);
+      return;
+    }
+    assert.equal(result.outcome, 'stopped');
+    assert.equal(result.reason, outcome);
+    assert.ok(!s.journal.calls.includes('canonicalName'));
+    assert.equal(s.log.entries.length, 0);
+    assert.equal(s.forge.pulls.length, 0);
+  },
+);
 
 When('I deliver {string} as a local draft', async function (name: string) {
   const s = scene(this);

@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { LONGEST_TIMER_SECONDS, MODEL_NAME } from '@architect-os/contracts';
 import { provedIn } from './proved-decisions.js';
-import type { subscriptionReviewSession } from './sbx-planning.js';
+import type { subscriptionReviewSession } from './openai-planning.js';
 
 type NativeSession = Pick<ReturnType<typeof subscriptionReviewSession>, 'account' | 'ready' | 'answer'>;
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');

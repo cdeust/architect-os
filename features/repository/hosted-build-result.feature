@@ -14,9 +14,9 @@ Feature: Only the admitted and reviewed Step commit can leave a hosted Build
       | OpenAI refused verdict    | selected             |
       | OpenAI on Claude          | BUILD_RESULT_INVALID |
       | Claude on OpenAI          | BUILD_RESULT_INVALID |
-      | OpenAI SBX admission      | BUILD_RESULT_INVALID |
+      | OpenAI missing backend at admission      | BUILD_RESULT_INVALID |
       | OpenAI stale admission    | BUILD_RESULT_INVALID |
-      | OpenAI SBX reviewer       | BUILD_RESULT_INVALID |
+      | OpenAI missing reviewer backend       | BUILD_RESULT_INVALID |
       | OpenAI missing reviewer   | BUILD_RESULT_INVALID |
       | OpenAI wrong order        | BUILD_RESULT_INVALID |
       | OpenAI reused response    | BUILD_RESULT_INVALID |

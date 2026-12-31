@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
+import { acceptLocalStage, recordLocalStage, requireLocalAcceptance } from '@architect-os/sandbox';
+import { runPlan, runAdmit } from '../../src/main.js';
+import { planPage, specificationPage } from '../../src/local-pages.js';
+import { productionIssuers } from '../../src/infrastructure/admission.js';
 import {
   codexModels,
   parseHostedDefineReview,
@@ -77,6 +82,110 @@ function example(route = 'OpenAI', skills = true) {
 }
 
 type Example = ReturnType<typeof example>;
+
+Then(
+  'a grounded OpenAI Plan needs its two accepted parents and a new decision on the displayed revision',
+  async function () {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'plan-commits-')));
+    const previous = process.env;
+    try {
+      process.env = { ...previous, ARCHITECT_OS_RUNTIME_ROOT: root };
+      const home = join(root, 'state', 'spec-planning', 'fixture');
+      mkdirSync(home, { recursive: true, mode: 0o700 });
+      const item = example('OpenAI', false);
+      const raw = 'The exact Intent';
+      item.review.accepted_intent_v1 = { feature_sha256: sha(raw), source_sha256: sha(raw) };
+      item.grounding.define_review_v1 = json(item.review);
+      const { sources, draft } = prepare(item);
+      const spec = specificationPage(sources.define, item.grounding.define_review_v1);
+      const plan = planPage(sources.define, sources.proposal, sources.policy);
+      assert.equal(spec, draft.files['spec.md']);
+      assert.equal(plan, renderPlanSummary(draft, item.form));
+      const specFiles = {
+        'define.json': sources.define,
+        'define-review.json': item.grounding.define_review_v1,
+        'spec.md': spec,
+      };
+      const planFiles = {
+        'plan.md': plan,
+        'reviewed-plan.json': sources.proposal,
+        'grounded-policy.json': sources.policy,
+      };
+      for (const [name, text] of Object.entries({ ...specFiles, ...planFiles }))
+        writeFileSync(join(home, name), text, { mode: 0o600 });
+      const paths = ['define.json', 'reviewed-plan.json', 'grounded-policy.json'].map((name) =>
+        join(home, name),
+      );
+      let issued = 0;
+      const authority = {
+        ...productionIssuers,
+        approve(decision: ReturnType<typeof planApprovalOf>) {
+          assert.deepEqual(decision, planApprovalOf(draft, plan));
+          issued++;
+          return { path: 'fixture' };
+        },
+        proof: () => assert.fail('an altered history reached the issuer'),
+      };
+      let shown = '';
+      const stdout = {
+        write: (text: string) => {
+          shown += text;
+        },
+      };
+      const approve = (reply: () => string) =>
+        runPlan(
+          {
+            argv: ['node', 'plan', 'approve', ...paths],
+            stdout,
+            stderr: stdout,
+            readLine: async () => reply(),
+          },
+          authority,
+        );
+      assert.equal(await approve(() => assert.fail('no history')), 2);
+      const first = recordLocalStage(home, 'intent', { 'intent.md': raw }, null);
+      acceptLocalStage(home, 'intent', first);
+      const second = recordLocalStage(home, 'spec', specFiles, first);
+      acceptLocalStage(home, 'spec', second);
+      const third = recordLocalStage(home, 'plan', planFiles, second);
+      assert.equal(await approve(() => second), 2);
+      assert.equal(await approve(() => 'approve'), 2);
+      assert.throws(() => requireLocalAcceptance(home, 'plan', third), /LOCAL_STAGE_INVALID/);
+      const path = join(home, 'spec.md');
+      assert.equal(
+        await approve(() => {
+          writeFileSync(path, spec + ' ');
+          return third;
+        }),
+        2,
+      );
+      assert.equal(issued, 0);
+      writeFileSync(path, spec);
+      shown = '';
+      assert.equal(
+        await approve(() => {
+          assert.ok(shown.includes(plan) && shown.includes(third));
+          return third;
+        }),
+        0,
+      );
+      assert.equal(issued, 1);
+      requireLocalAcceptance(home, 'plan', third);
+      writeFileSync(path, 'changed');
+      assert.equal(
+        runAdmit(
+          { argv: ['node', 'admit', 'auto', ...paths, 'step', 'work', 'target'], stdout, stderr: stdout },
+          authority,
+        ),
+        2,
+      );
+      assert.ok(shown.includes('ADMIT_INPUT_INVALID'));
+    } finally {
+      process.env = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
 
 function prepare(
   item: Example,

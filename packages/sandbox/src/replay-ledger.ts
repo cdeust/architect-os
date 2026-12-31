@@ -44,7 +44,7 @@ export function lastDecision(ledger: string) {
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw Error('SBX_INVALID_SETTING');
+      throw Error('OPENAI_INVALID_SETTING');
     }
     const { value, digest } = z.strictObject({ value: recordedDecision(), digest: z.string() }).parse(parsed);
     if (value.previous !== previous || digest !== sha256(JSON.stringify(value)))

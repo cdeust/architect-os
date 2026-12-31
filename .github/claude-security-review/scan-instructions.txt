@@ -51,7 +51,7 @@ SECURITY CATEGORIES TO EXAMINE:
 
 **Boundaries of architect-os (CLAUDE.md, "Hard boundaries"):**
 - A secret, API key, token or password in a worker, a container, an image, the repository, a log or a test; a credential that reaches a sandbox other than through the host auth proxy (packages/sandbox) or the broker (modules/broker), which alone hold the owner's credential and the API key; a key file readable by its group or by others.
-- node:child_process outside packages/sandbox and its three named exceptions; a process started without the SandboxRunner port; a weakened srt or SBX profile (packages/sandbox/profiles): a wider network allow-list, a writable path, a lifted isolation flag.
+- node:child_process outside packages/sandbox and its three named exceptions; a process started without the SandboxRunner port; a weakened srt profile or rootless Docker policy (packages/sandbox/profiles or packages/sandbox/docker): a wider network allow-list, a writable path, a lifted isolation flag.
 - pg, an SQL string or a database access outside data/ (sql/, migrations/, src/infrastructure); a data operation that accepts free-form SQL; a gateway that forwards a write outside the module's writes_tables.
 - git or the forge client started with process.env whole or spread, with a variable outside its closed list, or able to start a hook or a file monitor.
 - Authentication, quota or audit of the gateway bypassed; a tool call that reaches an agent or a module without the gateway's checks; worker output used without schema validation.

@@ -686,3 +686,16 @@ On `64403d92` the real preparation job created both test refs for each unavailab
 ### Review
 
 The [integration record](../docs/design/journal/477.md) covers the positive exchange, altered inputs and stops before inference. All 14 new scenarios passed on a fresh install. A direct launch now returns the admission refusal with both plain Node and the TypeScript loader. The proposed workflow passed actionlint with ShellCheck and an offline zizmor audit. The pull request check will report the hosted outcome for the merge revision.
+
+## Local OpenAI delivery with a reviewed commit at every transition
+
+- [x] Compare the completed Claude cycle (§501) with the workstation launcher and the AI-native SDLC playbook, pages 7–8, 13, 16, 20 and 39.
+- [x] Keep a private Git history of the exact Intent, reviewed Spec and grounded Plan. Preserve the observed source revision and require a human decision on each revision before its successor.
+- [x] Retain the native OpenAI account, isolation, independent review, admission and delivery checks. Verify the execution prerequisites on the Mac.
+- [x] Test accepted and refused transitions, changes after approval and real Git history. Record outstanding operator decisions separately from successful checks.
+- [x] Remove the retired VM, keep the SRT default and require an operator decision on the passing OpenAI Build before any forge call.
+- [ ] On an isolated Linux x64 host, verify the pinned installation and native credential store. Wait for explicit owner consent before connecting, authorizing the six live observations or publishing anything.
+
+### Review
+
+[Journal §514](../docs/design/journal/514.md) records the local history, the terminal decisions and the remaining acceptance work. The Mac refused the OpenAI route before account access. The three commits in private Git leave the observed source revision in place. The Build has its own commit in the target checkout. Claude keeps its own approval prompts and SRT.

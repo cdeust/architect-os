@@ -1,4 +1,4 @@
-@sbx-offline
+@openai-offline
 Feature: The Step builder
 
   Scenario Outline: A builder reports the native outcome and bounds its event sink
@@ -31,29 +31,28 @@ Feature: The Step builder
       | abort during run | stopped |
       | mute after its right ended | stopped |
       | right ended before its start | stopped |
-      | bad request | SBX_RESULT_INVALID |
-      | invalid JSON | SBX_FRAME_INVALID |
-      | oversize | SBX_FRAME_LIMIT |
-      | cut frame | SBX_FRAME_INCOMPLETE |
-      | extra field | SBX_RESULT_INVALID |
-      | extra frame | SBX_EXTRA_FRAME |
-      | root | SBX_RESULT_INVALID |
-      | foreign uid | SBX_RESULT_INVALID |
-      | unexpected delta | DOCKER_DELTA_UNEXPECTED |
-      | version | SBX_CLIENT_FAILED |
-      | empty | SBX_CLIENT_FAILED |
-      | bad child exit | SBX_CLIENT_FAILED |
+      | bad request | OPENAI_RESULT_INVALID |
+      | invalid JSON | OPENAI_FRAME_INVALID |
+      | oversize | OPENAI_FRAME_LIMIT |
+      | cut frame | OPENAI_FRAME_INCOMPLETE |
+      | extra field | OPENAI_RESULT_INVALID |
+      | extra frame | OPENAI_EXTRA_FRAME |
+      | root | OPENAI_RESULT_INVALID |
+      | foreign uid | OPENAI_RESULT_INVALID |
+      | version | OPENAI_CLIENT_FAILED |
+      | empty | OPENAI_CLIENT_FAILED |
+      | bad child exit | OPENAI_CLIENT_FAILED |
       | failed terminal | stopped |
       | frame boundary | accepted |
-      | invalid UTF8 | SBX_FRAME_INVALID |
-      | null frame | SBX_RESULT_INVALID |
-      | hardlink | SBX_WORKTREE_ENTRY |
-      | wrong digest | SBX_ARCHIVE_DIGEST |
-      | archive inside | SBX_HOST_ASSET_IN_WORKTREE |
-      | archive symlink | SBX_ARCHIVE_REQUIRED |
+      | invalid UTF8 | OPENAI_FRAME_INVALID |
+      | null frame | OPENAI_RESULT_INVALID |
+      | hardlink | DOCKER_WORKTREE_ENTRY |
+      | wrong digest | OPENAI_ARCHIVE_DIGEST |
+      | archive inside | OPENAI_HOST_ASSET_IN_WORKTREE |
+      | archive symlink | OPENAI_ARCHIVE_REQUIRED |
       | other provider | BUILDER_PROVIDER |
       | long report | BUILDER_OUTPUT_LIMIT |
       | boundary report | accepted |
       | over budget | stopped |
       | mixed terminals | stopped |
-      | broken pipe | SBX_PIPE_WRITE |
+      | broken pipe | OPENAI_PIPE_WRITE |

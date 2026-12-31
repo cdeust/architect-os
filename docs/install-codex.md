@@ -2,9 +2,8 @@
 
 Use `$architect-os-start` for setup, a private Intent or a [supervised delivery](grounded-delivery.md).
 Use `$review-sdlc-evidence` to inspect a Plan, checks and PR evidence without executing a Step.
-Both require explicit invocation. A delivery uses a separately installed trusted host and the
-[Codex builder runtime](../packages/sandbox/README.md#codex-in-docker-sbx). The operator accepts the
-Intent and approves the Plan in a terminal.
+Both require explicit invocation. A supervised delivery uses a separately installed trusted host.
+The local OpenAI route requires [rootless Docker](../packages/sandbox/README.md#rootless-docker) on an isolated Linux x64 host. The operator confirms the full commit ID for each of the Intent, Spec and Plan in a terminal. Claude keeps its existing SRT setup and approval flow.
 
 ## Install from a trusted repository ref
 

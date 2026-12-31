@@ -303,7 +303,7 @@ function intakeWith(this: object, variant: string) {
     writeFileSync(intentPath, INTENT.replace('Status: ready', 'Status: ready\nProvider: openai'));
   }
   if (variant.startsWith('openai intent')) {
-    if (variant !== 'openai intent missing provider')
+    if (!variant.startsWith('openai intent missing provider'))
       writeFileSync(intentPath, INTENT.replace('Status: ready', 'Status: ready\nProvider: openai'));
     const subscription = { ...account, account: 'openai-subscription' };
     descriptor.input['drafter'] = variant === 'openai intent wrong account' ? account : subscription;
@@ -311,6 +311,8 @@ function intakeWith(this: object, variant: string) {
     if (variant === 'openai intent no drafter') delete descriptor.input['drafter'];
     if (variant === 'openai intent no reviewer') delete descriptor.input['reviewer'];
     descriptor['provider'] = variant === 'openai intent with Claude descriptor' ? 'anthropic' : 'openai';
+    if (variant.endsWith('implicit preset')) delete descriptor['provider'];
+    if (variant === 'openai intent absent implicit preset') delete descriptor.intent;
     if (variant !== 'openai intent with Claude preset') {
       const original = loadModelPreset();
       const planning = (model: string) => ({ provider: 'openai', model });

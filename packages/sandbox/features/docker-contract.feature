@@ -1,4 +1,4 @@
-Feature: Docker is an explicit confined alternative to the native SBX VM
+Feature: Rootless Docker confines the native OpenAI client
   Scenario: Only pinned assets and a rootless systemd v2 daemon can be selected
     Then Docker requires complete asset identifiers and an explicit rootless capability
 

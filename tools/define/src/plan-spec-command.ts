@@ -24,7 +24,8 @@ export function planSpecCommand(
       const anthropic = claudeSessions(sessions, billing);
       return providerSessions(billing, {
         anthropic,
-        ...(billing === 'subscription' && { openai: openaiSessions(subscription(runtime)) }),
+        // Only grounded planning records the three private commits and their decisions.
+        ...(ground && billing === 'subscription' && { openai: openaiSessions(subscription(runtime)) }),
       });
     },
     journalUsageMeter(usageJournal('spec.json', runtime)),

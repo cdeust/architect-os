@@ -6,13 +6,13 @@ import { z } from 'zod';
 import { exclusive } from './host-lock.js';
 import { publishPrivate } from './private-publication.js';
 import { readPrivateText } from './private-text.js';
-import { registrationSchema, type HostAccount } from './sbx-account.js';
-import { storedAccount } from './sbx-keychain.js';
+import { registrationSchema, type HostAccount } from './openai-account.js';
+import { storedAccount } from './openai-keychain.js';
 import { privateStateDirectory } from './state-journal.js';
 import { codexModelSchema } from './step-file.js';
 
 export function readSetting(path: string): string {
-  return readPrivateText(path, process.getuid!(), 'SBX_HOST_SETTING');
+  return readPrivateText(path, process.getuid!(), 'OPENAI_HOST_SETTING');
 }
 export function optionalSetting(path: string) {
   try {
@@ -26,7 +26,7 @@ export function settingJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw Error('SBX_INVALID_SETTING');
+    throw Error('OPENAI_INVALID_SETTING');
   }
 }
 const temporaryName = /^\.[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -49,12 +49,12 @@ function publishedSetting(path: string) {
 }
 /** The first value stays: a setting that already has one is left as it is. */
 const publishOnce = (path: string, value: string) =>
-  exclusive(join(dirname(path), 'settings.lock'), 'SBX_HOST_SETTING', () => {
+  exclusive(join(dirname(path), 'settings.lock'), 'OPENAI_HOST_SETTING', () => {
     if (publishedSetting(path) === undefined) publishPrivate(path, value, path + '.next');
   });
 function readHostSettings(dir: string) {
   const identity = publishedSetting(join(dir, 'host-id'));
-  if (identity === undefined) throw Error('SBX_SIGN_IN_REQUIRED');
+  if (identity === undefined) throw Error('OPENAI_SIGN_IN_REQUIRED');
   const hostId = z
     .string()
     .regex(/^urn:uuid:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/)
@@ -67,12 +67,12 @@ function readHostSettings(dir: string) {
 /** A probe cannot initialize a host, offer consent or publish a registration. */
 export function installedAccountHost(dir: string) {
   const { hostId, previous } = readHostSettings(dir);
-  if (!previous) throw Error('SBX_SIGN_IN_REQUIRED');
+  if (!previous) throw Error('OPENAI_SIGN_IN_REQUIRED');
   return {
     hostId,
     previous,
     registered: () => {
-      throw Error('SBX_ACCOUNT_CHANGED');
+      throw Error('OPENAI_ACCOUNT_CHANGED');
     },
   } satisfies HostAccount;
 }
@@ -87,7 +87,7 @@ export async function accountHost(dir: string, notice?: (url: string) => void): 
       await publishOnce(reg, JSON.stringify(r));
       const saved = registrationSchema.parse(settingJson(readSetting(reg)));
       if (saved.client_id !== r.client_id || saved.accountHash !== r.accountHash)
-        throw Error('SBX_ACCOUNT_CHANGED');
+        throw Error('OPENAI_ACCOUNT_CHANGED');
     },
   };
 }
@@ -100,7 +100,7 @@ export async function signInCommand(
 ) {
   try {
     const [model] = z.tuple([codexModelSchema]).parse(proc.argv.slice(2));
-    const dir = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['sbx']);
+    const dir = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['openai']);
     const host = await accountHost(dir, (url) => proc.stderr.write('Continue with ChatGPT: ' + url + '\n'));
     const session = open(host, model, dir);
     try {
@@ -108,11 +108,11 @@ export async function signInCommand(
     } finally {
       session.close();
     }
-    proc.stdout.write('SBX account ready.\n');
+    proc.stdout.write('OpenAI account ready.\n');
     return 0;
   } catch (error) {
-    const code = error instanceof Error && /^SBX_[A-Z_]+$/.test(error.message) ? ': ' + error.message : '';
-    proc.stderr.write('SBX sign-in failed' + code + '.\n');
+    const code = error instanceof Error && /^OPENAI_[A-Z_]+$/.test(error.message) ? ': ' + error.message : '';
+    proc.stderr.write('OpenAI sign-in failed' + code + '.\n');
     return 1;
   }
 }

@@ -3,7 +3,7 @@ import { hash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { readPlanningPolicy } from '@architect-os/sandbox';
+import { readPlanningPolicy, requireLocalDocker } from '@architect-os/sandbox';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { readBoundedFile, readPrivateText } from '@architect-os/sandbox/private-text';
 import { insideOrUnreadable } from '../packages/sandbox/dist/src/planning-target.js';
@@ -11,6 +11,7 @@ import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import producer from '../tools/define/producer.json' with { type: 'json' };
 import { planSpecCommand } from '../tools/define/src/plan-spec-command.ts';
 import { productionCodeGraph } from '../tools/plan/src/main.ts';
+import { specificationPage, planPage } from '../tools/plan/src/local-pages.ts';
 import { observeCommit } from './hosted-grounding.mjs';
 
 const launcher = resolve(import.meta.dirname, '..');
@@ -35,6 +36,15 @@ export function workstationGrounding(binary, policyFile, cwd) {
   return (config, specRoot) => {
     const target = config.policy_source;
     if (!target || !config.intent_source || !config.prd_context) throw Error('SPEC_DEFINE_INPUT_REQUIRED');
+    if (config.drafter.route.provider === 'openai') {
+      try {
+        requireLocalDocker(process.env.ARCHITECT_OS_RUNTIME_ROOT);
+      } catch (error) {
+        if (error.message === 'ADMIT_LOCAL_DOCKER_PLATFORM_UNSUPPORTED')
+          throw Error('SPEC_LOCAL_DOCKER_PLATFORM_UNSUPPORTED');
+        throw Error('SPEC_LOCAL_DOCKER_REQUIRED');
+      }
+    }
     const root = realpathSync.native(cwd);
     const git = (...args) =>
       hostGit('grounding', root, ['rev-parse', ...args], machineIndependentGitEnvironment(), 60_000)
@@ -64,6 +74,7 @@ export function workstationGrounding(binary, policyFile, cwd) {
     check();
     return {
       policy,
+      pages: { specificationPage, planPage },
       check,
       async observe(feature) {
         const graph = await productionCodeGraph(

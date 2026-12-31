@@ -6,7 +6,6 @@ import { codexModelSchema } from './step-file.js';
 import { answeredInFull, sha256 } from './step-record.js';
 import { provedIn } from './proved-decisions.js';
 import { dockerPolicySchema } from './docker-contract.js';
-import { sbxPolicySchema } from './sbx-vm.js';
 import { cohortSchema, sameCohort, type Cohort, type VerifiedQualification } from './openai-qualification.js';
 import {
   bindingOf,
@@ -19,7 +18,7 @@ import {
   type SpecimenSources,
 } from './specimen-tool.js';
 import { nativeBackendSchema, type PromptRoute, type Specimens } from './step-admission.js';
-import type { replayApproval } from './sbx-step.js';
+import type { replayApproval } from './openai-step.js';
 
 export type ReplaySources = SpecimenSources & { approvedPair?: ReturnType<typeof replayApproval> };
 
@@ -44,7 +43,7 @@ const subscriptionEvidence = () =>
     version: z.literal(1),
     provider: z.literal('openai'),
     billing: z.literal('subscription'),
-    backend: z.enum(['sbx', 'docker']),
+    backend: z.literal('docker'),
     host: hostContext(),
     model: codexModelSchema,
     specimen: z.string(),
@@ -85,26 +84,24 @@ const evidenceSchema = () => {
 };
 export type NativeSpecimenEvidence = z.infer<ReturnType<typeof evidenceSchema>>;
 const dockerFiles = [
-  'sbx/isolation.json',
   'docker/isolation.json',
   'docker/app-server.py',
   'docker/codex-guest.py',
   'docker/install-kit.py',
   'docker/delta.py',
 ];
-const sbxFiles = ['sbx/isolation.json', 'sbx/codex-guest.py'];
 const hostFiles = [
   'src/native-specimens.ts',
   'src/native-specimen-evidence.ts',
   'src/native-specimen-slots.ts',
   'src/specimen-tool.ts',
-  'src/sbx-builder.ts',
+  'src/openai-builder.ts',
   'src/frames.ts',
-  'src/sbx-step.ts',
+  'src/openai-step.ts',
   'src/host-settings.ts',
   'src/codex-client.ts',
-  'src/sbx-account.ts',
-  'src/sbx-keychain.ts',
+  'src/openai-account.ts',
+  'src/openai-keychain.ts',
   'src/host-lock.ts',
   'src/operator-end.ts',
   'src/own-group.ts',
@@ -117,8 +114,12 @@ const hostFiles = [
   'src/step-tool.ts',
   'src/proved-decisions.ts',
 ];
-const dockerHost = ['src/docker-contract.ts', 'src/docker-runtime.ts', 'src/docker-worktree.ts'];
-const sbxHost = ['src/sbx-vm.ts'];
+const dockerHost = [
+  'src/docker-contract.ts',
+  'src/docker-runtime.ts',
+  'src/docker-worktree.ts',
+  'src/local-docker.ts',
+];
 const table = 'repository/rattle/tables/planning_route.tsv';
 const responsesFiles = () => [
   'repository/.github/workflows/openai-qualification.yml',
@@ -189,20 +190,12 @@ export function nativeSpecimenBinding(
     throw Error('NATIVE_SPECIMEN_UNAVAILABLE');
   const launcher = launcherFilesOf(specimen, readLauncher);
   const assets =
-    backend === 'responses'
-      ? responsesFiles()
-      : [
-          ...(backend === 'docker' ? [...dockerFiles, ...dockerHost] : [...sbxFiles, ...sbxHost]),
-          ...hostFiles,
-          table,
-        ];
+    backend === 'responses' ? responsesFiles() : [...dockerFiles, ...dockerHost, ...hostFiles, table];
   Object.assign(launcher, readAssets(assets, readLauncher));
   const pin =
     backend === 'responses'
       ? undefined
-      : backend === 'docker'
-        ? dockerPolicySchema.parse(JSON.parse(launcher['docker/isolation.json']!))
-        : sbxPolicySchema.parse(JSON.parse(launcher['sbx/isolation.json']!));
+      : dockerPolicySchema.parse(JSON.parse(launcher['docker/isolation.json']!));
   const client = pin ? { version: pin.clientVersion, sha256: pin.clientSha256 } : directClient(launcher);
   const nativePin = JSON.stringify({
     provider: 'openai',

@@ -84,6 +84,11 @@ export interface DeliverPorts {
   readonly progress: Progress;
   /** The host authority that holds sealed Step admission receipts. */
   readonly admissions: Admissions;
+  readonly publicationDecision?: (
+    commit: string,
+    target: Target,
+    mode: 'draft' | 'ready' | 'ci',
+  ) => Promise<string | null>;
   /** The schema of the Step record, over the text the commit holds. */
   readonly parseRecord: ParseRecord;
 }
@@ -239,6 +244,12 @@ async function prerequisites(
   }
   if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
     return refuse("un contrôle exigé manque ou n'a pas passé");
+  }
+  if (!options.hosted && receipt.openAI) {
+    const publication = options.until === 'ci' ? 'ci' : draft ? 'draft' : 'ready';
+    const decision = await ports.publicationDecision?.(hash, target, publication);
+    if (decision !== hash) return refuse('DELIVER_BUILD_APPROVAL_REQUIRED');
+    if (repository.head() !== hash || !repository.isClean()) return refuse('DELIVER_BUILD_CHANGED');
   }
   const problem = repositoryRefusal(repository, forge, target);
   if (problem !== undefined) return refuse(problem);

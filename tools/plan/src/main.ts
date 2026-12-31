@@ -3,7 +3,8 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Readable } from 'node:stream';
-import { preparePlan } from './application/prepare.js';
+import { preparePlan, type PlanSources } from './application/prepare.js';
+import { localPlan } from './local-pages.js';
 import {
   PLAN_DOCUMENT,
   planProposalRefusal,
@@ -159,8 +160,9 @@ export async function runPlan(
     return refuse('PLAN_FORM_INVALID');
   }
   let draft: ReturnType<typeof preparePlan>;
+  let sources: PlanSources;
   try {
-    const sources = {
+    sources = {
       define: readText(define),
       proposal: readText(proposal),
       policy: readText(policy),
@@ -224,20 +226,36 @@ export async function runPlan(
     proc.stdout.write(renderPlanSummary(draft, form));
     return 0;
   }
+  const displayed = renderPlanSummary(draft, form);
+  let local: ReturnType<typeof localPlan> | undefined;
+  if (draft.approvalView.policy.build.provider === 'openai') {
+    if (!draft.grounding) return refuse('PLAN_LOCAL_GROUNDING_REQUIRED');
+    try {
+      local = localPlan({ define, proposal, policy }, sources, draft, displayed);
+      if (action !== 'approve') local.requireAccepted();
+    } catch {
+      return refuse('PLAN_LOCAL_STAGE_INVALID');
+    }
+  }
   if (action === 'approve') {
-    if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY))
+    if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY || (local && !proc.stderr.isTTY)))
       return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
-    const displayed = renderPlanSummary(draft, form);
     proc.stdout.write(displayed);
-    proc.stderr.write('\nType approve to approve this displayed Plan: ');
+    proc.stderr.write(
+      local
+        ? '\nPlan commit: ' + local.commit + '\nEnter the full commit ID to approve this Plan: '
+        : '\nType approve to approve this displayed Plan: ',
+    );
     let answer: string | null;
     try {
       answer = await (proc.readLine ? proc.readLine() : readApprovalLine(proc.stdin!));
     } catch {
       return refuse('PLAN_APPROVAL_INPUT_UNAVAILABLE');
     }
-    if (!isApprovalConfirmation(answer)) return refuse('PLAN_APPROVAL_DECLINED');
+    if (local ? answer !== local.commit : !isApprovalConfirmation(answer))
+      return refuse('PLAN_APPROVAL_DECLINED');
     try {
+      local?.accept();
       // The issuer alone writes the host authority directory (journal, §172).
       issuers.approve(planApprovalOf(draft, displayed));
     } catch (error) {
@@ -272,7 +290,7 @@ export async function runPlan(
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen> | admit native-specimen <specimen> <model> <sbx|docker>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out';
+  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen> | admit native-specimen <specimen> <model> docker; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out';
 
 const SPECIMENS_OUTPUT = 'ADMIT_SPECIMENS_OUTPUT';
 
@@ -314,6 +332,13 @@ function approvedPlan(define: string, proposal: string, policy: string, readForm
   try {
     const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
     draft = preparePlan(sources, readStepInputs(sources.policy), form);
+    if (draft.approvalView.policy.build.provider === 'openai')
+      localPlan(
+        { define, proposal, policy },
+        sources,
+        draft,
+        renderPlanSummary(draft, form),
+      ).requireAccepted();
   } catch {
     throw new Error('ADMIT_INPUT_INVALID');
   }

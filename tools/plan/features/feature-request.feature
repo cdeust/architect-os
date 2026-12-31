@@ -56,6 +56,8 @@ Feature: Delivery intake uses Plan's canonical preset and the Step admission evi
       | explicit unknown provider | FEATURE_PROVIDER_UNAVAILABLE |
       | openai feature       | OPENAI_INTENT_REQUIRED |
       | openai intent missing provider | FEATURE_INTENT_PROVIDER_MISMATCH |
+      | openai intent missing provider implicit preset | FEATURE_INTENT_PROVIDER_MISMATCH |
+      | openai intent absent implicit preset | OPENAI_INTENT_REQUIRED |
       | openai intent wrong account | OPENAI_SUBSCRIPTION_REQUIRED |
       | openai intent wrong reviewer | OPENAI_SUBSCRIPTION_REQUIRED |
       | openai intent no drafter | OPENAI_SUBSCRIPTION_REQUIRED |

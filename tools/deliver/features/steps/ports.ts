@@ -822,7 +822,9 @@ function sealedPayload(receipt: AdmissionReceiptView) {
     specimens: [
       {
         role: 'build',
-        model: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        model: receipt.openAI
+          ? { provider: 'openai', model: 'fixture' }
+          : { provider: 'anthropic', model: 'claude-sonnet-5-5' },
         prompt_sha256: sha256Hex('prompt'),
         oracle_sha256: sha256Hex('oracle'),
         cases_sha256: sha256Hex(JSON.stringify([caseInput])),
@@ -902,6 +904,13 @@ Given('a delivery admissions authority of the {word} adapter', function (name: s
     { 'in-memory': inMemoryAdmissions, file: fileAdmissions },
     this,
   );
+});
+
+Then('the sealed OpenAI receipt requires a publication decision', function () {
+  const receipt = { ...sampleReceipt('step'), openAI: true } as const;
+  const authority = admissionsOf(this);
+  const digest = authority.addSealed(receipt);
+  assert.deepEqual(authority.admissions.receipt('step', digest), receipt);
 });
 
 When('a sealed admission receipt for {string} is stored', function (step: string) {

@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { mock } from 'node:test';
 import { createHash } from 'node:crypto';
-import { nativeHostPolicy } from '../../src/sbx-step.js';
+import { nativeHostPolicy } from '../../src/openai-step.js';
 import { PassThrough } from 'node:stream';
 import {
   processDependencies,
@@ -1617,7 +1617,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     const authority = stepAdmissionAuthority();
     mkdirSync(authority, { recursive: true, mode: 0o700 });
     const receipt = join(authority, 'fixture.json');
-    const state = join(home, 'runtime', 'state', 'sbx');
+    const state = join(home, 'runtime', 'state', 'openai');
     mkdirSync(state, { recursive: true, mode: 0o700 });
     writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend: 'docker' }), { mode: 0o600 });
     const proc = {
@@ -1660,6 +1660,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       receiptSnapshot = snapshot;
       return {
         provider: 'openai',
+        backend: 'docker',
         exitCode: 1,
         stopped: true,
         client: { version: 'fixture', sha256: 'd'.repeat(64) },
@@ -1736,20 +1737,22 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     const [buildProof, reviewProof] = native.payload.specimens;
     const prove = (proof: typeof buildProof, native_backend: string, host_policy_sha256: string) =>
       Object.assign(proof!, { native_backend, host_policy_sha256 });
-    for (const engine of ['docker', 'sbx'] as const) {
-      store('backend.json', JSON.stringify({ backend: engine }));
+    {
+      const engine = 'docker';
+      store('backend.json', JSON.stringify({ backend: 'retired' }));
       limits(2);
       const nativeHost = stepDependencies(proc);
       try {
         const refuses = () => assert.throws(() => nativeHost.admit(nativeSubject), stale);
-        // Roles of two engines stop before even opening the private chain of decisions.
+        // An obsolete host setting stops admission before opening the private chain of decisions.
         const chain = engine + '-qualifications';
         prove(buildProof, engine, 'a'.repeat(64));
-        prove(reviewProof, engine === 'sbx' ? 'docker' : 'sbx', 'a'.repeat(64));
+        prove(reviewProof, engine, 'a'.repeat(64));
         write();
         refuses();
         assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
         assert.equal(existsSync(join(state, chain)), false);
+        store('backend.json', JSON.stringify({ backend: engine }));
         const approved = nativeHostPolicy(proc.env.ARCHITECT_OS_RUNTIME_ROOT);
         prove(buildProof, engine, approved);
         prove(reviewProof, engine, 'a'.repeat(64));
@@ -1958,7 +1961,7 @@ Then('the production Step orchestrates the subscription fixture {string}', async
       };
       return kind === 'mismatched provider'
         ? { provider: 'anthropic', ...session }
-        : { provider: 'openai', ...session };
+        : { provider: 'openai', backend: 'docker', ...session };
     },
   };
   await start(s, '<folder>');
@@ -1975,6 +1978,7 @@ Then('the production Step orchestrates the subscription fixture {string}', async
   assert.deepEqual(record.sessions[0], {
     role: 'build',
     provider: 'openai',
+    backend: 'docker',
     client: { version: 'codex-cli fixture', sha256 },
     usage: { inputTokens: 4, outputTokens: 3 },
     responses: receipts,
@@ -1987,12 +1991,6 @@ Then('the production Step orchestrates the subscription fixture {string}', async
     costUsd: null,
     costByModel: {},
   });
-  assert.deepEqual(
-    Object.keys(record.launcher)
-      .filter((k) => k.startsWith('sbx/'))
-      .sort(),
-    ['sbx/codex-guest.py', 'sbx/isolation.json'],
-  );
   assert.deepEqual(
     Object.keys(record.launcher)
       .filter((k) => k.startsWith('docker/'))
@@ -2050,7 +2048,7 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       if (kind === 'lost review port') s.fixtureReviewer = undefined;
       return kind !== 'account unavailable';
     };
-  const docker = kind.startsWith('docker ') ? { backend: 'docker' as const } : {};
+  const docker = { backend: 'docker' as const };
   const responses = kind.startsWith('responses ');
   const route = {
     backend: 'responses' as const,
@@ -2070,7 +2068,7 @@ Then('the Step admits native review fixture {string}', async function (kind: str
         };
       const result = await builder.build(r);
       assert.equal(result.provider, 'openai');
-      assert.equal(result.backend, undefined);
+      assert.equal(result.backend, 'docker');
       return responses ? { ...result, ...route, sessionId: 'resp_build' } : { ...result, ...docker };
     },
   };
@@ -2172,7 +2170,6 @@ Then('the Step admits native review fixture {string}', async function (kind: str
   const record = stepRecordSchema().parse(JSON.parse(s.published.get('native-review')!['record.json']!));
   if (kind === 'native reviewer only') {
     assert.equal(record.sessions[0]!.provider, 'anthropic');
-    assert.ok(Object.hasOwn(record.launcher, 'sbx/codex-guest.py'));
     assert.ok(Object.hasOwn(record.launcher, 'docker/app-server.py'));
   }
   if (kind === 'docker sessions')
@@ -2358,6 +2355,7 @@ const subscriptionBuild = (): Builder => ({
     request.onOutput(Buffer.from('receipt'));
     return {
       provider: 'openai',
+      backend: 'docker',
       exitCode: 0,
       stopped: false,
       measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },

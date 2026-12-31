@@ -1,0 +1,36 @@
+Feature: The workstation keeps reviewed stages in a private Git history
+  The trusted host owns this repository. A proposal and its approval are separate operations.
+
+  Scenario: Every proposal needs its own decision and retains the preceding files
+    Given a private local planning session
+    When the host proposes and accepts each local revision in order
+    Then Git holds exactly the three approved revisions with the original bytes
+
+  Scenario: No stale, skipped or duplicate proposal can advance the private history
+    Given a private local planning session
+    When the host proposes a local Intent
+    Then the next local revision needs the approved Intent and the exact parent
+    And an approved local Spec cannot be rewritten or reused as the Plan
+
+  Scenario: Admission checks completed stages again
+    Given a private local planning session
+    When the host proposes and accepts each local revision in order
+    Then a changed page, companion, parent or decision refuses the local history
+
+  Scenario: A valid Git tree must still retain the approved files
+    Given a private local planning session
+    When the host proposes and accepts each local revision in order
+    Then a Plan with altered ancestors, extra files or executable pages cannot be accepted
+
+  Scenario: The host rejects a file outside the local stage contract
+    Given a private local planning session
+    Then the local Intent refuses an extra file, wrong name, lossy text or credential
+
+  Scenario: Links and shared paths cannot redirect the private archive
+    Given a private local planning session
+    Then a shared session or a link cannot hold local revisions
+
+  Scenario: A decision for identical text in another session cannot approve this revision
+    Given a private local planning session
+    When the host proposes a local Intent
+    Then a separate local history has a distinct revision even for the same Intent

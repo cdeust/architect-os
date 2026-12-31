@@ -17,6 +17,13 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
       | Define refusal |
       | Plan refusal   |
       | exhaustion     |
+      | OpenAI success |
+      | OpenAI decline intent |
+      | OpenAI decline spec |
+      | OpenAI stale decision |
+      | OpenAI changed Spec |
+      | OpenAI noninteractive |
+      | OpenAI missing pages |
 
   Scenario: Only Define can receive observations and they must match the selected commit and reservation
     Given a bound run for the runtime entry check
