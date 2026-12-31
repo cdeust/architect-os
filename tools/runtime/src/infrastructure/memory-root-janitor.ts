@@ -7,7 +7,11 @@ import type { Creation, OwnerState, RootJanitor, TreeSize } from '#runtime/domai
 import type { DirectoryIdentity } from '#runtime/domain/ports.js';
 import { isComponent, type Below } from '#runtime/domain/root.js';
 
-type Node = { readonly device: bigint } & (
+type Node = {
+  readonly device: bigint;
+  /** What makes a directory refuse a change of its entries; `foreign`: another account put it there. */
+  readonly seal?: { readonly foreign: boolean } | undefined;
+} & (
   | { readonly kind: 'directory' }
   | { readonly kind: 'file'; readonly text: string }
   | { readonly kind: 'fifo'; readonly held: boolean; readonly foreign: boolean }
@@ -18,8 +22,6 @@ const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/'));
 
 export class MemoryRootJanitor implements RootJanitor {
   private readonly nodes = new Map<string, Node>();
-  /** The directories that refuse a change of their entries, and whether another account sealed them. */
-  private readonly sealed = new Map<string, { readonly foreign: boolean }>();
   private replaced = false;
 
   private readonly root: string;
@@ -58,7 +60,7 @@ export class MemoryRootJanitor implements RootJanitor {
 
   /** A directory whose entries can be neither added, removed nor renamed; `foreign`: of another account. */
   seal(path: string, foreign = false): this {
-    this.sealed.set(path, { foreign });
+    this.nodes.set(path, { ...this.nodes.get(path)!, seal: { foreign } });
     return this;
   }
 
@@ -90,7 +92,7 @@ export class MemoryRootJanitor implements RootJanitor {
   /** Whether the entries of `directory` can change: a directory of `device`, not sealed. */
   private changeable(directory: string, device: bigint): boolean {
     const node = this.nodes.get(directory);
-    return node?.kind === 'directory' && node.device === device && !this.sealed.has(directory);
+    return node?.kind === 'directory' && node.device === device && node.seal === undefined;
   }
 
   private children(path: string): string[] {
@@ -159,8 +161,9 @@ export class MemoryRootJanitor implements RootJanitor {
 
   /** Removes the node at `path` and everything below it; false at the first that cannot go. */
   private removeEntry(path: string, device: bigint): boolean {
-    if (this.nodes.get(path)!.device !== device || !this.changeable(parentOf(path), device)) return false;
-    if (!this.sealed.get(path)?.foreign) this.sealed.delete(path);
+    const node = this.nodes.get(path)!;
+    if (node.device !== device || !this.changeable(parentOf(path), device)) return false;
+    if (!node.seal?.foreign) this.nodes.set(path, { ...node, seal: undefined });
     // Only a directory has children.
     for (const name of this.children(path)) if (!this.removeEntry(`${path}/${name}`, device)) return false;
     this.nodes.delete(path);
@@ -182,15 +185,9 @@ export class MemoryRootJanitor implements RootJanitor {
       return false;
     for (const key of [...this.nodes.keys()])
       if (key === source || key.startsWith(`${source}/`)) {
-        const moved = target + key.slice(source.length);
-        this.nodes.set(moved, this.nodes.get(key)!);
-        this.nodes.delete(key);
         // A directory that refuses changes keeps refusing them under its new name.
-        const seal = this.sealed.get(key);
-        if (seal !== undefined) {
-          this.sealed.delete(key);
-          this.sealed.set(moved, seal);
-        }
+        this.nodes.set(target + key.slice(source.length), this.nodes.get(key)!);
+        this.nodes.delete(key);
       }
     return true;
   }
