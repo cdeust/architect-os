@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { isAbsolute, join, resolve } from 'node:path';
 import { PKG } from './code-tool.js';
 import {
+  LAUNCHER_TARGET,
   parseDeliveryTarget,
   parseLauncherTargetForAdmission,
   requiredStepChecks,
@@ -13,8 +14,6 @@ import {
 import { closedGitOptions, machineIndependentGitEnvironment } from './git-closed.js';
 import { within } from './place-identity.js';
 import { skillSnapshot } from './git-destination-tree.js';
-
-const LAUNCHER_TARGET_RELATIVE = 'tools/deliver/targets/architect-os.json';
 
 /**
  * Le checkout du lanceur dont `launcherRoot` est le `packages/sandbox`, son chemin réel rendu par le système (la casse
@@ -28,14 +27,13 @@ export function committedLauncherTarget(
 ): { path: string; bytes: Buffer } | undefined {
   try {
     const checkout = launcherCheckout(launcherRoot);
-    const path = join(checkout, LAUNCHER_TARGET_RELATIVE);
+    const path = join(checkout, LAUNCHER_TARGET);
     if (realpathSync.native(path) !== path) return undefined;
     const disk = readFileSync(path);
-    const result = spawnSync(
-      'git',
-      [...closedGitOptions(), 'cat-file', 'blob', `HEAD:${LAUNCHER_TARGET_RELATIVE}`],
-      { cwd: checkout, env: machineIndependentGitEnvironment() },
-    );
+    const result = spawnSync('git', [...closedGitOptions(), 'cat-file', 'blob', `HEAD:${LAUNCHER_TARGET}`], {
+      cwd: checkout,
+      env: machineIndependentGitEnvironment(),
+    });
     return disk.equals(result.stdout) ? { path, bytes: result.stdout } : undefined;
   } catch {
     // Missing checkout or target file on disk: no committed launcher target.

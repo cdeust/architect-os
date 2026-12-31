@@ -168,7 +168,7 @@ Then(
       const path = join(root, 'output');
       writeFileSync(path, '');
       const grant =
-        /^(granted|unproven|paid|expired|wrong-idp|wrong-svc|missing-idp|missing-svc) (spec|plan|build)$/.exec(
+        /^(granted|unproven|paid|expired|wrong-idp|wrong-svc|missing-idp|missing-svc) (spec|plan|build)( in a target)?$/.exec(
           trial,
         );
       const cli = spawnSync(
@@ -189,13 +189,15 @@ Then(
             ...admittedEnvironment(),
             ...env,
             ...(grant && { GRANT_CASE: grant[1], STAGE: grant[2], AOS_STAGE_PROVIDER: 'openai' }),
+            ...(grant?.[3] && { GITHUB_REPOSITORY: 'someone/snakes', RUNNER_TEMP: root }),
             TRIAL: trial,
             GITHUB_OUTPUT: trial === 'missing output' ? '' : path,
           },
         },
       );
       assert.equal(cli.status, result === 'success' ? 0 : 1, cli.stderr);
-      const checked = grant && ['granted', 'unproven'].includes(grant[1]!) ? 'checked policy\n' : '';
+      const checked =
+        grant && !grant[3] && ['granted', 'unproven'].includes(grant[1]!) ? 'checked policy\n' : '';
       assert.equal(cli.stdout, checked + (grant && result === 'success' ? 'GET\nPOST\n' : ''));
       assert.equal(cli.stderr, result === 'success' ? '' : result + '\n');
       assert.equal(readFileSync(path, 'utf8'), output ? output + '\n' : '');

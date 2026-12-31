@@ -17,14 +17,11 @@ import {
   type SpecRoute,
 } from '@architect-os/contracts';
 import { documentPath } from './domain/chain.js';
-import { parseLoopTarget } from '@architect-os/sandbox/delivery-target';
+import { hostedTarget, parseLoopTarget } from '@architect-os/sandbox/delivery-target';
 import { decide, type LoopContext } from './domain/decide.js';
 import { loopEvent } from './infrastructure/workflow-event.js';
 import type { DecisionPublisher, ForgeReader, LoopDecision } from './domain/ports.js';
 import { checkOf, GitHubForge, GitHubPublisher, type GitHubAccess } from './infrastructure/github-forge.js';
-
-/** The description of this repository's target, committed on the default branch. */
-export const TARGET_FILE = 'tools/deliver/targets/architect-os.json';
 
 /** What the command needs from its process; every one of them is injected. */
 export interface LoopDependencies {
@@ -70,7 +67,8 @@ function contextOf(deps: LoopInputs): { context: LoopContext; access: GitHubAcce
     return 'LOOP_ENVIRONMENT_MISSING';
   const event = loopEvent(readJson(deps, GITHUB_EVENT_PATH), GITHUB_REPOSITORY);
   if ('refusal' in event) return event.refusal;
-  const target = parseLoopTarget(readJson(deps, TARGET_FILE));
+  const { file, foreign } = hostedTarget(deps.env, '.');
+  const target = parseLoopTarget(readJson(deps, file), foreign);
   if (!target.ok) return `LOOP_TARGET_INVALID: ${target.reason}`;
   if (target.repository !== GITHUB_REPOSITORY) return 'LOOP_TARGET_OTHER_REPOSITORY';
   if (target.operators === 'none') return 'LOOP_OPERATORS_UNDECLARED';

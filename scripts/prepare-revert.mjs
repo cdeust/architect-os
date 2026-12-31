@@ -5,7 +5,7 @@ import { appendFileSync } from 'node:fs';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
-import { address } from './stage-revision.mjs';
+import { jobTarget } from './hosted-target.mjs';
 
 const refuse = (code) => {
   throw Error('REVERT_' + code);
@@ -36,6 +36,7 @@ function checkCommit(sha) {
 }
 
 function push(branch, head, token) {
+  const { address } = jobTarget();
   const ref = 'refs/heads/' + branch;
   const auth = tokenConfiguration({ address, token });
   const [held] = git(['ls-remote', '--heads', address, ref], 'REMOTE_UNREAD', auth).split('\t');

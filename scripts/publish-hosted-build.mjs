@@ -3,12 +3,13 @@ import './require-run.mjs';
 import { deliverDependencies, runHostedDelivery } from '../tools/deliver/src/main.ts';
 // The build of the loop that hosted-build.mjs loads: its source would be another class.
 import { BuildDispatchRefusal } from '../tools/loop/dist/src/main.js';
+import { jobTarget } from './hosted-target.mjs';
 import { restoreHostedBuild } from './restore-hosted-build.mjs';
 
 async function publishHostedBuild() {
   const { APP_SLUG, GH_TOKEN } = process.env;
   delete process.env.GH_TOKEN;
-  if (APP_SLUG !== 'aos-livraison-cdeust' || !GH_TOKEN || GH_TOKEN === process.env.GITHUB_TOKEN)
+  if (!APP_SLUG || APP_SLUG !== jobTarget().application || !GH_TOKEN || GH_TOKEN === process.env.GITHUB_TOKEN)
     throw Error('BUILD_APP_INVALID');
   // The trusted launcher reconstructs admission with its read token. Neither Git nor a
   // downloaded bundle supplies a credential or a Gate command to the publisher.

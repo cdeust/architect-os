@@ -4,7 +4,7 @@
 // and only the description the commit of the launcher records may declare one. That other reading,
 // `launcher-delivery-target.ts`, is importable in production by the reader of the launcher's object store alone
 // (.dependency-cruiser.cjs, `launcher-delivery-target-only-from-the-launcher-reader`).
-import { parseLauncherDeliveryTarget } from './launcher-delivery-target.js';
+import { parseHostDeliveryTarget, parseLauncherDeliveryTarget } from './launcher-delivery-target.js';
 
 export {
   parseHostDeliveryTarget as parseDeliveryTarget,
@@ -13,6 +13,7 @@ export {
   type HostDeliveryTarget,
   type RequiredCheck,
 } from './launcher-delivery-target.js';
+export * from './hosted-target.js';
 
 /**
  * The remote, the destination and the declared skills a target description names, whichever of its two readings
@@ -37,22 +38,27 @@ export function parseTargetRefs(
  */
 /**
  * What the loop on GitHub reads of the description of its repository (docs/design/journal/336.md): the repository, the
- * destination a step branch descends from, the prefix of the work branch of a build, and the operators. The
- * description is the one the default branch commits, read through the launcher reading; nothing of its gate is given.
+ * destination a step branch descends from, the prefix of the work branch of a build, the operators and the application
+ * that delivers. The description is the one the default branch commits. The launcher's own is read through the launcher
+ * reading, and nothing of its gate is given; one of a `foreign` repository declares none (journal 510).
  */
-export function parseLoopTarget(raw: unknown):
+export function parseLoopTarget(
+  raw: unknown,
+  foreign: boolean,
+):
   | {
       ok: true;
       repository: string;
       destination: string;
       workPrefix: string;
       operators: readonly number[] | 'none';
+      identity: 'operator' | { readonly app: string };
     }
   | { ok: false; reason: string } {
-  const parsed = parseLauncherDeliveryTarget(raw);
+  const parsed = foreign ? parseHostDeliveryTarget(raw) : parseLauncherDeliveryTarget(raw);
   if (!parsed.ok) return parsed;
-  const { repository, destination, workPrefix, operators } = parsed.target;
-  return { ok: true, repository, destination, workPrefix, operators };
+  const { repository, destination, workPrefix, operators, requires } = parsed.target;
+  return { ok: true, repository, destination, workPrefix, operators, identity: requires.identity };
 }
 
 export interface DeliveryDemands {

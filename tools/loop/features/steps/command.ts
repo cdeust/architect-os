@@ -4,13 +4,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import {
-  BuildDispatchRefusal,
-  githubForge,
-  runLoop,
-  TARGET_FILE,
-  verifyBuildDispatch,
-} from '../../src/main.js';
+import { BuildDispatchRefusal, githubForge, runLoop, verifyBuildDispatch } from '../../src/main.js';
+import { LAUNCHER_TARGET } from '@architect-os/sandbox/delivery-target';
 import { loopEvent } from '../../src/infrastructure/workflow-event.js';
 import { startGitHub, type GitHubServer } from './github-server.js';
 import { artifactFiles, BRANCH, documentPath, OPERATOR, REPOSITORY, Story, STRANGER } from './story.js';
@@ -32,6 +27,8 @@ interface Scene {
   outputs: string;
   /** The bytes of the event file, when they are not the event written as JSON. */
   eventText?: string;
+  /** Where the description of the target is, when the job is one of another repository. */
+  placed?: string;
   /** The message every read of a forge that fails otherwise than by a refusal throws. */
   forgeFailure?: string;
 }
@@ -233,7 +230,7 @@ Given('the intent of the execution commit has {string}', function (problem: stri
 async function stepBranch(world: LoopWorld, told: Story): Promise<void> {
   const server = await startGitHub(world, REPOSITORY, told);
   if (told.lastDocument) serveIntent(server, told);
-  const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, TARGET_FILE), 'utf8')) as Record<
+  const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, LAUNCHER_TARGET), 'utf8')) as Record<
     string,
     unknown
   >;
@@ -267,6 +264,39 @@ Given('the field {string} of the target is {string}', function (field: string, v
   scene(this).target![field] = JSON.parse(value) as unknown;
 });
 
+/** The job of a repository the launcher does not own: its event is of that repository, and its description beside it. */
+function runsIn(found: Scene, repository: string): Record<string, unknown> {
+  const run = found.event['workflow_run'] as Record<string, unknown>;
+  run['head_repository'] = { full_name: repository };
+  Object.assign(found.env, { GITHUB_REPOSITORY: repository, RUNNER_TEMP: '/run/temp' });
+  found.placed = '/run/temp/target.json';
+  const target = found.target!;
+  const requires = {
+    ...(target['requires'] as object),
+    gate: 'none',
+    ci: { workflow: 'Tests', jobs: ['test'] },
+  };
+  return (found.target = { ...target, repository, destination: 'aos', appendOnly: [], requires });
+}
+
+Given(
+  'the job runs in the repository {string}, whose description has {string} set to {string}',
+  function (repository: string, field: string, value: string) {
+    runsIn(scene(this), repository)[field] = JSON.parse(value) as unknown;
+  },
+);
+
+Given('the job runs in the repository {string}, whose description declares a gate', function (name: string) {
+  const target = runsIn(scene(this), name);
+  target['requires'] = { ...(target['requires'] as object), gate: { command: ['true'] } };
+});
+
+Then('the command exits 2 and refuses the gate of the description', function () {
+  const { code, stdout, stderr } = scene(this);
+  assert.deepEqual([code, stdout], [2, '']);
+  assert.match(stderr, /^architect-os loop: LOOP_TARGET_INVALID: \$\.requires\.gate /);
+});
+
 Given('the target leaves out its operators', function () {
   delete scene(this).target!['operators'];
 });
@@ -292,7 +322,7 @@ function jobInputs(found: Scene) {
     env: found.env,
     readText: (path: string) => {
       if (path === '/run/event.json') return found.eventText ?? JSON.stringify(found.event);
-      if (path === TARGET_FILE) return JSON.stringify(found.target);
+      if (path === (found.placed ?? LAUNCHER_TARGET)) return JSON.stringify(found.target);
       if (path === 'tools/plan/intent-form.json') return readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
       throw new Error(`no file ${path}`);
     },

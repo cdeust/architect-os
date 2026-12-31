@@ -97,9 +97,10 @@ const jobText = (job: CiJob) => ({
 
 /**
  * `workflow` is the display name the runs of this forge carry. The scenarios of the port ask for `gate`, their own
- * name; the command reads its name from the committed descriptive file and gives it here.
+ * name; the command reads its name from the committed descriptive file and gives it here. `repository` is the one the
+ * calls about a run name, when a scenario delivers to another one.
  */
-export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture {
+export function ghForge(world: DeliverWorld, workflow = 'gate', repository = REPO): GhForgeFixture {
   const file = join(temporaryDirectory(world), 'answers.json');
   let planned: Record<string, Answer> = {
     [`repos/${REPO}`]: { stdout: JSON.stringify({ full_name: REPO }) },
@@ -130,12 +131,12 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
     // What the client changed since (`then`) is what the forge holds now: a new answer adds to it.
     planned = {
       ...(JSON.parse(readFileSync(file, 'utf8')) as typeof planned),
-      [keyOf(kind, subject)]: answer,
+      [keyOf(kind, subject).replace(REPO, repository)]: answer,
     };
     write();
   };
   return {
-    forge: new GhForge(REPO, process.execPath, prefix, process.cwd(), hostOf(world)),
+    forge: new GhForge(repository, process.execPath, prefix, process.cwd(), hostOf(world)),
     program: process.execPath,
     prefix,
     answers,

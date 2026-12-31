@@ -76,3 +76,4 @@ Feature: Reserve one hosted Spec attempt at the selected merge (§366)
       | wrong-svc build   |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
       | missing-idp plan  |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
       | missing-svc build |                 | SPEC_PROVIDER_RUNNER_UNAVAILABLE |
+      | granted spec in a target |          | SPEC_PROVIDER_RUNNER_UNAVAILABLE |

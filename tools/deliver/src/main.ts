@@ -4,6 +4,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
+import { hostedTarget, LAUNCHER_TARGET } from '@architect-os/sandbox/delivery-target';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { proposeIntent } from './application/propose-intent.js';
@@ -26,7 +27,8 @@ import {
   type RestoredBuild,
 } from './infrastructure/hosted-delivery.js';
 import { hostTarget } from './infrastructure/host-target.js';
-import { launcherTarget, type Launcher } from './infrastructure/launcher-target.js';
+import type { HostEnvironment } from './infrastructure/host-process.js';
+import { launcherTarget, type LoadedTarget, type Launcher } from './infrastructure/launcher-target.js';
 import { ProcessGate } from './infrastructure/process-gate.js';
 import { parseStepRecord } from './infrastructure/step-record.js';
 import { StreamProgress } from './infrastructure/stream-progress.js';
@@ -132,6 +134,21 @@ function isLauncherTargetPath(launcher: Launcher, targetPath: string): boolean {
   return false;
 }
 
+/** The description a hosted job delivers by, and which receipt names it: the launcher's own, or the one put beside it. */
+function hostedDescription(
+  { env, launcher, git }: DeliverDependencies,
+  worktree: string,
+  host: HostEnvironment,
+): { described: LoadedTarget; admitted: (path: string) => boolean } {
+  const { foreign, file } = hostedTarget(env, launcher.root);
+  return foreign
+    ? { described: hostTarget(file), admitted: (path) => path === realpathSync(file) }
+    : {
+        described: launcherTarget(launcher, worktree, git, host),
+        admitted: (path) => isLauncherTargetPath(launcher, path),
+      };
+}
+
 /** Internal composition for the protected job after restoreHostedBuild. No CLI switch chooses this authority. */
 export async function runHostedDelivery(deps: DeliverDependencies, restored: RestoredBuild): Promise<number> {
   const { env, launcher, gh } = deps;
@@ -142,13 +159,13 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
   try {
     const loaded = loadConfig(deps.config);
     if (!loaded.ok || !hasAdmittedRun(env)) return refuse('BUILD_DELIVERY_CONTEXT_INVALID');
-    const build = buildAttempt(env, restored);
     const { worktree, approved_sha256 } = restored.admission;
     const host = { names: ['PATH'], env };
-    const described = launcherTarget(launcher, worktree, deps.git, host);
+    const { described, admitted } = hostedDescription(deps, worktree, host);
     if (!described.ok) return refuse('BUILD_DELIVERY_TARGET_INVALID');
     const { target, sha256 } = described;
     requireBuildTarget(target, env['GITHUB_REPOSITORY']);
+    const build = buildAttempt(env, restored, target);
     const admissions = new FileAdmissions(worktree, launcher.root, deps.authorityRoot);
 
     const client = (name: string) =>
@@ -172,7 +189,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         // This job can only read Actions. A person starts the trial again when it had no machine (journal 494).
         rerunFailed: () => undefined,
       },
-      gate: { destination: build.destination },
+      gate: { destination: build.stage.commit },
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(loaded.config.log, env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress: new StreamProgress(deps.stderr),
@@ -183,7 +200,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
           if (
             receipt?.worktree.commit !== restored.result.parent ||
             receipt.target.sha256 !== sha256 ||
-            !isLauncherTargetPath(launcher, receipt.target.path)
+            !admitted(receipt.target.path)
           )
             return undefined;
           return receipt;
@@ -353,7 +370,7 @@ export function deliverDependencies(proc: DeliverProcess): DeliverDependencies {
     config: fileURLToPath(new URL('../deliver.json', import.meta.url)),
     launcher: {
       root: fileURLToPath(new URL('../../../', import.meta.url)),
-      target: 'tools/deliver/targets/architect-os.json',
+      target: LAUNCHER_TARGET,
     },
   };
 }

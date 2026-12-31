@@ -49,7 +49,7 @@ export interface Target {
    * runs in `repository` and writes there alone; absent, a change stays in `repository`.
    */
   upstream?: Upstream | undefined;
-  /** What installs the project before its checks; absent, the project is a Node one, installed from its lockfile. */
+  /** What installs the project before its checks; absent, nothing is installed for them. */
   prepare?: Preparation | undefined;
 }
 

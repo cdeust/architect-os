@@ -3,6 +3,11 @@ Feature: Publish a restored Build with the proof of another job in this attempt
     Then every hosted publication binding is required
     And the forge attests only the completed Build naming this run, attempt and launcher commit
 
+  # expected because: journal §510, the launcher delivers the Build of the repository that called it, never another one
+  Scenario: Bind the Build of another repository to its own branch, workflow, application and jobs
+    Then a Build of another repository is bound to the branch and the workflow of that repository
+    And the forge of another repository attests the Build under the job that calls the launcher
+
   Scenario: Only the App token reaches git
     Given a delivery command over a throwaway repository, the commit "h1" ahead of the destination at "p0"
     And the git of the delivery command records the configuration its environment gives it
