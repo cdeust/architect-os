@@ -41,7 +41,7 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Send a reserved turn once, whether it is in flight, served or refused
     Then the direct OpenAI host passes the "singleUse" contract
 
-  Scenario: Send no reserved review once the declaration has expired, and hold its answer to its own count
+  Scenario: Send no reserved review once the declaration has expired, and use an answer billed for more than its count
     Then the direct OpenAI host passes the "heldPanel" contract
 
   Scenario: Interrupt a request at its time limit, when the declaration ends or when another is refused

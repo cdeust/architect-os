@@ -624,9 +624,8 @@ async function heldPanel() {
     const { calls, transport } = server(env, options);
     const host = openaiHost(env, transport);
     const turns = await host.reserveBatch([{ model: review, prompt: 'p', effort: 'high' }], 30);
-    return { calls, turn: turns[0] };
+    return { env, calls, turn: turns[0] };
   };
-  const refused = { message: 'HOSTED_OPENAI_RESPONSE_REFUSED' };
   const clock = Date.now;
   for (const [left, sent] of [
     [1, true],
@@ -636,14 +635,19 @@ async function heldPanel() {
     Date.now = () => grant.expiresAt * 1000 - left;
     try {
       if (sent) assert.equal((await turn()).text, 'A message');
-      else await assert.rejects(turn(), refused);
+      else await assert.rejects(turn(), { message: 'HOSTED_OPENAI_RESPONSE_REFUSED' });
     } finally {
       Date.now = clock;
     }
     assert.deepEqual(calls, sent ? [0, 1, 2, 3] : [0, 1, 2]);
   }
-  // Its answer is held to its own count.
-  await assert.rejects((await held({ count: 2 })).turn(), refused);
+  // An answer billed for more than its count is paid for: it is used, and the journal has both numbers.
+  const { env, turn } = await held({ count: 2 });
+  assert.equal((await turn()).receipt.inputTokens, 3);
+  assert.deepEqual(
+    journalOf(env).map(({ counted, inputTokens }) => counted ?? inputTokens),
+    [2, 3],
+  );
 }
 // One reservation pays for one request, however often and whenever its turn is called.
 async function singleUse() {
@@ -895,7 +899,9 @@ async function journals() {
     ...change,
   });
   const failed = [reserved(1), unusable(1), reserved(2), unusable(2, { unusable: 'failed' })];
-  for (const rows of [[], [reserved(1), answered(1, 'resp_a', { inputTokens: 1 })], panel, cut, failed]) {
+  // The input that was billed can be less than the count, or more.
+  const billed = [1, 4].map((inputTokens) => [reserved(1), answered(1, 'resp_a', { inputTokens })]);
+  for (const rows of [[], ...billed, panel, cut, failed]) {
     const { open } = reopen(rows);
     assert.equal(await open().ready(review), true);
   }
@@ -913,7 +919,7 @@ async function journals() {
   const wrongAnswers = [
     ...[undefined, '', null, 7].map((id) => answered(1, id)),
     ...[2, 0, '1', undefined].map((request) => answered(request, 'resp_a')),
-    ...[4, 0, null, undefined].map((inputTokens) => answered(1, 'resp_a', { inputTokens })),
+    ...[0, null, undefined].map((inputTokens) => answered(1, 'resp_a', { inputTokens })),
     ...[0, null, undefined].map((outputTokens) => answered(1, 'resp_a', { outputTokens })),
     ...['other', undefined].map((model) => answered(1, 'resp_a', { model })),
     answered(1, 'resp_a', { note: 'x' }),
@@ -1113,7 +1119,6 @@ async function budget() {
     { limit: capped },
     { model: 'gpt-6.9-other', line: 'HOSTED_OPENAI_MODEL_MISMATCH=gpt-6.9-other' },
     { model: 'Bearer ' + accessToken, line: 'HOSTED_OPENAI_MODEL_MISMATCH' },
-    { count: 2, open: true },
     { usage: { output_tokens: 0, total_tokens: 3 }, open: true },
     { id: 'invalid', closed: { unusable: 'completed', inputTokens: 3, outputTokens: 2 } },
     { usage: { total_tokens: 12 } },

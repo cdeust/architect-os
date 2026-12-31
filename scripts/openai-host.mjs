@@ -92,26 +92,25 @@ function jobBudget(env, grant, models, stop) {
   const name = [env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT, env.GITHUB_JOB].join('-');
   const log = new StateJournal(env.ARCHITECT_OS_RUNTIME_ROOT, '${state}/openai/' + name + '.jsonl');
   let requests = 0;
-  const unanswered = new Map();
+  const unanswered = new Set();
   const ids = new Set();
-  // One rule for the rows this process writes and for those an earlier one left. Reservations follow
-  // each other. An answer has its own identifier and closes a reservation that is still open, within
-  // its count; the answers of a panel come in any order. A request without an answer, or whose answer
-  // is unusable, is closed by a row that says so.
+  // One rule for the rows this process writes and for those an earlier one left. Reservations follow each other. An
+  // answer has its own identifier and closes a reservation that is still open; the answers of a panel come in any order.
+  // The input it is billed for can be more than the count, which OpenAI does not promise for a compaction: both are kept.
+  // A request without an answer, or whose answer is unusable, is closed by a row that says so.
   function admit(row) {
     if ('counted' in row) {
-      const { request, counted } = reservationSchema.parse(row);
+      const { request } = reservationSchema.parse(row);
       if (request !== requests + 1) throw Error();
       requests = request;
-      unanswered.set(request, counted);
+      unanswered.add(request);
     } else if ('unanswered' in row || 'unusable' in row) {
       const { request } = ('unusable' in row ? unusableSchema : unansweredSchema).parse(row);
       if (!unanswered.delete(request)) throw Error();
     } else {
-      const { request, id, model, inputTokens } = receiptSchema.parse(row);
-      if (ids.has(id) || !models.has(model) || !(inputTokens <= unanswered.get(request))) throw Error();
+      const { request, id, model } = receiptSchema.parse(row);
+      if (ids.has(id) || !models.has(model) || !unanswered.delete(request)) throw Error();
       ids.add(id);
-      unanswered.delete(request);
     }
   }
   // A journal that no longer says what was spent ends the host, whichever turn found it out.
