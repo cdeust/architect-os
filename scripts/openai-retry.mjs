@@ -123,6 +123,10 @@ async function* carried(body, heard, named) {
   }
 }
 
+// Two refusals that pass, beside the errors of a server: the request took too long to come, or met another change. The
+// clients of OpenAI send both again (https://github.com/openai/openai-node#retries), and Claude Code the first one.
+const passingStatus = (status) => status >= 500 || status === 408 || status === 409;
+
 /**
  * One attempt. A lost connection and a server error are a `CutRequest`, in the text of the reply too. So is a connection
  * without any byte for `silence` milliseconds, when that is given.
@@ -139,7 +143,7 @@ export async function attempt(transport, url, options, silence) {
   });
   const { status, headers, body } = response;
   // Refused at its status, like any other: its text may never end.
-  if (status >= 500 && headers.get('x-should-retry') !== 'false') {
+  if (passingStatus(status) && headers.get('x-should-retry') !== 'false') {
     body.cancel().catch(() => {});
     throw new CutRequest(askedWait(headers));
   }

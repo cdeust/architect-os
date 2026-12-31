@@ -55,6 +55,8 @@ async function resent() {
     lostAfter('event: response.created\n'),
     lostAfter('', 'text/event-stream', failed('UND_ERR_SOCKET', 'cause')),
     answers(500),
+    answers(408),
+    answers(409),
     answers(503, { ...soon, 'x-should-retry': 'true' }),
   ];
   await each(cuts, async (failure) => {
@@ -224,7 +226,12 @@ async function definitive() {
 
 /** The identity and the count cost nothing: they are asked again without a reservation. */
 async function free() {
-  const cuts = [throws(failed('ETIMEDOUT')), answers(502), lostAfter('{"val', 'application/json')];
+  const cuts = [
+    throws(failed('ETIMEDOUT')),
+    answers(502),
+    answers(408),
+    lostAfter('{"val', 'application/json'),
+  ];
   await each(
     [0, 1, 2].flatMap((index) => cuts.map((failure) => ({ index, failure }))),
     async ({ index, failure }) => {
