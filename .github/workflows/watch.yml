@@ -44,6 +44,10 @@ jobs:
       - name: Install (lockfile, scripts disabled)
         run: ./aos -- npm ci --ignore-scripts
 
+      # Its own step, so that a tool that cannot start is never read as a source that moved: node ends both with 1.
+      - name: Build Watch and its workspace dependencies
+        run: ./aos -- npm exec --no -- tsc -b tools/watch
+
       - name: The register against the sources
         run: ./aos -- npm run --silent watch -- check
 

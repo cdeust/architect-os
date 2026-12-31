@@ -47,7 +47,7 @@ Then('the Watch handoff is a read-only dependency of the two detector jobs', () 
   assert.equal(job.if, trigger);
   assert.equal(job.permissions, undefined);
   assert.equal(job['continue-on-error'], undefined);
-  assert.deepEqual(job.steps.slice(0, 4), jobs.watch.steps.slice(0, 4));
+  assert.deepEqual(job.steps.slice(0, 5), jobs.watch.steps.slice(0, 5));
   assert.equal(job.steps.length, 7);
   const [, , , , build, hold, publish] = job.steps;
   assert.equal(build.run, './aos -- npm exec --no -- tsc -b tools/watch');
