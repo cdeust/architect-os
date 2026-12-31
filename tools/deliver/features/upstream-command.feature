@@ -111,3 +111,6 @@ Feature: the two commands of upstream-branch.yml prepare the branch for a mainta
       | arguments        | usage                                                                                                                         |
       | --upstream check | deliver --upstream check <step> <before> <after>, or deliver --upstream create <step> <before> <after> <pull> <base> <commit> |
       | one two          | deliver <name> [--until ci \| --draft]                                                                                        |
+
+  Scenario: the arguments of the act check name the step and the merge, and nothing the act create alone needs
+    Then the words "check step" before two commits are read as the act, the step and the merge alone
