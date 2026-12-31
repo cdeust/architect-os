@@ -44,6 +44,48 @@ function askedWait(headers) {
   return wait > 0 ? wait : undefined;
 }
 
+// Every other limit of the account is lasting: "Retrying billing, spend, or quota errors won't restore API access."
+// https://developers.openai.com/api/docs/guides/error-codes
+const reached = 'HOSTED_OPENAI_LIMIT_REACHED';
+const lasting = new Map([
+  ['credit_balance_exhausted', 'HOSTED_OPENAI_CREDIT_EXHAUSTED'],
+  ['billing_not_active', reached],
+  ['api_key_spend_limit_exceeded', reached],
+  ['project_spend_limit_exceeded', reached],
+  ['organization_spend_limit_exceeded', reached],
+  ['organization_usage_limit_exceeded', reached],
+]);
+const passing = new Set(['rate_limit_exceeded', 'slow_down']);
+
+/** The error a 429 describes, read within `bytes`. Cut, too long or not of this form, it says nothing. */
+async function errorOf(response, bytes) {
+  try {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > bytes) throw Error();
+      chunks.push(chunk);
+    }
+    const { code, type } = JSON.parse(Buffer.concat(chunks).toString()).error;
+    return { code, type };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * What a 429 of the API means: the public name of a limit that lasts, or the `cut` of a request to send again.
+ * `explained` is false when nothing says which of the two it is. Its text never leaves this function.
+ */
+export async function limitOf(response, bytes) {
+  const { code, type } = await errorOf(response, bytes);
+  const { headers } = response;
+  const lasts = type === 'insufficient_quota' || headers.get('x-should-retry') === 'false';
+  const name = lasting.get(code) ?? (lasts ? reached : undefined);
+  return { name, cut: new CutRequest(askedWait(headers)), explained: passing.has(code) };
+}
+
 async function* carried(body, signal) {
   try {
     yield* body;
@@ -81,6 +123,21 @@ export function patience(signal, sleep = delay) {
     // A longer timer of Node ends at once. A turn is always shorter.
     await sleep(Math.min(wait ?? drawn, LONGEST_TIMER_SECONDS * 1000), undefined, { signal });
   };
+}
+
+/**
+ * One attempt of an identity request, whose small reply is read here so that a cut in its text is one more attempt. A
+ * 429 there is about the rate alone: neither GitHub nor the exchange bills anything.
+ */
+export async function identityReply(transport, url, options) {
+  const response = await attempt(transport, url, options);
+  const { status, headers } = response;
+  if (status === 429 && headers.get('x-should-retry') !== 'false') {
+    response.body.cancel().catch(() => {});
+    throw new CutRequest(askedWait(headers));
+  }
+  // One that is refused at its status is left unread.
+  return status === 200 ? new Response(await response.arrayBuffer(), response) : response;
 }
 
 /** Plays `ask` until it is not cut. For the requests that cost nothing and can be repeated: identity and count. */

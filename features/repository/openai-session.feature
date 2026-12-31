@@ -12,11 +12,14 @@ Feature: A Build and its Review on the host that holds the OpenAI credential
   Scenario: A session that ends before an answer leaves its reservation closed with an unknown usage
     Then a session on the OpenAI host passes the "limit" trial
 
-  Scenario: What refuses a request in the middle of a session ends the Build, and its evidence says why
+  Scenario: What refuses a request in the middle of a session ends it as a refused pass that keeps its work
     Then a session on the OpenAI host passes the "interruptions" trial
 
   Scenario: A Build without a report is a refused pass, whose work the next one starts from
     Then a session on the OpenAI host passes the "emptyBuild" trial
+
+  Scenario: A Build that meets a limit of the account is a refused pass that keeps its work, and no builder follows it
+    Then a session on the OpenAI host passes the "limitedBuild" trial
 
   Scenario: A command that answers in the place of the tools gives neither a success nor a receipt
     Then a session on the OpenAI host passes the "lostTools" trial

@@ -16,13 +16,14 @@ import {
 } from '../packages/sandbox/dist/src/responses-text.js';
 import { StateJournal } from '../packages/sandbox/dist/src/state-journal.js';
 import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
-import { attempt, patience, untilServed } from './openai-retry.mjs';
+import { attempt, identityReply, limitOf, patience, untilServed } from './openai-retry.mjs';
 import { acceptedJson, identifier, workloadIdentity } from './openai-wif.mjs';
 
 const api = 'https://api.openai.com/v1/responses';
 const refused = 'HOSTED_OPENAI_RESPONSE_REFUSED';
 const decide = provedIn('planning_route');
 const positive = z.int().positive();
+const unknown = { inputTokens: null };
 const id = z.custom(identifier);
 // The service account belongs to one project and cannot be used outside it: its token already names the
 // organization and the project, so neither is declared again nor sent in a header.
@@ -47,6 +48,13 @@ const receiptSchema = z.strictObject({
 });
 // A request that ended without an answer. Its usage is unknown, which is not none: the row says so.
 const unansweredSchema = z.strictObject({ request: positive, unanswered: z.literal('usage unknown') });
+// An answer that came with its usage, and that its turn could not use: one cut short by the model, for instance.
+const unusableSchema = z.strictObject({
+  request: positive,
+  unusable: z.enum(['completed', 'incomplete', 'failed']),
+  inputTokens: z.int().nonnegative(),
+  outputTokens: z.int().nonnegative(),
+});
 
 // A dated owner decision, never inferred from an HTTP 200 or an unlocked model. See the runbook:
 // OpenAI does not return the source of funds in an inference receipt. No paid balance is admissible.
@@ -80,7 +88,7 @@ export function openaiEnabled(env) {
 // One host process drives a stage. Qualification runs sequentially in the same job, with a
 // separate admitted process per replay. Keep every reservation, even for an interrupted stream:
 // a request that is sent again has a new one. No figure chosen here bounds the use: the organization holds no paid funds.
-function jobBudget(env, grant, models, signal) {
+function jobBudget(env, grant, models, stop) {
   const name = [env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT, env.GITHUB_JOB].join('-');
   const log = new StateJournal(env.ARCHITECT_OS_RUNTIME_ROOT, '${state}/openai/' + name + '.jsonl');
   let requests = 0;
@@ -88,16 +96,17 @@ function jobBudget(env, grant, models, signal) {
   const ids = new Set();
   // One rule for the rows this process writes and for those an earlier one left. Reservations follow
   // each other. An answer has its own identifier and closes a reservation that is still open, within
-  // its count; the answers of a panel come in any order. A request whose session ended before its answer
-  // is closed without a usage.
+  // its count; the answers of a panel come in any order. A request without an answer, or whose answer
+  // is unusable, is closed by a row that says so.
   function admit(row) {
     if ('counted' in row) {
       const { request, counted } = reservationSchema.parse(row);
       if (request !== requests + 1) throw Error();
       requests = request;
       unanswered.set(request, counted);
-    } else if ('unanswered' in row) {
-      if (!unanswered.delete(unansweredSchema.parse(row).request)) throw Error();
+    } else if ('unanswered' in row || 'unusable' in row) {
+      const { request } = ('unusable' in row ? unusableSchema : unansweredSchema).parse(row);
+      if (!unanswered.delete(request)) throw Error();
     } else {
       const { request, id, model, inputTokens } = receiptSchema.parse(row);
       if (ids.has(id) || !models.has(model) || !(inputTokens <= unanswered.get(request))) throw Error();
@@ -105,9 +114,15 @@ function jobBudget(env, grant, models, signal) {
       unanswered.delete(request);
     }
   }
+  // A journal that no longer says what was spent ends the host, whichever turn found it out.
   function write(rows) {
-    rows.forEach(admit);
-    log.append(rows.map((row) => JSON.stringify(row) + '\n').join(''));
+    try {
+      rows.forEach(admit);
+      log.append(rows.map((row) => JSON.stringify(row) + '\n').join(''));
+    } catch (error) {
+      stop.abort();
+      throw error;
+    }
   }
   const lines = log.read().toString().split('\n');
   try {
@@ -121,7 +136,7 @@ function jobBudget(env, grant, models, signal) {
   const available = () =>
     decide('budget_reservation', {
       unexpired: grant.expiresAt > Date.now() / 1000,
-      running: !signal.aborted,
+      running: !stop.signal.aborted,
     }) === 'reserved';
   return {
     available,
@@ -135,8 +150,13 @@ function jobBudget(env, grant, models, signal) {
     complete(request, id, { model, inputTokens, outputTokens }) {
       write([{ request, id, model, inputTokens, outputTokens }]);
     },
-    abandon(request) {
-      write([{ request, unanswered: 'usage unknown' }]);
+    /** Closes the reservation of a request whose turn got nothing it can use, with what its receipt knows. */
+    abandon(request, { terminal, inputTokens, outputTokens }) {
+      write([
+        inputTokens === null
+          ? { request, unanswered: 'usage unknown' }
+          : { request, unusable: terminal, inputTokens, outputTokens },
+      ]);
     },
   };
 }
@@ -149,14 +169,8 @@ function launcherFile(path) {
 const hosted = (url, options) => (url === api ? callModel : fetch)(url, options);
 
 export function openaiHost(env, transport = hosted) {
-  // An identity asks for nothing that is paid. Its small replies are read here, so that a cut in their text is one more
-  // attempt; one that is refused at its status is left unread.
   const access = workloadIdentity(env, (url, options) =>
-    untilServed(async () => {
-      const response = await attempt(transport, url, options);
-      if (response.status !== 200) return response;
-      return new Response(await response.arrayBuffer(), response);
-    }, options.signal),
+    untilServed(() => identityReply(transport, url, options), options.signal),
   );
   const grant = authorization(env);
   if (env.AOS_OPENAI_MODE === 'identity') throw Error('HOSTED_OPENAI_GRANT_REFUSED');
@@ -166,46 +180,29 @@ export function openaiHost(env, transport = hosted) {
   const instructions = launcherFile('packages/sandbox/' + spec.launcherPromptFile);
   const bytes = spec.authProxy.policy.maxBodyBytes;
   const stop = new AbortController();
-  const budget = jobBudget(env, grant, models, stop.signal);
+  const budget = jobBudget(env, grant, models, stop);
   const available = (model) => models.has(model) && budget.available();
-  // The name of the limit that stopped this host, once its text is read or given up.
+  // The public name of the limit that stopped this host.
   let limit;
-  // The text of a 429 stays out of the log: the one thing read from it, within the bytes of the relay,
-  // is the documented code of an empty balance.
-  // https://developers.openai.com/api/docs/guides/error-codes#api-errors
-  async function limitName(response) {
-    let name = 'HOSTED_OPENAI_LIMIT_REACHED';
-    try {
-      const chunks = [];
-      let size = 0;
-      for await (const chunk of response.body) {
-        size += chunk.length;
-        if (size > bytes) throw Error();
-        chunks.push(chunk);
-      }
-      const { error } = JSON.parse(Buffer.concat(chunks).toString());
-      if (error.code === 'credit_balance_exhausted') name = 'HOSTED_OPENAI_CREDIT_EXHAUSTED';
-    } catch {
-      // Cut, too long or unreadable: the status alone names the limit.
-    }
-    // Said once, for every member of a panel. The callers of Spec and Plan replace the name.
-    console.error(name);
-    return name;
-  }
-  // A 429 is final for this host, whichever request met it. Its status is enough: nothing more is
-  // admitted and every other request is cut before its text is read. Only its own request goes on, to
-  // the end of its turn.
+  // A 429 that gave no reason: nothing more goes to a model before the API has served a count.
+  let unexplained = false;
+  // Its text stays out of the log: only the documented codes are read from it, within the bytes of the relay.
   async function send(url, options, expiry) {
-    stop.signal.throwIfAborted();
-    const own = new AbortController();
-    const cut = () => own.abort();
-    stop.signal.addEventListener('abort', cut);
-    const signal = AbortSignal.any([own.signal, expiry]);
+    const signal = going(expiry);
+    signal.throwIfAborted();
     const response = await attempt(transport, url, { ...options, signal });
     if (response.status !== 429) return response;
-    stop.signal.removeEventListener('abort', cut);
+    const { name, cut, explained } = await limitOf(response, bytes);
+    // The first limit that lasts is said once, for every member of a panel, whose other requests it cuts.
+    signal.throwIfAborted();
+    if (name === undefined) {
+      unexplained ||= !explained;
+      throw cut;
+    }
     stop.abort();
-    limit ??= limitName(response);
+    limit = name;
+    // The callers of Spec and Plan replace the name.
+    console.error(name);
     throw Error();
   }
   /** Ends a turn, or a whole panel, at its time limit or with the declaration. */
@@ -230,6 +227,7 @@ export function openaiHost(env, transport = hosted) {
       ),
     );
     if (estimate.object !== 'response.input_tokens') throw Error();
+    unexplained = false;
     return positive.parse(estimate.input_tokens);
   }
 
@@ -242,7 +240,7 @@ export function openaiHost(env, transport = hosted) {
   }
 
   /** The one answer a reservation pays for. The proxy observes its usage before any interpretation. */
-  const submit = ({ fields, bearer }, seconds, expiry, read, record = () => {}) =>
+  const submit = ({ fields, bearer }, seconds, expiry, read, record) =>
     responsesCall(
       {
         model: fields.model,
@@ -255,49 +253,55 @@ export function openaiHost(env, transport = hosted) {
       read,
     );
 
-  // What a request cannot finish ends the host, under one name for every caller. The end of its session alone
-  // does not: the host still serves the next one.
+  // What a request of Spec or Plan cannot finish ends the host, under one name for every caller. In a session, it ends
+  // that session alone: the host still serves the next one, unless a limit, the journal or another model stopped it.
   async function stage(code, work, session) {
     try {
       return await work();
     } catch (error) {
-      if (session?.aborted && !stop.signal.aborted) throw error;
-      stop.abort();
       if (error instanceof ModelMismatch) {
         code = 'HOSTED_OPENAI_MODEL_MISMATCH';
         // Said here, like a limit: the callers of Spec and Plan replace the name.
         console.error([code, error.received].filter(Boolean).join('='));
+        stop.abort();
       }
-      throw Error((await limit) ?? code);
+      if (!session) stop.abort();
+      throw Error(limit ?? code);
     }
   }
   const reserve = (prepared) =>
     stage('HOSTED_OPENAI_BUDGET', async () => budget.reserve(prepared.map(({ counted }) => counted)));
 
   /**
-   * Sends a reserved request until it is answered. One that was cut may have been served: its reservation is closed with
-   * an unknown usage, and the request is sent again on a new one. Nothing has been done with what came of its answer, so
-   * no tool call can be played twice. The turn, its session and the declaration are what ends it. The declaration is read
-   * before each attempt: a panel can hold a turn for as long as it wants.
+   * Sends a reserved request until it is answered. One that was cut may have been served, and OpenAI does not say that one
+   * refused for its rate used nothing: its reservation is closed with an unknown usage, and the request is sent again on a
+   * new one. Nothing has been done with what came of its answer, so no tool call can be played twice. The turn, its session
+   * and the declaration are what ends it. The declaration is read before each attempt: a panel can hold a turn for as long
+   * as it wants.
    */
-  async function answered(prepared, request, { seconds, expiry, read, record, session }) {
+  async function answered(prepared, request, { seconds, expiry, read, record = () => {}, session }) {
     const pause = patience(going(expiry));
     for (;;) {
       const answer = await stage(
         refused,
         async () => {
           if (!available(prepared.fields.model)) throw Error();
+          let answer;
+          let receipt = unknown;
           try {
-            const answer = await submit(prepared, seconds, expiry, read, record);
-            budget.complete(request, answer.id ?? answer.session_id, answer.receipt);
-            return answer;
+            if (unexplained) prepared = await prepare(prepared.fields, expiry);
+            answer = await submit(prepared, seconds, expiry, read, (seen) => record((receipt = seen)));
           } catch (error) {
-            const cut = error instanceof CutRequest;
-            if (cut || session?.aborted) budget.abandon(request);
-            if (!cut) throw error;
+            budget.abandon(request, receipt);
+            if (!(error instanceof CutRequest)) throw error;
             await pause(error);
-            prepared = { ...prepared, bearer: await token(expiry) };
+            prepared = unexplained
+              ? await prepare(prepared.fields, expiry)
+              : { ...prepared, bearer: await token(expiry) };
+            return undefined;
           }
+          budget.complete(request, answer.id ?? answer.session_id, answer.receipt);
+          return answer;
         },
         session,
       );

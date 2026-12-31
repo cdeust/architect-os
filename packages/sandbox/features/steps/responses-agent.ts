@@ -11,7 +11,16 @@ import { verdictJsonSchema } from '../../src/review-verdict.js';
 import type { SbxReviewRequest } from '../../src/sbx-builder.js';
 import { sessionIncident } from '../../src/specimen-tool.js';
 import { PKG, Then, type SandboxWorld } from './helpers.js';
-import { calls, cut, InMemoryResponsesHost, says, silent, thinks, type Reply } from './responses-host.js';
+import {
+  calls,
+  cut,
+  InMemoryResponsesHost,
+  says,
+  short,
+  silent,
+  thinks,
+  type Reply,
+} from './responses-host.js';
 import { memoryPlace, sessionFolders } from './tool-fixture.js';
 
 const [ASTRA, SOL] = codexModels;
@@ -331,23 +340,51 @@ Then('a session whose sandbox is lost ends with exit code 1, whatever the model 
 Then(
   'a session the host ends with {string} is traced as {string}',
   async function (refusal: string, status: string) {
-    for (const [role, message] of [
-      ['build', 'BUILD_RESPONSES_EDIT_REFUSED'],
-      ['review', 'BUILD_RESPONSES_REVIEW_REFUSED'],
-    ] as const) {
+    for (const role of ['build', 'review'] as const) {
       const s = stage(this, [
         () => [calls('c1', 'read', { path: 'a.ts', offset: null })],
         () => Promise.reject(Error(refusal)),
       ]);
-      await assert.rejects(s.agent.play(s[role](), s.place), { message });
+      const { exitCode, stopped, sessionId, receipts, measure } = await s.agent.play(s[role](), s.place);
+      // The session ends like one of Claude Code: a refused pass, never a Step that stops without a commit.
+      assert.deepEqual([exitCode, stopped, sessionId, receipts.length], [1, false, 'resp_1', 2]);
+      assert.deepEqual([measure.completed, measure.report], [false, '']);
       const model = role === 'build' ? ASTRA : SOL;
       assert.deepEqual(s.seen, [
         { role, model, status: 'served', usage: usage(1) },
         { role, model, status, usage: null },
       ]);
       assert.ok(s.started[0]!.stops > 0);
-      assert.equal(await s.agent.ready(s.review().config), false);
+      // Only a limit of the account says that no other session would be served.
+      const limited = ['credit_exhausted', 'rate_limited'].includes(status);
+      assert.equal(sessionIncident(s.stream()), limited ? 'rate-limit' : undefined);
+      const last = s.lines().at(-1);
+      if (limited) assert.deepEqual(last, { type: 'result', api_error_status: 429, ...identity });
+      else assert.equal(last.type, 'user');
+      // A host that a limit ended refuses the next session before any request: it fails the same way.
+      if (await s.agent.ready(s.review().config)) continue;
+      const next = await s.agent.play(s[role](), s.place);
+      assert.deepEqual([next.exitCode, next.receipts], [1, []]);
+      assert.deepEqual(s.seen.at(-1), { role, model, status: 'interrupted', usage: null });
     }
+  },
+);
+
+Then(
+  'a session whose answer is incomplete ends as invalid, with the usage of that answer',
+  async function () {
+    const used = { inputTokens: 10, outputTokens: 2 };
+    const s = stage(this, [() => [calls('c1', 'read', { path: 'a.ts', offset: null })], short]);
+    const { exitCode, stopped, receipts, measure } = await s.agent.play(s.build(), s.place);
+    assert.deepEqual([exitCode, stopped, measure.completed], [1, false, false]);
+    assert.deepEqual([receipts[1]!.terminal, measure.outputTokens], ['incomplete', 3]);
+    assert.deepEqual(
+      s.seen.map((turn) => [turn.status, turn.usage]),
+      [
+        ['served', usage(1)],
+        ['invalid', used],
+      ],
+    );
   },
 );
 

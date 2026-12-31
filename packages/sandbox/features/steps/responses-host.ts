@@ -59,10 +59,12 @@ export class InMemoryResponsesHost implements ResponsesHost {
           record(receipt);
           return { id: 'resp_' + number, output, receipt };
         } catch (error) {
-          record({ ...receipt, terminal: 'interrupted', inputTokens: null, outputTokens: null });
+          const incomplete = (error as Error).message === 'incomplete';
+          if (incomplete) record({ ...receipt, terminal: 'incomplete' });
+          else record({ ...receipt, terminal: 'interrupted', inputTokens: null, outputTokens: null });
           if ((error as NodeJS.ErrnoException).code === 'ECONNRESET')
             return (await this.count(fields, seconds, signal)).send(record);
-          if (!signal.aborted) this.stopped = true;
+          if ((error as Error).message === 'HOSTED_OPENAI_LIMIT_REACHED') this.stopped = true;
           throw error;
         }
       },
@@ -76,6 +78,9 @@ export const silent: Reply = (_fields, signal) =>
 
 /** A request whose connection is lost before its answer. */
 export const cut: Reply = () => Promise.reject(Object.assign(Error('lost'), { code: 'ECONNRESET' }));
+
+/** An answer the model could not finish: it is paid for. */
+export const short: Reply = () => Promise.reject(Error('incomplete'));
 
 /** What a session can rely on, whichever adapter the host is. `make` gives one whose answers are these. */
 export async function responsesHostContract(
@@ -136,7 +141,14 @@ export async function responsesHostContract(
   );
   assert.equal(await passing.host.ready(ASTRA), true);
 
-  // What a request cannot finish ends the host, for every session.
+  // What one request cannot finish ends its session alone.
+  const refusing = make([() => Promise.reject(Error('refused')), () => [says('next')]]);
+  await assert.rejects((await refusing.host.count(fields, 30, going())).send(record));
+  assert.equal(await refusing.host.ready(ASTRA), true);
+  const other = await (await refusing.host.count(fields, 30, going())).send(record);
+  assert.deepEqual(other.output, [says('next')]);
+
+  // A limit of the account that lasts ends the host, for every session.
   const failing = make([() => Promise.reject(Error('HOSTED_OPENAI_LIMIT_REACHED'))]);
   await assert.rejects((await failing.host.count(fields, 30, going())).send(record));
   assert.equal(await failing.host.ready(ASTRA), false);

@@ -47,7 +47,7 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Interrupt a request at its time limit, when the declaration ends or when another is refused
     Then the direct OpenAI host passes the "deadlines" contract
 
-  Scenario: Stop every turn at the status of a limit, before its text has come, and still name its reason
+  Scenario: Read the reason of a limit before it stops every turn, within the time and the bytes of the relay
     Then the direct OpenAI host passes the "limits" contract
 
   Scenario: Refuse a reply at its status, without waiting for its text

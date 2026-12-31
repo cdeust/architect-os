@@ -9,6 +9,7 @@ import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-clos
 import { directClient, openaiAgent } from '../../scripts/openai-agent.mjs';
 import { openaiHost } from '../../scripts/openai-host.mjs';
 import { verdictJsonSchema } from '../../packages/sandbox/dist/src/review-verdict.js';
+import { sessionIncident } from '../../packages/sandbox/dist/src/specimen-tool.js';
 import { readChange } from '../../packages/sandbox/dist/src/tree-fingerprint.js';
 import {
   calls as asks,
@@ -20,6 +21,7 @@ import { memoryPlace } from '../../packages/sandbox/features/steps/tool-fixture.
 import {
   accessToken,
   build,
+  capped,
   environment,
   exhausted,
   grant,
@@ -29,7 +31,6 @@ import {
   root,
   server,
   strays,
-  throttled,
   trial,
   urls,
 } from './openai-api.mjs';
@@ -85,7 +86,13 @@ async function contract() {
   await responsesHostContract((replies) => {
     const env = environment('build-openai', 'build');
     const { transport, answers } = scripted(env, replies);
-    return { host: openaiHost(env, transport), sent: () => answers.length };
+    // The API says with a 429 what the port in memory says with a name.
+    const said = (error) => {
+      if (error.message !== 'HOSTED_OPENAI_LIMIT_REACHED') throw error;
+      return capped();
+    };
+    const host = openaiHost(env, (url, init) => transport(url, init).catch(said));
+    return { host, sent: () => answers.length };
   });
 }
 
@@ -183,35 +190,44 @@ async function limit() {
   assert.equal(await openaiHost(again, transport).ready(build), true);
 }
 
-/** What ends the host ends the Build under one name, in the middle of a session too, and the evidence says why. */
+/**
+ * A request the host cannot finish ends its session, like one of Claude Code: what it wrote stays, its evidence says why,
+ * and the journal can be read by the next one. Only a limit, another model or the end of the declaration ends the host.
+ */
 async function interruptions() {
-  const { openaiTrace, nameTheStop } = await import('../../scripts/refused-build.mjs');
+  const { openaiTrace } = await import('../../scripts/refused-build.mjs');
   const start = repository();
   const clock = Date.now;
+  const usage = { inputTokens: 3, outputTokens: 2 };
+  const unknown = { unanswered: 'usage unknown' };
+  const unusable = { unusable: 'incomplete', ...usage };
   const kinds = {
-    rate_limited: throttled,
-    credit_exhausted: exhausted,
-    disconnect: undefined,
-    incomplete: undefined,
-    model_mismatch: undefined,
-    budget_refused: undefined,
+    rate_limited: { refuse: capped, last: unknown },
+    credit_exhausted: { refuse: exhausted, last: unknown },
+    disconnect: { status: 'interrupted', last: unknown, goesOn: true },
+    incomplete: { status: 'invalid', last: unusable, goesOn: true },
+    model_mismatch: { last: unknown },
+    budget_refused: {},
   };
-  for (const [kind, refuse] of Object.entries(kinds)) {
+  for (const [kind, { refuse, status = kind, last, goesOn = false }] of Object.entries(kinds)) {
     const env = environment('build-openai', 'build');
+    const again = { ...env };
     const options = {};
+    const written = kind + '.txt';
     const { transport, calls } = scripted(
       env,
       [
         () => {
           // The first request is served: what follows it meets the refusal.
           options.limit = refuse;
-          return [bash('c1', 'true')];
+          return [bash('c1', 'echo work > ' + written)];
         },
         () => {
           if (kind === 'model_mismatch') options.model = review;
           if (kind === 'disconnect') throw Error(accessToken);
           return [says(jobToken)];
         },
+        () => [says('Done.')],
       ],
       options,
     );
@@ -221,7 +237,7 @@ async function interruptions() {
       // The declaration expires while the second input is counted.
       if (kind === 'budget_refused' && url === urls[2] && ++counts === 2)
         Date.now = () => grant.expiresAt * 1000;
-      if (kind !== 'incomplete' || url !== urls[3] || calls.length < 8) return result;
+      if (kind !== 'incomplete' || url !== urls[3] || calls.length !== 8) return result;
       return new Response((await result.text()).replaceAll('completed', 'incomplete'), {
         headers: result.headers,
       });
@@ -232,35 +248,35 @@ async function interruptions() {
     const { place, started } = memoryPlace(root);
     let stream = '';
     const onOutput = (chunk) => (stream += chunk);
-    await assert.rejects(agent.play(request(build, { onOutput }), place), {
-      message: 'BUILD_RESPONSES_EDIT_REFUSED',
-    });
+    const outcome = await agent.play(request(build, { onOutput }), place);
     Date.now = clock;
+    assert.deepEqual([outcome.exitCode, outcome.stopped, outcome.measure.completed], [1, false, false]);
+    assert.equal(readFileSync(join(worktree, written), 'utf8'), 'work\n');
     assert.equal(started[0].stops, 1);
     assert.ok(!stream.includes(jobToken) && !stream.includes(accessToken));
-    assert.equal(await agent.ready(request(build).config), false);
+    assert.equal(sessionIncident(stream), refuse && 'rate-limit');
     assert.deepEqual(calls.slice(4), kind === 'budget_refused' ? [0, 1, 2] : [0, 1, 2, 3]);
-    nameTheStop(output, 'BUILD_RESPONSES_EDIT_REFUSED');
-    const { openai, ...summary } = JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8'));
-    assert.deepEqual(summary, {
-      step: 'change',
-      start,
-      reason: 'BUILD_RESPONSES_EDIT_REFUSED',
-      passes: [],
-    });
-    const usage = { inputTokens: 3, outputTokens: 2 };
-    const named = ['disconnect', 'incomplete'].includes(kind) ? 'interrupted' : kind;
+    const { openai } = JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8'));
     assert.deepEqual(openai, [
       { role: 'build', model: build, status: 'served', usage },
-      { role: 'build', model: build, status: named, usage: kind === 'incomplete' ? usage : null },
+      { role: 'build', model: build, status, usage: kind === 'incomplete' ? usage : null },
     ]);
     assert.throws(() => trace.record({ ...trace.turns[0], detail: accessToken }));
+    assert.deepEqual(journalOf(env), [
+      reserved(1),
+      answered(1, 'resp_1', build),
+      ...(last ? [reserved(2), { request: 2, ...last }] : []),
+    ]);
+    assert.equal(await agent.ready(request(build).config), goesOn);
+    if (goesOn) assert.equal((await agent.play(request(build), place)).measure.report, 'Done.');
+    assert.equal(await openaiHost(again, transport).ready(build), true);
   }
 }
 
 // Use the production Step, its store, Git commit, pass_end table and refusal bundle.
 // The fixture supplies the admitted subject, a plain target and a controlled check. A pass whose session gave no report,
-// lost its tools or gave no verdict is refused, and followed by another: none of them is an accepted change.
+// lost its tools or gave no verdict is refused, and followed by another: none of them is an accepted change. One that met
+// a limit of the account is kept as well, and no other builder is started.
 async function refusedStep() {
   const { runStep, stepDependencies } = await import('@architect-os/sandbox/step-tool');
   const { stepRecordSchema, sha256 } = await import('@architect-os/sandbox/step-record');
@@ -299,6 +315,12 @@ async function refusedStep() {
   const write = asks('c1', 'write', { path, content: after });
   const replies = {
     emptyBuild: [() => [write], () => [says(' ')]],
+    limitedBuild: [
+      () => {
+        options.limit = capped;
+        return [write];
+      },
+    ],
     lostTools: [() => [says('All is done. ' + accessToken), write]],
     invalidReview: [
       () => [write],
@@ -359,10 +381,11 @@ async function refusedStep() {
     },
   });
   assert.equal(code, 1, String(stderr.read()));
+  const turn = trial === 'limitedBuild' ? 'BUILD_SESSION_NOT_SERVED' : 'relaunch';
   const record = stepRecordSchema().parse(JSON.parse(git('show', 'HEAD:steps/change/record.json')));
   const pass = { step: 'change', record, kept: record.kept, commit: git('rev-parse', 'HEAD') };
   assert.equal(record.outcome, 'refused');
-  assert.equal(afterPass(outcomeOf(code), unservedSession(pass) !== undefined), 'relaunch');
+  assert.equal(afterPass(outcomeOf(code), unservedSession(pass) !== undefined), turn);
   assert.equal(answers.length, replies.length);
   assert.equal(record.checked_tree, checked);
   assert.equal(Boolean(checked), reviewing);
@@ -374,12 +397,18 @@ async function refusedStep() {
   assert.ok(files.includes('work.bundle'), String(files));
   const summary = JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8'));
   assert.deepEqual(summary.passes, [JSON.parse(JSON.stringify(line))]);
-  const usage = { inputTokens: 3, outputTokens: 2 };
-  const row = (role, status) => ({ role, model: role === 'build' ? build : review, status, usage });
+  const used = { inputTokens: 3, outputTokens: 2 };
+  const row = (role, status, usage = used) => ({
+    role,
+    model: role === 'build' ? build : review,
+    status,
+    usage,
+  });
   assert.deepEqual(
     summary.openai,
     {
       emptyBuild: [row('build', 'served'), row('build', 'invalid')],
+      limitedBuild: [row('build', 'served'), row('build', 'rate_limited', null)],
       lostTools: [row('build', 'served')],
       invalidReview: [row('build', 'served'), row('build', 'served'), row('review', 'invalid')],
     }[trial],
@@ -389,10 +418,11 @@ async function refusedStep() {
     record.sessions.map(({ usage, completed, exitCode, costUsd }) => [usage, completed, exitCode, costUsd]),
     {
       emptyBuild: [[twice, false, 1, null]],
-      lostTools: [[usage, false, 1, null]],
+      limitedBuild: [[{ inputTokens: null, outputTokens: null }, false, 1, null]],
+      lostTools: [[used, false, 1, null]],
       invalidReview: [
         [twice, true, 0, null],
-        [usage, false, 1, null],
+        [used, false, 1, null],
       ],
     }[trial],
   );
@@ -413,10 +443,8 @@ async function refusedStep() {
   const brief = readFileSync(join(next, 'brief.md'), 'utf8');
   assert.ok(!brief.includes(accessToken));
   assert.equal(JSON.parse(readFileSync(join(next, 'step.json'), 'utf8')).pass.number, 2);
-  options.limit = throttled;
-  await assert.rejects(play({ ...request(build), brief }), {
-    message: 'BUILD_RESPONSES_EDIT_REFUSED',
-  });
+  options.limit = capped;
+  assert.equal((await play({ ...request(build), brief })).exitCode, 1);
   assert.equal(await agent.ready(request(build).config), false);
   assert.equal(calls.filter((index) => index === 3).length, replies.length + 1);
   assert.deepEqual(JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8')), {
@@ -432,6 +460,7 @@ await {
   limit,
   interruptions,
   emptyBuild: refusedStep,
+  limitedBuild: refusedStep,
   lostTools: refusedStep,
   invalidReview: refusedStep,
 }[trial]();

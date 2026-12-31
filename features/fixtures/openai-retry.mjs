@@ -16,17 +16,20 @@ import { calls as asks, says } from '../../packages/sandbox/features/steps/respo
 import { memoryPlace } from '../../packages/sandbox/features/steps/tool-fixture.ts';
 import {
   accessToken,
+  api,
   build,
+  capped,
   environment,
+  exchange,
   grant,
   journalOf,
+  limited as limitedBy,
   logged,
   now,
   review,
   root,
   server,
   strays,
-  throttled,
   trial,
   urls,
 } from './openai-api.mjs';
@@ -101,6 +104,127 @@ async function resent() {
   assert.deepEqual(logged, []);
 }
 
+/** A limit on the rate passes: the request it refused is sent again, like one that was cut. */
+async function rates() {
+  const passing = [
+    limitedBy('rate_limit_exceeded', { headers: soon }),
+    limitedBy('slow_down', { headers: soon }),
+  ];
+  for (const failure of passing) {
+    for (const index of [2, 3]) {
+      const env = environment('generate-openai', 'plan');
+      const { transport, tried, calls } = failing(env, index, [failure, failure]);
+      const host = openaiHost(env, transport);
+      assert.equal((await host.answer(build, 'p', 30)).text, 'A message');
+      assert.equal(tried.length, 3);
+      if (index === 2) {
+        assert.deepEqual(calls, [0, 1, 2, 3]);
+        assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_1')]);
+        continue;
+      }
+      // Its reason is known: the input is not counted again.
+      assert.deepEqual(calls, [0, 1, 2, 0, 1, 0, 1, 3]);
+      const rows = [reserved(1), closed(1), reserved(2), closed(2), reserved(3), answered(3, 'resp_1')];
+      assert.deepEqual(journalOf(env), rows);
+    }
+  }
+  // Those of the two identity endpoints are about the rate alone, whatever they say.
+  for (const index of [0, 1]) {
+    for (const [headers, served] of [
+      [soon, true],
+      [{ ...soon, 'x-should-retry': 'false' }, false],
+    ]) {
+      const env = environment('generate-openai', 'plan');
+      const { transport, tried } = failing(env, index, [answers(429, headers)]);
+      const turn = openaiHost(env, transport).answer(build, 'p', 30);
+      if (served) assert.equal((await turn).text, 'A message');
+      else await assert.rejects(turn, refused);
+      assert.equal(tried.length, served ? 2 : 1);
+    }
+  }
+  assert.deepEqual(logged, []);
+}
+
+/** A limit that lasts ends the host at the first 429, with its public name. */
+async function lasting() {
+  const reached = 'HOSTED_OPENAI_LIMIT_REACHED';
+  const no = { ...soon, 'x-should-retry': 'false' };
+  for (const [name, failure] of [
+    ['HOSTED_OPENAI_CREDIT_EXHAUSTED', limitedBy('credit_balance_exhausted', { headers: soon })],
+    ['HOSTED_OPENAI_CREDIT_EXHAUSTED', limitedBy('credit_balance_exhausted', { headers: no })],
+    ...['billing_not_active', 'organization_usage_limit_exceeded'].map((code) => [reached, limitedBy(code)]),
+    ...['api_key', 'project', 'organization'].map((who) => [
+      reached,
+      limitedBy(who + '_spend_limit_exceeded'),
+    ]),
+    // A code that is not documented, of the documented family.
+    [reached, limitedBy('other', { type: 'insufficient_quota', headers: soon })],
+    [reached, limitedBy('rate_limit_exceeded', { headers: no })],
+    [reached, answers(429, no)],
+  ]) {
+    for (const index of [2, 3]) {
+      logged.length = 0;
+      const env = environment('generate-openai', 'plan');
+      const { transport, tried } = failing(env, index, [failure]);
+      const host = openaiHost(env, transport);
+      await assert.rejects(host.answer(build, 'p', 30), { message: name });
+      assert.deepEqual([tried.length, logged], [1, [name]]);
+      assert.equal(await host.ready(build), false);
+      if (index === 3) assert.deepEqual(journalOf(env), [reserved(1), closed(1)]);
+    }
+  }
+}
+
+/** Nothing goes to a model after a 429 without a reason, before the API has served a count again. */
+async function unexplained() {
+  const saying = (value) => () => Response.json(value, { status: 429, headers: soon });
+  const lost = () => new Response(lostAfter('{"error":{"co')().body, { status: 429, headers: soon });
+  for (const failure of [
+    answers(429),
+    lost,
+    saying(null),
+    saying({}),
+    saying({ error: { code: 'other' } }),
+  ]) {
+    const env = environment('generate-openai', 'plan');
+    const { transport, answers: served } = server(env);
+    // The model refuses the first request of the panel, then the count refuses twice.
+    const failures = { [urls[3]]: [failure], [urls[2]]: [undefined, undefined, failure, failure] };
+    const asked = [];
+    const host = openaiHost(env, async (url, init) => {
+      if (url !== exchange && url.startsWith(api)) asked.push(urls.indexOf(url));
+      const refusal = failures[url]?.shift();
+      return refusal ? refusal(init) : transport(url, init);
+    });
+    const turns = await host.reserveBatch(
+      ['p', 'q'].map((prompt) => ({ model: review, prompt })),
+      30,
+    );
+    assert.equal((await turns[0]()).text, 'A message');
+    assert.equal((await turns[1]()).text, 'A message');
+    // One count that is served is enough, for every request that follows.
+    assert.deepEqual(asked, [2, 2, 3, 2, 2, 2, 3, 3]);
+    assert.equal(served.length, 2);
+    const [one, two] = [answered(3, 'resp_1', review), answered(2, 'resp_2', review)];
+    assert.deepEqual(journalOf(env), [reserved(1), reserved(2), closed(1), reserved(3), one, two]);
+  }
+  // Another member of the panel counts first, when the one that met the 429 still waits.
+  const env = environment('generate-openai', 'plan');
+  const { transport, calls } = failing(env, 3, [answers(429, { 'retry-after': '20' })]);
+  const host = openaiHost(env, transport);
+  const turns = await host.reserveBatch(
+    [build, review].map((model) => ({ model, prompt: 'p' })),
+    1,
+  );
+  const waiting = assert.rejects(turns[0](), refused);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const before = calls.length;
+  assert.equal((await turns[1]()).text, 'A message');
+  assert.deepEqual(calls.slice(before), [0, 1, 2, 3]);
+  await waiting;
+  assert.deepEqual(logged, []);
+}
+
 /** What would fail again is not sent again. */
 async function definitive() {
   for (const failure of [
@@ -119,7 +243,7 @@ async function definitive() {
       await assert.rejects(host.answer(build, 'p', 30), refused);
       assert.equal(tried.length, 1);
       assert.equal(await host.ready(build), false);
-      if (index === 3) assert.deepEqual(journalOf(env), [reserved(1)]);
+      if (index === 3) assert.deepEqual(journalOf(env), [reserved(1), closed(1)]);
       else
         assert.ok(!existsSync(join(root, 'state', 'openai', env.GITHUB_RUN_ID + '-1-generate-openai.jsonl')));
     }
@@ -165,7 +289,6 @@ async function endings() {
     await assert.rejects(openaiHost(env, transport).answer(build, 'p', 1), refused);
     assert.ok(Date.now() - started < 5000);
     assert.equal(tried.length, 1);
-    // The next process of the job can go on: what was cut is closed.
     assert.deepEqual(journalOf(env), [reserved(1), closed(1)]);
   }
   // The declaration.
@@ -191,7 +314,7 @@ async function endings() {
       waiting.resolve();
       return answers(503, { 'retry-after': '20' })();
     },
-    throttled,
+    capped,
   ]);
   const shared = openaiHost(pair, both.transport);
   const limited = { message: 'HOSTED_OPENAI_LIMIT_REACHED' };
@@ -358,6 +481,8 @@ async function connections() {
   for (const client of [fetch, callModel]) await assert.rejects(attempt(client, url, options()), CutRequest);
 }
 
-await { resent, definitive, free, endings, waits, session, connections }[trial]();
+await { resent, rates, lasting, unexplained, definitive, free, endings, waits, session, connections }[
+  trial
+]();
 assert.deepEqual(strays, []);
 console.log(trial);

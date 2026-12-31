@@ -27,7 +27,7 @@ Feature: A Build or a Review played with a model of the Responses API
   Scenario: The loss of the tools ends a session
     Then a session whose sandbox is lost ends with exit code 1, whatever the model said
 
-  Scenario Outline: What the host refuses ends the Build, under one public name
+  Scenario Outline: What the host refuses ends the session as a refused pass, under one public name
     Then a session the host ends with "<refusal>" is traced as "<status>"
 
     Examples:
@@ -37,6 +37,9 @@ Feature: A Build or a Review played with a model of the Responses API
       | HOSTED_OPENAI_BUDGET           | budget_refused   |
       | HOSTED_OPENAI_MODEL_MISMATCH   | model_mismatch   |
       | HOSTED_OPENAI_RESPONSE_REFUSED | interrupted      |
+
+  Scenario: An answer the model could not finish ends the session, which keeps its work
+    Then a session whose answer is incomplete ends as invalid, with the usage of that answer
 
   Scenario: The refusals of the launcher keep their own name
     Then a session refuses a stream past its bound and a sandbox that does not start

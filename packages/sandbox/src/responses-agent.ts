@@ -90,6 +90,12 @@ const stops = new Map([
   ['HOSTED_OPENAI_MODEL_MISMATCH', 'model_mismatch'],
 ]);
 
+/** A limit of the account, in the words of the client of Claude: no other session can be served (`sessionIncident`). */
+const limits: readonly (string | undefined)[] = ['credit_exhausted', 'rate_limited'];
+
+/** The host refused a request of the session, or could not finish it. */
+class SessionEnded extends Error {}
+
 /** The verdict a final text holds, or nothing: a session that gives none ends like one of Claude Code without it. */
 function verdictIn(text: string): unknown {
   try {
@@ -175,8 +181,12 @@ async function playResponses(
       let news: unknown[] = [{ role: 'user', content: [{ type: 'input_text', text: brief }] }];
       for (;;) {
         const answer = await ask(news).catch((error: Error) => {
-          said(limit.aborted ? 'stopped' : (stops.get(error.message) ?? 'interrupted'));
-          throw error;
+          const refusal = stops.get(error.message);
+          if (limits.includes(refusal)) keep({ type: 'result', api_error_status: 429, ...identity });
+          // An answer that came with its usage is one the session cannot use.
+          const ended = pending?.inputTokens ? 'invalid' : 'interrupted';
+          said(limit.aborted ? 'stopped' : (refusal ?? ended));
+          throw new SessionEnded();
         });
         const calls = answer.output.filter((item) => item.type === 'function_call');
         if (calls.length === 0) {
@@ -196,8 +206,9 @@ async function playResponses(
       }
     });
   } catch (error) {
-    // The time limit and the loss of the tools end this session, as they end one of a client: the pass is refused.
-    if (!limit.aborted && !(error instanceof ToolsLost))
+    // The time limit, a refusal of the host and the loss of the tools end this session, as they end one of a client: the
+    // pass is refused, and what the session wrote stays for the next one.
+    if (!limit.aborted && !(error instanceof ToolsLost || error instanceof SessionEnded))
       throw error instanceof SandboxError ? error : Error(refused);
   }
   return {

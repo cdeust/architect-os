@@ -173,10 +173,13 @@ export function scrubbed(env) {
   assert.ok(!('ACTIONS_ID_TOKEN_REQUEST_URL' in env));
   assert.ok(!('ACTIONS_ID_TOKEN_REQUEST_TOKEN' in env));
 }
-export const exhausted = () =>
-  Response.json({ error: { message: accessToken, code: 'credit_balance_exhausted' } }, { status: 429 });
-export const throttled = () =>
-  Response.json({ error: { message: accessToken, code: 'rate_limit_exceeded' } }, { status: 429 });
+/** A 429, as https://developers.openai.com/api/docs/guides/error-codes describes it. */
+export const limited =
+  (code, { type, headers } = {}) =>
+  () =>
+    Response.json({ error: { message: accessToken, code, type } }, { status: 429, headers });
+export const exhausted = limited('credit_balance_exhausted');
+export const capped = limited('project_spend_limit_exceeded');
 /** The rows of the journal of a job. */
 export const journalOf = (env) =>
   readFileSync(join(root, 'state', 'openai', `${env.GITHUB_RUN_ID}-1-${env.GITHUB_JOB}.jsonl`), 'utf8')

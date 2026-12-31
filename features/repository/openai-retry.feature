@@ -1,10 +1,20 @@
 Feature: A passing failure costs the request it cut, not the session that asked for it
   A session on the OpenAI host holds dozens of requests, each one paid. The network or a server can cut one before its
-  answer is whole: it is sent again, on a new reservation, and the one it had is closed with an unknown usage. A 429 and
-  any other refusal stay final. No number of attempts is chosen: the turn, its session and the declaration end them.
+  answer is whole, or OpenAI can refuse it for its rate: it is sent again, on a new reservation, and the one it had is
+  closed with an unknown usage. A limit of the account and any other refusal are final. No number of attempts is chosen:
+  the turn, its session and the declaration end them.
 
   Scenario: A cut request is closed with an unknown usage, then sent again on its own reservation
     Then a cut request on the OpenAI host passes the "resent" trial
+
+  Scenario: A limit on the rate passes, and its request is sent again
+    Then a cut request on the OpenAI host passes the "rates" trial
+
+  Scenario: An empty credit and any other limit of the account end the host at the first refusal
+    Then a cut request on the OpenAI host passes the "lasting" trial
+
+  Scenario: After a limit without a reason, the API must serve a count before a model is asked again
+    Then a cut request on the OpenAI host passes the "unexplained" trial
 
   Scenario: A refusal, a bad certificate or an unknown failure is final
     Then a cut request on the OpenAI host passes the "definitive" trial
