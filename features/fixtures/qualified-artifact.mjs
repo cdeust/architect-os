@@ -24,9 +24,9 @@ const env = {
 };
 mkdirSync(join(root, 'state'), { mode: 0o700 });
 const dir = join(root, 'openai-specimens');
-const capacity = [];
+let probes = 0;
 mock.module('../../scripts/openai-host.mjs', {
-  exports: { openaiHost: () => ({ requireCapacity: (n) => capacity.push(n), probe: async () => {} }) },
+  exports: { openaiHost: () => ({ probe: async () => void probes++ }) },
 });
 mock.module('../../tools/plan/dist/src/infrastructure/admission.js', {
   exports: { responsesIssuers: { specimen: () => ({ path: 'admitted' }) } },
@@ -49,7 +49,7 @@ mock.module('../../packages/sandbox/dist/src/native-specimens.js', {
 const { qualifyOpenAI } = await import('../../scripts/qualify-openai.mjs');
 const run = (...args) => qualifyOpenAI({ ...env }, args, async () => assert.fail('network'));
 assert.equal(await run(), 0);
-assert.deepEqual(capacity, [6]);
+assert.equal(probes, 1);
 await assert.rejects(run('build-anchor:2'));
 await assert.rejects(run('unknown'));
 if (wrongRun) {

@@ -245,21 +245,19 @@ publication_section = record {
 }
 
 abbrev pub budget_reservation : BudgetFacts → BudgetDecision
-budget_reservation it = cond it.requests_fit (cond it.tokens_fit (cond it.unexpired (cond it.running Reserved BudgetRefused) BudgetRefused) BudgetRefused) BudgetRefused
+budget_reservation it = cond it.unexpired (cond it.running Reserved BudgetRefused) BudgetRefused
 
 abbrev pub budget_name : BudgetDecision → List ℕ
 budget_name Reserved = ascii "reserved"
 budget_name BudgetRefused = ascii "refused"
 
 abbrev pub budget_cells : BudgetFacts → List Bool
-budget_cells it = [ it.requests_fit, it.tokens_fit, it.unexpired, it.running ]
+budget_cells it = [ it.unexpired, it.running ]
 
 abbrev pub budget_of : (cells : List Bool) → BudgetFacts
 budget_of cells = record {
-  requests_fit = get_or cells 0 false;
-  tokens_fit = get_or cells 1 false;
-  unexpired = get_or cells 2 false;
-  running = get_or cells 3 false;
+  unexpired = get_or cells 0 false;
+  running = get_or cells 1 false;
 }
 
 abbrev pub budget_answer : (cells : List Bool) → List ℕ
@@ -268,8 +266,8 @@ budget_answer cells = budget_name (budget_reservation (budget_of cells))
 abbrev pub budget_section : Section
 budget_section = record {
   name = ascii "budget_reservation\t";
-  title = ascii "requests_fit\ttokens_fit\tunexpired\trunning\tanswer";
-  columns = 4;
+  title = ascii "unexpired\trunning\tanswer";
+  columns = 2;
   answer = budget_answer;
 }
 

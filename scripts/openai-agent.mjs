@@ -192,16 +192,17 @@ async function response(host, config, system, input, record) {
     if (receipt.model !== config.model || !isDeepStrictEqual(receipt, observed)) throw Error();
     return { sessionId, receipt, output: answer.text };
   } catch (error) {
-    const status =
-      error?.message === 'HOSTED_OPENAI_LIMIT_REACHED'
-        ? 'rate_limited'
-        : error?.message === 'HOSTED_OPENAI_BUDGET'
-          ? 'budget_refused'
-          : 'interrupted';
-    record(status, observed);
+    record(stops.get(error.message) ?? 'interrupted', observed);
     throw error;
   }
 }
+
+// What the evidence of a refused Build says of each stop the host names.
+const stops = new Map([
+  ['HOSTED_OPENAI_CREDIT_EXHAUSTED', 'credit_exhausted'],
+  ['HOSTED_OPENAI_LIMIT_REACHED', 'rate_limited'],
+  ['HOSTED_OPENAI_BUDGET', 'budget_refused'],
+]);
 
 // Only interpretation of model data can refuse a served turn this way. Tree changes, a
 // failed transaction or a failed evidence write remain fatal and never buy another pass.

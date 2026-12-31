@@ -11,13 +11,22 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Test the GitHub identity without requesting a model
     Then the direct OpenAI host passes the "identity" contract
 
-  Scenario: Only the identity probe can name the stage of a refusal without showing any reply
+  Scenario: Only the identity probe can name the stage of a refusal, and it shows no text of a reply but permission names
     Then the direct OpenAI host passes the "diagnostics" contract
 
   Scenario: Keep a wrong runner, claim, mapping or credential out of the model path
     Then the direct OpenAI host passes the "authority" contract
 
-  Scenario: Bound every request and stop before using a paid fallback
+  Scenario: Accept a permission to create a response with others of the same resource, and name any other in the refusal
+    Then the direct OpenAI host passes the "scopes" contract
+
+  Scenario: Stop every OpenAI job before its input is counted when the permissions do not allow a response or reach another resource
+    Then the direct OpenAI host passes the "scopedJobs" contract
+
+  Scenario: Accept a token that ends with the job identity, and refuse one that is over
+    Then the direct OpenAI host passes the "lifetimes" contract
+
+  Scenario: Reserve every request once, hold no chosen ceiling and stop when the credit is empty
     Then the direct OpenAI host passes the "budget" contract
 
   Scenario: Wait for a model that thinks in silence longer than Node's own client does
@@ -25,6 +34,15 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
 
   Scenario: Reserve both reviewers before submitting either prompt
     Then the direct OpenAI host passes the "panels" contract
+
+  Scenario: Send no reserved review once the declaration has expired, and hold its answer to its own count
+    Then the direct OpenAI host passes the "heldPanel" contract
+
+  Scenario: Interrupt a request at its time limit, when the declaration ends or when another is refused
+    Then the direct OpenAI host passes the "deadlines" contract
+
+  Scenario: Refuse an oversized panel before any identity is requested
+    Then the direct OpenAI host passes the "oversizedPanel" contract
 
   Scenario: Bind a build and an independent review to the actual Git tree and their receipts
     Then the direct OpenAI host passes the "edits" contract

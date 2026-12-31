@@ -7,7 +7,8 @@ import { callModel, type ModelCall } from './model-call.js';
 import type { CodexModel } from './step-file.js';
 export interface ProxyBudget {
   requests: number;
-  tokens: number;
+  /** Absent when no figure bounds the tokens: the usage is then only recorded. */
+  tokens?: number;
   bytes: number;
   seconds: number;
 }
@@ -186,7 +187,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
     if (
       this.busy ||
       this.requests >= this.budget.requests ||
-      this.tokens >= this.budget.tokens ||
+      this.tokens >= (this.budget.tokens ?? Infinity) ||
       this.bytes + request.body.length > this.budget.bytes
     )
       throw Error('RESPONSES_BUDGET');
@@ -237,7 +238,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       this.signal.throwIfAborted();
       Object.assign(receipt, observer.finish());
       this.tokens += (receipt.inputTokens ?? 0) + (receipt.outputTokens ?? 0);
-      if (this.tokens > this.budget.tokens) throw tokenLimit;
+      if (this.tokens > (this.budget.tokens ?? Infinity)) throw tokenLimit;
       if (receipt.terminal !== 'completed') this.revoke();
       return receipt;
     } catch (error) {

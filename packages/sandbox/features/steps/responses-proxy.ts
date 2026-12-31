@@ -272,7 +272,7 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
   const both = fixtureRequest.length + raw.length;
   const budget = {
     requests: kind === 'requests' ? 1 : 3,
-    tokens: kind === 'tokens' ? 5 : 20,
+    ...(kind !== 'no token bound' && { tokens: kind === 'tokens' ? 5 : 20 }),
     bytes: kind === 'total bytes' ? both : kind === 'request bytes' ? fixtureRequest.length : both * 3,
     seconds: kind === 'deadline' ? 1 : 5,
   };
@@ -370,6 +370,12 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
       await first;
       assert.equal(requests, 1);
       assert.equal(grants, 1);
+    } else if (kind === 'no token bound') {
+      for (let turn = 1; turn <= 3; turn++) assert.equal((await run()).terminal, 'completed');
+      assert.deepEqual(
+        receipts.map(({ inputTokens, outputTokens }) => [inputTokens, outputTokens]),
+        Array(3).fill([3, 2]),
+      );
     } else if (kind === 'request bytes') {
       await assert.rejects(
         proxy.relay({ ...request, body: Buffer.concat([fixtureRequest, Buffer.from(' ')]) }, down),
