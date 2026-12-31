@@ -116,30 +116,25 @@ function permissions(settings: string) {
     !denied.some((rule) => (rule.tool === tool || rule.tool === 'Read') && rule.holds(file));
 }
 
-/** What the link at this path names, if one can be read there. */
-function linkAt(file: string): string | undefined {
-  try {
-    return readlinkSync(file);
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * Where a path leads, whatever links are on its way. What cannot be reached is named under the folder that can: absent,
  * under a file, or closed by srt, which each system shows in its own way, it has the same name for the rules. `lost` is
  * the error of a link to nothing on the way: a write through it would create a file that is not where the path says.
  */
-function real(file: string, followed: readonly string[] = []): { file: string; lost?: unknown } {
+function real(file: string, followed = new Set<string>()): { file: string; lost?: unknown } {
   try {
     return { file: realpathSync(file) };
   } catch (error) {
     // A loop leads nowhere, and has no other name.
-    if (followed.includes(file)) throw error;
+    if (followed.has(file)) throw error;
     const folder = real(dirname(file), followed);
-    const target = linkAt(file);
-    if (target === undefined) return { ...folder, file: join(folder.file, basename(file)) };
-    return { file: real(resolve(folder.file, target), [...followed, file]).file, lost: error };
+    let target: string;
+    try {
+      target = readlinkSync(file);
+    } catch {
+      return { ...folder, file: join(folder.file, basename(file)) };
+    }
+    return { file: real(resolve(folder.file, target), followed.add(file)).file, lost: error };
   }
 }
 

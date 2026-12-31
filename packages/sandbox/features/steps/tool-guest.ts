@@ -359,13 +359,14 @@ Then(
     const { paths, worktree, end } = session(this);
     const shut = join(worktree, 'shut');
     mkdirSync(join(shut, 'a'), { recursive: true });
+    // Opened again whatever happens: nobody could remove the folders of this test.
+    this.cleanups.push(() => chmodSync(shut, 0o700));
     chmodSync(shut, 0);
     for (const path of [join(shut, 'x'), join(shut, 'a/b')])
       assert.deepEqual(await paths(path), {
         read: `Error: Read is not permitted on ${path}`,
         ...unchanged(path),
       });
-    chmodSync(shut, 0o700);
     const kept = join(worktree, 'kept.txt');
     writeFileSync(kept, 'text');
     chmodSync(kept, 0o400);
