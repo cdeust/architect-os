@@ -635,7 +635,6 @@ async function scopes() {
     return true;
   });
 }
-// Every job that sends an input stops at the exchange when the scope is refused.
 // A reply counts only if its status, its type and its shape all say what they should.
 async function replies() {
   const altered = (index, env, { type = 'application/json', status = 200, change = {} }) => {
@@ -723,6 +722,7 @@ async function lifetimes() {
     Date.now = clock;
   }
 }
+// Every job that sends an input stops at the exchange when the scope is refused.
 async function scopedJobs() {
   const panel = async (host) => {
     const [turn] = await host.reserveBatch([{ model: review, prompt: 'Review input', effort: 'high' }], 30);
