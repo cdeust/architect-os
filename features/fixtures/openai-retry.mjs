@@ -70,7 +70,7 @@ async function resent() {
     assert.equal(tried.length, 3);
     assert.equal(new Set(tried.map(({ body }) => String(body))).size, 1);
     // The input is counted once.
-    assert.deepEqual(calls, [0, 1, 2, 0, 1, 0, 1, 3]);
+    assert.deepEqual(calls, [0, 1, 2, 0, 1, 0, 1, 0, 1, 3]);
     assert.deepEqual(journalOf(env), [
       reserved(1),
       closed(1),
@@ -99,12 +99,12 @@ async function rates() {
       assert.equal((await host.answer(build, 'p', 30)).text, 'A message');
       assert.equal(tried.length, 3);
       if (index === 2) {
-        assert.deepEqual(calls, [0, 1, 2, 3]);
+        assert.deepEqual(calls, [0, 1, 0, 1, 0, 1, 2, 0, 1, 3]);
         assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_1')]);
         return;
       }
       // Its reason is known: the input is not counted again.
-      assert.deepEqual(calls, [0, 1, 2, 0, 1, 0, 1, 3]);
+      assert.deepEqual(calls, [0, 1, 2, 0, 1, 0, 1, 0, 1, 3]);
       const rows = [reserved(1), closed(1), reserved(2), closed(2), reserved(3), answered(3, 'resp_1')];
       assert.deepEqual(journalOf(env), rows);
     },
@@ -120,7 +120,8 @@ async function rates() {
       const turn = openaiHost(env, transport).answer(build, 'p', 30);
       if (served) assert.equal((await turn).text, 'A message');
       else await assert.rejects(turn, refused);
-      assert.equal(tried.length, served ? 2 : 1);
+      // The turn asks for two tokens: the one of its count met the 429.
+      assert.equal(tried.length, served ? 3 : 1);
     }
   }
   assert.deepEqual(logged, []);
@@ -196,7 +197,7 @@ async function unexplained() {
   await new Promise((resolve) => setTimeout(resolve, 100));
   const before = calls.length;
   assert.equal((await turns[1]()).text, 'A message');
-  assert.deepEqual(calls.slice(before), [0, 1, 2, 3]);
+  assert.deepEqual(calls.slice(before), [0, 1, 2, 0, 1, 3]);
   await waiting;
   assert.deepEqual(logged, []);
 }
@@ -238,12 +239,16 @@ async function free() {
     [0, 1, 2].flatMap((index) => cuts.map((failure) => ({ index, failure }))),
     async ({ index, failure }) => {
       const env = environment('generate-openai', 'plan');
-      const { transport, tried } = failing(env, index, [failure, failure]);
+      const { transport, tried, calls } = failing(env, index, [failure, failure]);
       const host = openaiHost(env, transport);
       const [turn] = await host.reserveBatch([{ model: review, prompt: 'p' }], 30);
       assert.equal(tried.length, 3);
       assert.deepEqual(journalOf(env), [reserved(1)]);
+      // Neither a count that took long nor a turn that is called late is sent with a token that has expired since.
+      if (index === 2) assert.deepEqual(calls, [0, 1, 0, 1, 0, 1, 2]);
+      const before = calls.length;
       assert.equal((await turn()).text, 'A message');
+      assert.deepEqual(calls.slice(before), [0, 1, 3]);
       assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_1', review)]);
     },
   );

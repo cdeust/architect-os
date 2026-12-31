@@ -31,7 +31,7 @@ Feature: A passing failure costs the request it cut, not the session that asked 
   Scenario: A refusal, a bad certificate or an unknown failure is final
     Then a cut request on the OpenAI host passes the "definitive" trial
 
-  Scenario: The identity and the count are asked again without a reservation
+  Scenario: The identity and the count are asked again without a reservation, and nothing is sent with an old token
     Then a cut request on the OpenAI host passes the "free" trial
 
   Scenario: The turn, the declaration or a limit met by another request ends the attempts

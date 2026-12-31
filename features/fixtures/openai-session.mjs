@@ -150,10 +150,10 @@ async function session() {
   assert.deepEqual(outputs[0], work[2]);
   assert.match(outputs.at(-1).output, /^\[exit code 0\]\n M packages.*\n\?\? docs\/\n$/);
   assert.equal(counted.length, 5);
-  // One token for each request, never kept from one to the next.
+  // One token for each count and one for each answer, never kept from one to the next.
   assert.deepEqual(
     calls,
-    [1, 2, 3, 4, 5].flatMap(() => [0, 1, 2, 3]),
+    [1, 2, 3, 4, 5].flatMap(() => [0, 1, 2, 0, 1, 3]),
   );
   assert.deepEqual(
     journalOf(env),
@@ -253,7 +253,7 @@ async function interruptions() {
       // The declaration expires while the second input is counted.
       if (kind === 'budget_refused' && url === urls[2] && ++counts === 2)
         Date.now = () => grant.expiresAt * 1000;
-      if (kind !== 'incomplete' || url !== urls[3] || calls.length !== 8) return result;
+      if (kind !== 'incomplete' || url !== urls[3] || calls.length !== 12) return result;
       return new Response((await result.text()).replaceAll('completed', 'incomplete'), {
         headers: result.headers,
       });
@@ -271,7 +271,7 @@ async function interruptions() {
     assert.equal(started[0].stops, 1);
     assert.ok(!stream.includes(jobToken) && !stream.includes(accessToken));
     assert.equal(sessionIncident(stream), refuse && 'rate-limit');
-    assert.deepEqual(calls.slice(4), kind === 'budget_refused' ? [0, 1, 2] : [0, 1, 2, 3]);
+    assert.deepEqual(calls.slice(6), kind === 'budget_refused' ? [0, 1, 2] : [0, 1, 2, 0, 1, 3]);
     const { openai } = JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8'));
     assert.deepEqual(openai, [
       { role: 'build', model: build, status: 'served', usage },

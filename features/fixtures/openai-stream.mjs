@@ -88,7 +88,7 @@ async function whole() {
     });
     const { receipt } = await entries[entry](host);
     assert.deepEqual([receipt.terminal, receipt.inputTokens], ['completed', 3]);
-    assert.deepEqual(calls, [0, 1, 2, 3]);
+    assert.deepEqual(calls, [0, 1, 2, 0, 1, 3]);
     assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_1')]);
     assert.equal(await host.ready(build), true);
   });
@@ -146,7 +146,7 @@ async function mute() {
     return url === urls[3] ? saying(await response.text())(init) : response;
   });
   assert.equal((await host.answer(build, 'p', 30)).text, 'A message');
-  assert.deepEqual(calls, [0, 1, 2, 3]);
+  assert.deepEqual(calls, [0, 1, 2, 0, 1, 3]);
   // The end of the turn is not a silence.
   const short = environment('generate-openai', 'plan');
   globalThis.setTimeout = later;

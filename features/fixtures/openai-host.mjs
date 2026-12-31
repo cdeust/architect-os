@@ -85,7 +85,7 @@ async function silence() {
   } finally {
     stand.close();
   }
-  assert.deepEqual(calls, [0, 1, 2, 3, 0, 1, 2, 3]);
+  assert.deepEqual(calls, [0, 1, 2, 0, 1, 3, 0, 1, 2, 0, 1, 3]);
 }
 async function identity() {
   const env = environment('qualify', 'identity');
@@ -607,7 +607,7 @@ async function scopedJobs() {
       const host = openaiHost(env, transport);
       if (sufficient.includes(scope)) {
         assert.equal((await submit(host)).text, 'A message');
-        assert.deepEqual(calls, [0, 1, 2, 3]);
+        assert.deepEqual(calls, [0, 1, 2, 0, 1, 3]);
       } else {
         const message = submit === panel ? 'HOSTED_OPENAI_BUDGET' : 'HOSTED_OPENAI_RESPONSE_REFUSED';
         await assert.rejects(submit(host), { message });
@@ -631,7 +631,11 @@ async function heldPanel() {
     [1, true],
     [0, false],
   ]) {
-    const { env, calls, turn } = await held();
+    // Its identity is still good then: the declaration alone ends it.
+    const { env, calls, turn } = await held({
+      claims: { exp: grant.expiresAt + 300 },
+      exchange: { expires_at: grant.expiresAt + 240 },
+    });
     Date.now = () => grant.expiresAt * 1000 - left;
     try {
       if (sent) assert.equal((await turn()).text, 'A message');
@@ -639,7 +643,7 @@ async function heldPanel() {
     } finally {
       Date.now = clock;
     }
-    assert.deepEqual(calls, sent ? [0, 1, 2, 3] : [0, 1, 2]);
+    assert.deepEqual(calls, sent ? [0, 1, 2, 0, 1, 3] : [0, 1, 2]);
     if (!sent) assert.deepEqual(journalOf(env)[1], { request: 1, unanswered: 'usage unknown' });
   }
   // An answer billed for more than its count is paid for: it is used, and the journal has both numbers.
@@ -799,7 +803,7 @@ async function limits() {
         );
       }
       const response = await transport(url, init);
-      if (url === exchange && ++tokens === 2) {
+      if (url === exchange && ++tokens === 3) {
         exchanging = init.signal;
         asked.resolve();
         await token.promise;
@@ -1059,7 +1063,7 @@ async function budget() {
   });
   assert.equal(await host.ready(review), true);
   assert.equal(await openaiHost(restart, transport).ready(build), true);
-  assert.deepEqual(calls, [0, 1, 2, 3]);
+  assert.deepEqual(calls, [0, 1, 2, 0, 1, 3]);
   const journal = readFileSync(
     join(root, 'state', 'openai', env.GITHUB_RUN_ID + '-1-generate-openai.jsonl'),
     'utf8',
@@ -1146,7 +1150,7 @@ async function budget() {
     });
     // One line, and no second request of any kind.
     assert.deepEqual(logged, limit ? [named] : opts.line ? [opts.line] : []);
-    assert.deepEqual(calls, opts.countLimit ? [0, 1, 2] : [0, 1, 2, 3]);
+    assert.deepEqual(calls, opts.countLimit ? [0, 1, 2] : [0, 1, 2, 0, 1, 3]);
     // What was reserved is closed: the next process of the job reads a journal that says what is known.
     // One the host could not write leaves it open, and nothing more is asked.
     const next = () => openaiHost(restarted, transport);

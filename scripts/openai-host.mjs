@@ -224,7 +224,9 @@ export function openaiHost(env, transport = hosted) {
   }
   const going = (expiry) => AbortSignal.any([stop.signal, expiry]);
   const token = (expiry) => access(going(expiry));
-  async function countInput(fields, authorization, expiry) {
+  /** One attempt of a count, with a token of its own: the one before it can have lasted as long as a token does. */
+  async function countInput(fields, expiry) {
+    const authorization = 'Bearer ' + (await token(expiry));
     const estimate = await acceptedJson(
       await send(
         api + '/input_tokens',
@@ -243,22 +245,23 @@ export function openaiHost(env, transport = hosted) {
     return positive.parse(estimate.input_tokens);
   }
 
-  /** The bearer of a request and its size, once both are known. */
+  /** A request and its size, once it is known. */
   async function prepare(fields, expiry) {
     if (responsesBody(fields).length > bytes) throw Error();
-    const bearer = await token(expiry);
-    const counted = await untilServed(() => countInput(fields, 'Bearer ' + bearer, expiry), going(expiry));
-    return { fields, bearer, counted };
+    return { fields, counted: await untilServed(() => countInput(fields, expiry), going(expiry)) };
   }
 
-  /** The one answer a reservation pays for. The proxy observes its usage before any interpretation. */
-  async function submit({ fields, bearer }, seconds, expiry, silence, read, record) {
+  /**
+   * The one answer a reservation pays for. The proxy asks for its token as it sends it, since a turn can be called long
+   * after its count, and observes its usage before any interpretation.
+   */
+  async function submit({ fields }, seconds, expiry, silence, read, record) {
     try {
       return await responsesCall(
         {
           model: fields.model,
           budget: { seconds, bytes },
-          access: async () => bearer,
+          access: () => token(expiry),
           record,
           upstream: (url, options) => send(url, options, expiry, silence),
         },
@@ -322,9 +325,7 @@ export function openaiHost(env, transport = hosted) {
             if (!(error instanceof CutRequest)) throw error;
             if (error instanceof SilentRequest) silence = undefined;
             await pause(error);
-            prepared = unexplained
-              ? await prepare(prepared.fields, expiry)
-              : { ...prepared, bearer: await token(expiry) };
+            if (unexplained) prepared = await prepare(prepared.fields, expiry);
             return undefined;
           }
           budget.complete(request, answer.id ?? answer.session_id, answer.receipt);
