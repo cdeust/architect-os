@@ -1,6 +1,7 @@
 // The composition root of `npm run deliver` (docs/design/orchestration-fable-5-2.md §14): the one place that builds
 // objects. The entry `cli.ts` only hands it the process. Every dependency of the process is injected.
 import { appendFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import {
@@ -365,10 +366,9 @@ function upstreamAct(deps: UpstreamDependencies, asked: UpstreamArguments, token
 function checkAct(deps: UpstreamDependencies, asked: CheckArguments) {
   const { git, stderr, signals } = deps;
   const { worktree, target, step } = readMerge(deps, asked);
-  const names = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
-  const host = { names, env: deps.env };
+  const temp = deps.env['RUNNER_TEMP'] ?? tmpdir();
   const player = deps.player(worktree);
-  const replay = new WorktreeReplay(worktree, git, player, stderr, signals, target.prepare, host);
+  const replay = new WorktreeReplay(worktree, git, player, stderr, signals, target.prepare, temp);
   return checkUpstream(step, target, { ...upstreamPorts(deps, worktree, target), replay });
 }
 

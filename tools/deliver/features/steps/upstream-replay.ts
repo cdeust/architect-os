@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { PlayTargetCheck } from '@architect-os/sandbox/target-checks';
+import type { Preparation } from '../../src/domain/target.js';
 import type { Replay, ReplayedCheck } from '../../src/domain/upstream-ports.js';
 import { Journal } from '../../src/infrastructure/in-memory-journal.js';
 import { InMemoryReplay } from '../../src/infrastructure/in-memory-replay.js';
@@ -24,8 +25,10 @@ interface ReplayScene {
   /** What a check of the real adapter does besides passing. */
   acts: Map<string, 'fails' | 'throws' | 'lasts' | 'starts' | Signal>;
   signals: EventEmitter;
-  /** The commands that prepare the project, each a line of sh, whose folder outside the checkout is `$PLACE`. */
+  /** The commands that prepare the project, each a line of sh where `ENVIRONMENT` is the folder they declare. */
   commands: string[][];
+  /** The folder of the job. */
+  temp: string;
   told: string;
   seen: string[];
   position: string;
@@ -73,24 +76,25 @@ function worktreeReplay(world: DeliverWorld, left: string, detached: boolean): R
     acts: new Map(),
     signals: new EventEmitter(),
     commands: [],
+    temp: temporaryDirectory(world),
     told: '',
     seen: [],
     position: position(h),
   };
-  scene.replay = new WorktreeReplay(
+  scene.replay = replayOf(h, scene, left);
+  return scene;
+}
+
+const replayOf = (h: GitHistory, scene: ReplayScene, left: string, prepare?: Preparation): Replay =>
+  new WorktreeReplay(
     h.work,
     'git',
     scriptedCheck(h, scene, left),
     { write: (text) => (scene.told += text) },
     scene.signals,
-    { environment: '/opt/project', commands: scene.commands },
-    {
-      names: ['PATH', 'PLACE'],
-      env: { ...process.env, PLACE: temporaryDirectory(world), GH_TOKEN: 'secret' },
-    },
+    prepare,
+    scene.temp,
   );
-  return scene;
-}
 
 function inMemoryReplay(): ReplayScene {
   const replay = new InMemoryReplay(new Journal());
@@ -101,6 +105,7 @@ function inMemoryReplay(): ReplayScene {
     acts: new Map(),
     signals: new EventEmitter(),
     commands: [],
+    temp: '',
     told: '',
     seen: [],
     position: '',
@@ -122,13 +127,49 @@ Given('the worktree holds the ignored file {string}', function (path: string) {
   writeFileSync(join(work, path), 'ignored\n');
 });
 
+const environmentOf = ({ temp }: ReplayScene): string => join(temp, 'environment');
+
 Given('the project is prepared by {string}', function (line: string) {
-  replayScene(this).commands.push(['sh', '-c', line]);
+  const s = replayScene(this);
+  const filled = line.replaceAll('ENVIRONMENT', environmentOf(s));
+  s.commands.push(filled.startsWith('/no/such') ? [filled] : ['sh', '-c', filled]);
+  s.replay = replayOf(real(this), s, this.state['left'] as string, {
+    environment: environmentOf(s),
+    commands: s.commands,
+  });
 });
 
-Given('the project is prepared by the program {string}, which does not exist', function (program: string) {
-  replayScene(this).commands.push([program]);
+Then('the environment holds nothing', function () {
+  assert.deepEqual(readdirSync(environmentOf(replayScene(this))), []);
 });
+
+Then(
+  'the commands were told a new home, a new temporary folder, the programs of the machine, LANG and CI alone',
+  function () {
+    const s = replayScene(this);
+    const lines = readFileSync(join(environmentOf(s), 'told'), 'utf8')
+      .trimEnd()
+      .split('\n');
+    // The shell sets its own, and macOS one of the user.
+    const own = ['PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING'];
+    const told = Object.fromEntries(
+      lines.map((line) => line.split(/=(.*)/s).slice(0, 2)).filter(([name]) => !own.includes(name!)),
+    ) as Record<string, string>;
+    const { HOME, TMPDIR, ...others } = told;
+    assert.deepEqual(others, {
+      PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+      LANG: 'C.UTF-8',
+      CI: 'true',
+    });
+    for (const [folder, name] of [
+      [HOME, 'home'],
+      [TMPDIR, 'tmp'],
+    ]) {
+      assert.ok(folder!.startsWith(join(s.temp, `prepare-${name}-`)), folder!);
+      assert.deepEqual(readdirSync(folder!), []);
+    }
+  },
+);
 
 Then('no check was played on it', function () {
   assert.deepEqual(replayScene(this).seen, []);
@@ -209,17 +250,22 @@ Then(
 );
 
 Then(
-  /^the worktree is back on (?:a|no) branch, clean, with "([^"]*)"$/,
-  function (this: DeliverWorld, file: string) {
+  /^the worktree is back on (?:a|no) branch(, clean)?, with "([^"]*)"$/,
+  function (this: DeliverWorld, clean: string | null, file: string) {
     const h = real(this);
     assert.equal(position(h), replayScene(this).position);
-    assert.equal(h.git(h.work, 'status', '--porcelain'), '');
+    if (clean !== null) assert.equal(h.git(h.work, 'status', '--porcelain'), '');
     assert.ok(existsSync(join(h.work, file)));
   },
 );
 
 Then('the log was told {string}', function (line: string) {
   assert.equal(replayScene(this).told, `${line}\n`);
+});
+
+Then('the log was told:', function (line: string) {
+  const s = replayScene(this);
+  assert.equal(s.told, `${line.replaceAll('ENVIRONMENT', environmentOf(s))}\n`);
 });
 
 Then('the replay of {string} throws {string}', async function (names: string, message: string) {
@@ -242,7 +288,7 @@ Then('a replay by a program that does not exist throws {string}', async function
     { write: () => undefined },
     new EventEmitter(),
     undefined,
-    { names: [], env: {} },
+    '/no/such/folder',
   );
   await assert.rejects(replay.play(UNKNOWN_COMMIT, []), { message });
 });

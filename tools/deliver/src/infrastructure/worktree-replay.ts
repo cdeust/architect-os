@@ -6,7 +6,8 @@ import type { PlayTargetCheck, Schedule } from '@architect-os/sandbox/target-che
 import { loopPaths } from '../domain/loop-paths.js';
 import type { DeclaredCheck, Replay, ReplayedCheck } from '../domain/upstream-ports.js';
 import type { Preparation } from '../domain/target.js';
-import { closedEnvironment, runToEndBytes, type HostEnvironment } from './host-process.js';
+import { runToEndBytes } from './host-process.js';
+import { prepareProject } from './project-preparation.js';
 
 /** Ctrl-C, a request to end, and the terminal that is closed. */
 type Interruption = 'SIGINT' | 'SIGTERM' | 'SIGHUP';
@@ -32,7 +33,8 @@ export class WorktreeReplay implements Replay {
     private readonly interruptions: Interruptions,
     /** What installs the project at the commit, before its checks. */
     private readonly prepare: Preparation | undefined,
-    private readonly host: HostEnvironment,
+    /** The folder of the job, for what the preparation writes besides. */
+    private readonly temp: string,
   ) {}
 
   async play(commit: string, checks: readonly DeclaredCheck[]): Promise<readonly ReplayedCheck[]> {
@@ -56,7 +58,10 @@ export class WorktreeReplay implements Replay {
   ): Promise<readonly ReplayedCheck[]> {
     try {
       this.run(['checkout', '--quiet', '--detach', commit]);
-      this.installProject();
+      if (this.prepare) {
+        const { worktree: root, temp, git, stderr } = this;
+        await prepareProject(this.prepare, { root, temp, git, stderr });
+      }
       this.requireAlone();
       const played: ReplayedCheck[] = [];
       for (const check of checks) {
@@ -71,22 +76,6 @@ export class WorktreeReplay implements Replay {
     } finally {
       this.run(['checkout', '--quiet', ...back, '--']);
     }
-  }
-
-  /**
-   * The commands of the target, outside any sandbox: they fill a folder outside the checkout, from the network. They are
-   * code of the project, so this host must hold no secret; the names they are given are a closed list. What they change
-   * in a file of the project would be tested and never proposed.
-   */
-  private installProject(): void {
-    for (const [program, ...args] of this.prepare?.commands ?? []) {
-      const finished = runToEndBytes(program!, args, this.worktree, closedEnvironment(this.host, {}));
-      if (finished?.status === 0) continue;
-      this.stderr.write(`${program}: ${quoted(finished?.err.toString() ?? 'not run to its end')}\n`);
-      throw new Error('the project could not be prepared: no check was played');
-    }
-    if (this.run(['diff', '--name-only', 'HEAD', '--']) !== '')
-      throw new Error('the preparation changed files of the project: no check was played');
   }
 
   private async playOne(declared: DeclaredCheck, interrupted: AbortSignal): Promise<ReplayedCheck> {

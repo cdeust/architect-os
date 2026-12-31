@@ -34,6 +34,7 @@ Feature: Install the project of a target in a job that holds nothing (§510)
       | a command of the target fails                   | TARGET_PREPARATION_FAILED     |
       | a command of the target does not exist          | TARGET_PREPARATION_FAILED     |
       | its commands fill another folder                | TARGET_ENVIRONMENT_ABSENT     |
+      | a command changes a file of the project         | TARGET_PREPARATION_CHANGED_FILES |
       | its environment is there before the job         | TARGET_ENVIRONMENT_OCCUPIED   |
       | its environment is in the folder of the job     | TARGET_ENVIRONMENT_OCCUPIED   |
       | its environment is in the launcher              | TARGET_ENVIRONMENT_OCCUPIED   |

@@ -169,11 +169,12 @@ Given('the check of the target fails', function () {
 });
 
 Given(
-  'the target is prepared by a command that copies {string} and the names of its environment',
+  'the target is prepared by a command that copies {string} and what it is told',
   function (path: string) {
     const { root, description } = scene(this);
-    const line = `cp ${path} ${root}/seen && env | cut -d= -f1 > ${root}/names`;
-    description!['prepare'] = { environment: '/opt/aos-environment', commands: [['sh', '-c', line]] };
+    const environment = join(root, 'aos-environment');
+    const line = `mkdir ${environment} && cp ${path} ${root}/seen && env > ${root}/told`;
+    description!['prepare'] = { environment, commands: [['sh', '-c', line]] };
   },
 );
 
@@ -231,7 +232,12 @@ export async function runCommand(world: DeliverWorld, text: string, token: strin
   const s = scene(world);
   const { git, work } = build(world);
   const locale = { LANG: 'C', LC_ALL: 'C', LC_CTYPE: 'C' };
-  const env: Record<string, string | undefined> = { ...process.env, ...locale, INIT_CWD: work };
+  const env: Record<string, string | undefined> = {
+    ...process.env,
+    ...locale,
+    INIT_CWD: work,
+    RUNNER_TEMP: s.root,
+  };
   // A token of the machine that runs the suite is not one of the scenario.
   delete env['GH_TOKEN'];
   delete env['GITHUB_TOKEN'];
@@ -447,18 +453,15 @@ Then('the maintainer received nothing', function () {
   );
 });
 
-Then(
-  'the preparation saw {string} fixed, and the variables of the closed list alone',
-  function (_path: string) {
-    const { root } = scene(this);
-    assert.equal(readFileSync(join(root, 'seen'), 'utf8'), 'fixed\n');
-    const names = readFileSync(join(root, 'names'), 'utf8').trimEnd().split('\n');
-    // The shell sets its own.
-    const own = ['PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING'];
-    const list = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
-    assert.deepEqual(names.filter((name) => !own.includes(name)).sort(), list.sort());
-  },
-);
+Then('the preparation saw {string} fixed, at home in the folder of the job', function (_path: string) {
+  const { root } = scene(this);
+  assert.equal(readFileSync(join(root, 'seen'), 'utf8'), 'fixed\n');
+  const told = readFileSync(join(root, 'told'), 'utf8');
+  assert.ok(
+    told.includes(`\nHOME=${root}/prepare-home-`) || told.startsWith(`HOME=${root}/prepare-home-`),
+    told,
+  );
+});
 
 Then(
   'the words {string} before two commits are read as the act, the step and the merge alone',

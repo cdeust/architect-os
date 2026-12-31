@@ -72,10 +72,10 @@ Feature: the two commands of upstream-branch.yml prepare the branch for a mainta
     And the job received nothing, and its summary ""
 
   Scenario: the project is prepared at the commit as its description says
-    Given the target is prepared by a command that copies "src/fix.ts" and the names of its environment
+    Given the target is prepared by a command that copies "src/fix.ts" and what it is told
     When the upstream command "check step <before> <after>" runs without a token
     Then the upstream command exited 0
-    And the preparation saw "src/fix.ts" fixed, and the variables of the closed list alone
+    And the preparation saw "src/fix.ts" fixed, at home in the folder of the job
 
   Scenario Outline: <case>
     Given <state>

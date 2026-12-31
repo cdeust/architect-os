@@ -116,37 +116,54 @@ Feature: The checks replayed on the commit proposed to a maintainer (tools/deliv
 
   Rule: the project is prepared at the commit to propose, before its checks
 
-    Scenario: the commands run in their order at the commit, and are given no variable outside the closed list
+    Scenario: the commands run in their order at the commit, told nothing of the host, and nothing is left in the project
       Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
-      And the project is prepared by "test ! -e steps && test -z \"$GH_TOKEN\" && echo ready > \"$PLACE/env\""
-      And the project is prepared by "test \"$(cat \"$PLACE/env\")\" = ready"
+      And the project is prepared by "test ! -e steps && mkdir ENVIRONMENT && env > ENVIRONMENT/told"
+      And the project is prepared by "grep -q '^CI=true$' ENVIRONMENT/told && touch -t 203001010000 README.md && echo built > built.txt"
       When the checks "one" are replayed
       Then the replayed checks are "one passed"
-      And the worktree is back on a branch, clean, with "steps/step/report.md"
+      And the commands were told a new home, a new temporary folder, the programs of the machine, LANG and CI alone
+      And the worktree is back on a branch, with "steps/step/report.md"
 
-    Scenario: a command that fails is shown, escaped, and ends the replay
+    Scenario: what a command said is shown, on one line that orders nothing to a terminal or to a runner
       Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
-      And the project is prepared by "printf 'red \033[31mline' >&2; exit 1"
-      And the project is prepared by "echo never >&2; exit 1"
-      Then the replay of "one" throws "the project could not be prepared: no check was played"
-      And no check was played on it
-      And the log was told 'sh: "red \u001b[31mline"'
-      And the worktree is back on a branch, clean, with "steps/step/report.md"
-
-    Scenario: a program that cannot be run ends the replay
-      Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
-      And the project is prepared by the program "/no/such/program", which does not exist
-      Then the replay of "one" throws "the project could not be prepared: no check was played"
-      And the log was told '/no/such/program: "not run to its end"'
-
-    Scenario: a preparation that changes a file of the project would have another tree tested
-      Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
-      And the project is prepared by "echo changed >> README.md"
-      Then the replay of "one" throws "the preparation changed files of the project: no check was played"
-      And no check was played on it
-
-    Scenario: a preparation that only touches a file, or adds one, changes nothing of the project
-      Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
-      And the project is prepared by "touch -t 203001010000 README.md; echo built > built.txt"
+      And the project is prepared by "mkdir ENVIRONMENT; printf '::add-mask::a\n x ##[add-mask]b \033[31mred' >&2"
       When the checks "one" are replayed
-      Then the replayed checks are "one passed"
+      Then the log was told:
+        """
+        {"command":["sh","-c","mkdir ENVIRONMENT; printf '::add-mask::a\\n x ##\u005badd-mask]b \\033[31mred' >&2"],"status":0,"said":"::add-mask::a\n x ##\u005badd-mask]b \u001b[31mred"}
+        """
+
+    Scenario Outline: the replay ends when <case>, and no check is played
+      Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
+      And the project is prepared by "<command>"
+      And the project is prepared by "touch ENVIRONMENT/next"
+      Then the replay of "one" throws "<refusal>"
+      And no check was played on it
+      And the worktree is back on a branch, with "steps/step/report.md"
+
+      Examples:
+        | case                                       | command                                    | refusal                          |
+        | a command fails                            | mkdir ENVIRONMENT; exit 3                  | TARGET_PREPARATION_FAILED        |
+        | a command cannot be found                  | /no/such/program                           | TARGET_PREPARATION_FAILED        |
+        | a command changes a file of the project    | mkdir ENVIRONMENT; echo changed >> README.md | TARGET_PREPARATION_CHANGED_FILES |
+        | a command removes a file of the project    | mkdir ENVIRONMENT; rm README.md            | TARGET_PREPARATION_CHANGED_FILES |
+
+    Scenario: a command after one that failed is not played
+      Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
+      And the project is prepared by "mkdir ENVIRONMENT; exit 3"
+      And the project is prepared by "touch ENVIRONMENT/next"
+      Then the replay of "one" throws "TARGET_PREPARATION_FAILED"
+      And the environment holds nothing
+
+    Scenario Outline: the replay ends when the commands left <what> where they declare their environment
+      Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
+      And the project is prepared by "<command>"
+      Then the replay of "one" throws "TARGET_ENVIRONMENT_ABSENT"
+      And no check was played on it
+
+      Examples:
+        | what    | command                  |
+        | nothing | true                     |
+        | a file  | touch ENVIRONMENT        |
+        | a link  | ln -s /tmp ENVIRONMENT   |

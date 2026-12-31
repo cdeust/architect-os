@@ -113,6 +113,9 @@ Given('a command of the target does not exist', function () {
 Given('its commands fill another folder', function () {
   scene(this).commands = [['true']];
 });
+Given('a command changes a file of the project', function () {
+  scene(this).commands!.push(shell('echo changed >> .aos/target.json'));
+});
 Given('its environment is there before the job', function () {
   mkdirSync(scene(this).environment);
 });
@@ -129,7 +132,7 @@ Given('its environment is reached through a link', function () {
   found.environment = join(found.home, 'link', 'aos-environment');
 });
 Given('a command of the target prints an order to the runner', function () {
-  scene(this).commands!.push(shell("echo '::add-mask::the'"));
+  scene(this).commands!.push(shell("echo '::add-mask::the ##[add-mask]the'"));
 });
 
 /** The target, placed in the folder of a job; `temp` names that folder when the description has to. */
@@ -296,12 +299,12 @@ Then('nothing is written out of the environment', function () {
 Then('the log of the job holds that line quoted', function () {
   const { installed } = scene(this);
   assert.equal(installed!.status, 0, installed!.stderr);
-  assert.ok(!/^::/m.test(installed!.stderr + installed!.stdout));
+  assert.ok(!/^::|##\[/m.test(installed!.stderr + installed!.stdout));
   const said = installed!.stderr
     .trimEnd()
     .split('\n')
     .map((line) => JSON.parse(line) as { said: string });
-  assert.equal(said.at(-1)!.said, '::add-mask::the\n');
+  assert.equal(said.at(-1)!.said, '::add-mask::the ##[add-mask]the\n');
 });
 
 When("a job of the launcher's repository asks for an environment", function () {

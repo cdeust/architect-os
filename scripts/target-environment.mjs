@@ -6,27 +6,14 @@
 // so what they leave is judged only where it is used, in the sandbox of the checks.
 import './require-run.mjs';
 import { createHash } from 'node:crypto';
-import {
-  appendFileSync,
-  createReadStream,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-} from 'node:fs';
+import { appendFileSync, createReadStream, lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { runToEnd, runToFile } from '../tools/deliver/dist/src/infrastructure/host-process.js';
+import { runToEnd } from '../tools/deliver/dist/src/infrastructure/host-process.js';
+import {
+  MACHINE_PATH,
+  prepareProject,
+} from '../tools/deliver/dist/src/infrastructure/project-preparation.js';
 import { jobTarget, launcher } from './hosted-target.mjs';
-
-/** The programs of the machine alone: nothing the launcher installed or the job was given is found first. */
-const PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin';
-
-/** @param {string} temp the folder of this job @returns {Record<string, string>} all a command of a target is told */
-function closedEnvironment(temp) {
-  const own = (/** @type {string} */ name) => mkdtempSync(join(temp, 'prepare-' + name + '-'));
-  return { PATH, HOME: own('home'), TMPDIR: own('tmp'), LANG: 'C.UTF-8', CI: 'true' };
-}
 
 /** @param {string} path */
 async function digest(path) {
@@ -51,7 +38,7 @@ function vacant(declared, temp) {
 
 /** @param {string[]} args @param {string} temp */
 function tar(args, temp) {
-  if (runToEnd('tar', args, temp, { PATH, LANG: 'C.UTF-8' })?.status !== 0)
+  if (runToEnd('tar', args, temp, { PATH: MACHINE_PATH, LANG: 'C.UTF-8' })?.status !== 0)
     throw Error('TARGET_ENVIRONMENT_ARCHIVE_FAILED');
 }
 
@@ -60,20 +47,15 @@ function tar(args, temp) {
  *   prepare?: { environment: string, commands: string[][] } | undefined }} Job
  */
 
-/** @param {Job} job @param {string | undefined} output */
+/**
+ * The preparation is the one the checks of the proposed commit play (`prepareProject`). Only here the folder has to be
+ * free: what it holds is packed, and put back at the same path in another job.
+ * @param {Job} job @param {string | undefined} output
+ */
 async function install({ temp, root, archive, prepare }, output) {
   if (!prepare) return;
   const environment = vacant(prepare.environment, temp);
-  const env = closedEnvironment(temp);
-  for (const [index, [program = '', ...args]] of prepare.commands.entries()) {
-    const log = join(temp, 'prepare-' + index + '.log');
-    const status = await runToFile(program, args, root, log, env);
-    // One text by command, quoted: a line of the target that starts by `::` would be an order to the runner.
-    console.error(JSON.stringify({ command: [program, ...args], status, said: readFileSync(log, 'utf8') }));
-    if (status !== 0) throw Error('TARGET_PREPARATION_FAILED');
-  }
-  if (!lstatSync(environment, { throwIfNoEntry: false })?.isDirectory())
-    throw Error('TARGET_ENVIRONMENT_ABSENT');
+  await prepareProject(prepare, { root, temp, git: 'git', stderr: process.stderr });
   mkdirSync(dirname(archive), { mode: 0o700 });
   tar(['-cf', archive, '-C', environment, '.'], temp);
   if (output) appendFileSync(output, 'sha256=' + (await digest(archive)) + '\n');
