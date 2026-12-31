@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -14,25 +15,30 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { PassThrough } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { guestTools, PAGE, serveTools } from '../../src/tool-guest.js';
+import { getSystemErrorMap } from 'node:util';
+import { closes, guestTools, PAGE, serveTools } from '../../src/tool-guest.js';
 import { Then, type SandboxWorld } from './helpers.js';
 import { guestPlace, sessionFolders } from './tool-fixture.js';
 
 type Tool = keyof typeof guestTools;
 
-/** The tools of one session, and what the model reads of each call. */
-function session(world: SandboxWorld, profile = 'builder', unread?: string) {
+/** The tools of one session, and what the model reads of each call. `rules` are added to those of its profile. */
+function session(
+  world: SandboxWorld,
+  profile = 'builder',
+  rules: (worktree: string) => { allow?: string[]; deny?: string[] } = () => ({}),
+) {
   // A usual umask: the folder of the outputs is closed to others by its own mode.
   const umask = process.umask(0o022);
   world.cleanups.push(() => void process.umask(umask));
   const folders = sessionFolders();
   world.cleanups.push(() => rmSync(folders.root, { recursive: true, force: true }));
   const place = guestPlace(folders.root, profile, folders.worktree);
-  if (unread !== undefined) {
-    const { permissions } = JSON.parse(readFileSync(place.settings, 'utf8'));
-    permissions.deny.push(`Read(/${join(folders.worktree, unread)})`);
-    writeFileSync(place.settings, JSON.stringify({ permissions }));
-  }
+  const { permissions } = JSON.parse(readFileSync(place.settings, 'utf8'));
+  const { allow = [], deny = [] } = rules(folders.worktree);
+  permissions.allow.push(...allow);
+  permissions.deny.push(...deny);
+  writeFileSync(place.settings, JSON.stringify({ permissions }));
   const input = new PassThrough();
   const output = new PassThrough();
   const served = serveTools(input, output, place);
@@ -53,6 +59,15 @@ function session(world: SandboxWorld, profile = 'builder', unread?: string) {
     bash: (command: string, wait_seconds: number | null = null) =>
       raw('bash', JSON.stringify({ command, wait_seconds })),
     read: (path: string, offset: number | null = null) => raw('read', JSON.stringify({ path, offset })),
+    /** What each tool that takes a path says of one. The text of the edit is that of every file of these tests. */
+    async paths(path: string) {
+      const given = { path, old_string: 'text', new_string: 'new', replace_all: false };
+      return {
+        read: await raw('read', JSON.stringify({ path, offset: null })),
+        edit: await raw('edit', JSON.stringify(given)),
+        write: await raw('write', JSON.stringify({ path, content: 'new' })),
+      };
+    },
     async end() {
       input.end();
       await served;
@@ -217,7 +232,6 @@ Then('the tools of a session write in the worktree of a Build, and nowhere else'
   assert.equal(await write('src/deep/a.ts'), 'Wrote ' + join(worktree, 'src/deep/a.ts'));
   assert.equal(readFileSync(join(worktree, 'src/deep/a.ts'), 'utf8'), 'new');
   symlinkSync(root, join(worktree, 'out'));
-  symlinkSync(join(root, 'nothing'), join(worktree, 'nowhere'));
   mkdirSync(join(worktree, 'steps'));
   for (const [asked, path] of [
     ['steps/s/record.json', join(worktree, 'steps/s/record.json')],
@@ -232,8 +246,6 @@ Then('the tools of a session write in the worktree of a Build, and nowhere else'
     assert.equal(await write(asked), refused(path));
     assert.equal(existsSync(path), false, path);
   }
-  assert.match(await write('nowhere'), /^Error: ENOENT/);
-  assert.equal(existsSync(join(root, 'nothing')), false);
   writeFileSync(join(worktree, 'steps/old'), 'old');
   const old = { path: 'steps/old', old_string: 'old', new_string: 'new', replace_all: false };
   assert.equal(await call('edit', old), refused(join(worktree, 'steps/old')));
@@ -248,10 +260,140 @@ Then('the tools of a session write in the worktree of a Build, and nowhere else'
   assert.equal(await bash('cat src/deep/a.ts'), '[exit code 0]\nnew');
   await end();
   // What a session cannot read, it cannot change blindly.
-  const closed = session(this, 'builder', 'private');
+  const closed = session(this, 'builder', (worktree) => ({ deny: [`Read(/${worktree}/private)`] }));
   const inside = join(closed.worktree, 'private/a.ts');
   assert.equal(await closed.call('write', { path: inside, content: '' }), refused(inside));
   await closed.end();
+});
+
+/** The two refusals of a change to a path. */
+const unchanged = (path: string) => ({
+  edit: `Error: Edit is not permitted on ${path}`,
+  write: `Error: Edit is not permitted on ${path}`,
+});
+
+Then(
+  'the tools of a session refuse by its name a closed path under a file, and tell the error of an open one',
+  async function () {
+    const { paths, worktree, home, end } = session(this);
+    const file = (...names: string[]) => join(worktree, ...names);
+    // An ordinary file where a folder should be, as srt puts one on Linux in place of a closed path that is not there.
+    for (const name of ['steps', 'reflection', '.claude', 'a.txt', '.git']) writeFileSync(file(name), 'text');
+    writeFileSync(join(home, '.aws'), 'text');
+    symlinkSync('steps', file('way'));
+    const under = (path: string, call: string) => `Error: ENOTDIR: not a directory, ${call} '${path}'`;
+    for (const [asked, path] of [
+      ['steps/record.json', file('steps/record.json')],
+      ['steps/a/b/c.json', file('steps/a/b/c.json')],
+      ['reflection/errors.json', file('reflection/errors.json')],
+      ['.claude/settings.json', file('.claude/settings.json')],
+      ['way/a/b', file('steps/a/b')],
+    ] as const)
+      assert.deepEqual(await paths(asked), { read: under(path, 'open'), ...unchanged(path) });
+    const key = join(home, '.aws/a/key');
+    assert.deepEqual(await paths(key), {
+      read: `Error: Read is not permitted on ${key}`,
+      ...unchanged(key),
+    });
+    // The rules allow these: the call itself meets the error, from the folder it cannot create for a write.
+    for (const [path, write] of [
+      [file('a.txt/b/c'), under(file('a.txt/b'), 'mkdir')],
+      [file('.git/config'), `Error: EEXIST: file already exists, mkdir '${file('.git')}'`],
+    ] as const)
+      assert.deepEqual(await paths(path), { read: under(path, 'open'), edit: under(path, 'open'), write });
+    for (const name of ['steps', 'reflection', '.claude', 'a.txt', '.git'])
+      assert.equal(readFileSync(file(name), 'utf8'), 'text');
+    await end();
+  },
+);
+
+Then(
+  'the tools of a session never follow a link to nothing, and name where it leads when the profile closes it',
+  async function () {
+    const { paths, worktree, home, root, end } = session(this);
+    const link = (target: string, name: string) => symlinkSync(target, join(worktree, name));
+    mkdirSync(join(worktree, 'src/deep'), { recursive: true });
+    link('src/deep', 'folder');
+    link(join(root, 'nothing'), 'out');
+    link('steps', 'way');
+    link('way', 'long');
+    // The kernel reads this one from src/deep, whatever leads there: it is the steps of the worktree.
+    link('../../steps/x', 'src/deep/up');
+    link(join(home, '.ssh/none'), 'key');
+    link('src/none', 'inside');
+    link('loop', 'loop');
+    link('none/../turn', 'turn');
+    for (const [asked, path] of [
+      ['out', join(root, 'nothing')],
+      ['out/a/b', join(root, 'nothing/a/b')],
+      ['way', join(worktree, 'steps')],
+      ['way/record.json', join(worktree, 'steps/record.json')],
+      ['long/record.json', join(worktree, 'steps/record.json')],
+      ['folder/up', join(worktree, 'steps/x')],
+      ['key', join(home, '.ssh/none')],
+    ] as const) {
+      const { read, ...changes } = await paths(asked);
+      assert.deepEqual(changes, unchanged(path));
+      if (asked === 'key') assert.equal(read, `Error: Read is not permitted on ${path}`);
+      else assert.match(read, /^Error: ENOENT/);
+      assert.equal(existsSync(path), false, path);
+    }
+    // Where the rules allow what the link names, it is refused too: nothing is created somewhere the path does not say.
+    for (const [asked, error] of [
+      ['inside', `ENOENT: no such file or directory, stat '${join(worktree, 'inside')}'`],
+      ['inside/a', `ENOENT: no such file or directory, stat '${join(worktree, 'inside')}'`],
+      ['loop', `ELOOP: too many symbolic links encountered, stat '${join(worktree, 'loop')}'`],
+      ['turn', `ENOENT: no such file or directory, stat '${join(worktree, 'turn')}'`],
+    ] as const) {
+      const said = 'Error: ' + error;
+      assert.deepEqual(await paths(asked), { read: said, edit: said, write: said });
+    }
+    assert.deepEqual(readdirSync(join(worktree, 'src')), ['deep']);
+    await end();
+  },
+);
+
+Then(
+  'the tools of a session refuse in the same words what a mode closes and the profile does not',
+  async function () {
+    const { paths, worktree, end } = session(this);
+    const shut = join(worktree, 'shut');
+    mkdirSync(join(shut, 'a'), { recursive: true });
+    chmodSync(shut, 0);
+    for (const path of [join(shut, 'x'), join(shut, 'a/b')])
+      assert.deepEqual(await paths(path), {
+        read: `Error: Read is not permitted on ${path}`,
+        ...unchanged(path),
+      });
+    chmodSync(shut, 0o700);
+    const kept = join(worktree, 'kept.txt');
+    writeFileSync(kept, 'text');
+    chmodSync(kept, 0o400);
+    assert.deepEqual(await paths(kept), { read: 'text', ...unchanged(kept) });
+    await end();
+    // srt closes with an error of its own on each system: the names of all of them, and no other error.
+    const codes = [...getSystemErrorMap().values()].map(([code]) => code);
+    assert.deepEqual(codes.filter((code) => closes(Object.assign(Error(), { code }))).sort(), [
+      'EACCES',
+      'EPERM',
+      'EROFS',
+    ]);
+  },
+);
+
+Then('the tools of a session refuse a change to a device, and to what would be under it', async function () {
+  // Every system has this device, and a rule opens it here: srt puts it on a closed path of the worktree on Linux.
+  const { paths, end } = session(this, 'builder', () => ({ allow: ['Edit(//dev/null)'] }));
+  assert.deepEqual(await paths('/dev/null'), {
+    read: 'Error: Not a regular file: /dev/null',
+    ...unchanged('/dev/null'),
+  });
+  for (const path of ['/dev/null/x', '/dev/null/a/b']) {
+    const { read, ...changes } = await paths(path);
+    assert.match(read, /^Error: ENOTDIR/);
+    assert.deepEqual(changes, unchanged(path));
+  }
+  await end();
 });
 
 Then('the tools of a session refuse every change under the reviewer profile', async function () {

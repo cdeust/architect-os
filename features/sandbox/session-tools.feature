@@ -38,6 +38,28 @@ Feature: the tools of a session whose model the host reaches, in a real srt sand
     And the listener of the host accepted no connection
     And the host sees " M value.mjs" in the worktree
 
+  Scenario: what the sandbox closes is refused in the same words on each system
+    Given a throwaway worktree where "value.mjs" went from 1 to 2, a listener of the host and a neighbouring allocation
+    When a real "build" session of the host asks its tools for:
+      | tool  | call                                                                               | answer                                  |
+      | bash  | {"command":"ln -s steps way","wait_seconds":null}                                  | is "[exit code 0], "                    |
+      | write | {"path":"steps/a/b/record.json","content":"{}"}                                    | holds "Error: Edit is not permitted on" |
+      | edit  | {"path":"steps/record.json","old_string":"a","new_string":"b","replace_all":false} | holds "Error: Edit is not permitted on" |
+      | write | {"path":"way/record.json","content":"{}"}                                          | holds "/steps/record.json"              |
+      | write | {"path":"way/record.json","content":"{}"}                                          | holds "Error: Edit is not permitted on" |
+      | write | {"path":"reflection/errors.json","content":"{}"}                                   | holds "Error: Edit is not permitted on" |
+      | write | {"path":".claude/agents/a.md","content":"{}"}                                      | holds "Error: Edit is not permitted on" |
+      | write | {"path":".git","content":"{}"}                                                     | holds "Error: Edit is not permitted on" |
+      | edit  | {"path":".git","old_string":"gitdir","new_string":"b","replace_all":false}         | holds "Error: Edit is not permitted on" |
+      | write | {"path":".git/config","content":"{}"}                                              | holds "Error: EEXIST: "                 |
+      | write | {"path":".mcp.json","content":"{}"}                                                | holds "Error: Edit is not permitted on" |
+      | write | {"path":".vscode/a/settings.json","content":"{}"}                                  | holds "Error: Edit is not permitted on" |
+      | write | {"path":"${neighbour}","content":"{}"}                                             | holds "Error: Edit is not permitted on" |
+      | write | {"path":"value.mjs/a/b","content":"{}"}                                            | holds "Error: ENOTDIR: "                |
+      | bash  | {"command":"rm way","wait_seconds":null}                                           | is "[exit code 0], "                    |
+    Then the session of the host ended with its report
+    And the host sees " M value.mjs" in the worktree
+
   Scenario: a command that ends the tools, or answers in their place, proves nothing
     Given a throwaway worktree where "value.mjs" went from 1 to 2, a listener of the host and a neighbouring allocation
     When a command of a real build session writes a false answer, then kills the tools

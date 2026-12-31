@@ -21,6 +21,18 @@ Feature: The tools of a session whose model the host reaches
   Scenario: A file is written only where the profile lets it
     Then the tools of a session write in the worktree of a Build, and nowhere else
 
+  Scenario: A path that no folder can hold is refused by the rules under its own name
+    Then the tools of a session refuse by its name a closed path under a file, and tell the error of an open one
+
+  Scenario: A link to nothing is refused, and named by where it leads
+    Then the tools of a session never follow a link to nothing, and name where it leads when the profile closes it
+
+  Scenario: What the system closes is refused in the words of the rules
+    Then the tools of a session refuse in the same words what a mode closes and the profile does not
+
+  Scenario: A path that srt closes with a device is refused in the words of the rules
+    Then the tools of a session refuse a change to a device, and to what would be under it
+
   Scenario: A review session writes nothing
     Then the tools of a session refuse every change under the reviewer profile
 

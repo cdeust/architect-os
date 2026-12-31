@@ -9,10 +9,10 @@ import {
   closeSync,
   constants,
   fstatSync,
-  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
+  readlinkSync,
   readSync,
   realpathSync,
   statSync,
@@ -116,16 +116,45 @@ function permissions(settings: string) {
     !denied.some((rule) => (rule.tool === tool || rule.tool === 'Read') && rule.holds(file));
 }
 
-/** The path itself, whatever links lead to it. What does not exist yet is named under the folder that does. */
-function real(file: string): string {
+/** What the link at this path names, if one can be read there. */
+function linkAt(file: string): string | undefined {
   try {
-    return realpathSync(file);
-  } catch (error) {
-    // A link to nothing is refused: what a write through it creates is not under the folder that holds the link.
-    if (lstatSync(file, { throwIfNoEntry: false })) throw error;
-    return join(real(dirname(file)), basename(file));
+    return readlinkSync(file);
+  } catch {
+    return undefined;
   }
 }
+
+/**
+ * Where a path leads, whatever links are on its way. What cannot be reached is named under the folder that can: absent,
+ * under a file, or closed by srt, which each system shows in its own way, it has the same name for the rules. `lost` is
+ * the error of a link to nothing on the way: a write through it would create a file that is not where the path says.
+ */
+function real(file: string, followed: readonly string[] = []): { file: string; lost?: unknown } {
+  try {
+    return { file: realpathSync(file) };
+  } catch (error) {
+    // A loop leads nowhere, and has no other name.
+    if (followed.includes(file)) throw error;
+    const folder = real(dirname(file), followed);
+    const target = linkAt(file);
+    if (target === undefined) return { ...folder, file: join(folder.file, basename(file)) };
+    return { file: real(resolve(folder.file, target), [...followed, file]).file, lost: error };
+  }
+}
+
+/** Whether srt closes this path by a device: on Linux it puts one on the first part of a closed path that is not there. */
+function masked(file: string): boolean {
+  try {
+    return statSync(file).isCharacterDevice();
+  } catch {
+    return masked(dirname(file));
+  }
+}
+
+/** Whether an error says that the system refuses, by a mode or by srt: EPERM under srt on macOS, EROFS on Linux. */
+export const closes = (error: unknown): boolean =>
+  ['EACCES', 'EPERM', 'EROFS'].includes((error as NodeJS.ErrnoException).code!);
 
 /** The text of a file from a byte offset, one page of it, cut between two characters. */
 function page(file: string, offset: number): string {
@@ -158,19 +187,29 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
   mkdirSync(place.outputs, { mode: 0o700 });
   let commands = 0;
 
-  function admitted(tool: 'Read' | 'Edit', asked: string): string {
-    const file = real(resolve(place.worktree, asked));
-    if (!permitted(tool, file)) throw Error(`${tool} is not permitted on ${file}`);
-    return file;
+  /**
+   * Uses a file this session can read, or change. A refusal has the same words whether it comes from a rule of the
+   * profile or from the system, whose own words change from one to the other.
+   */
+  function using(tool: 'Read' | 'Edit', asked: string, use: (file: string) => string): string {
+    const { file, lost } = real(resolve(place.worktree, asked));
+    const refused = `${tool} is not permitted on ${file}`;
+    if (!permitted(tool, file) || (tool === 'Edit' && masked(file))) throw Error(refused);
+    if (lost) throw lost;
+    try {
+      return use(file);
+    } catch (error) {
+      throw closes(error) ? Error(refused) : error;
+    }
   }
 
-  /** A file this session can change. Opening a named pipe would wait for its other end, as long as the session lasts. */
-  function changeable(asked: string): string {
-    const file = admitted('Edit', asked);
-    if (statSync(file, { throwIfNoEntry: false })?.isFile() === false)
-      throw Error('Not a regular file: ' + file);
-    return file;
-  }
+  /** Changes a file. Opening a named pipe would wait for its other end, as long as the session lasts. */
+  const changing = (asked: string, change: (file: string) => string): string =>
+    using('Edit', asked, (file) => {
+      if (statSync(file, { throwIfNoEntry: false })?.isFile() === false)
+        throw Error('Not a regular file: ' + file);
+      return change(file);
+    });
 
   async function bash({ command, wait_seconds }: Input<'bash'>): Promise<string> {
     const file = join(place.outputs, `command-${++commands}.txt`);
@@ -190,31 +229,29 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
     return `[Still running as process ${child.pid}. Its output, then its exit code, go to ${file}]\n${page(file, 0)}`;
   }
 
-  function edit({ path: asked, old_string, new_string, replace_all }: Input<'edit'>): string {
-    const file = changeable(asked);
-    // A file of another encoding is refused: written back, it would lose what could not be read.
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(file));
-    const parts = text.split(old_string);
-    const found = parts.length - 1;
-    if (found === 0) throw Error('old_string is not in ' + file);
-    if (found > 1 && !replace_all) throw Error(`old_string is ${found} times in ${file}`);
-    writeFileSync(file, parts.join(new_string));
-    return `Replaced ${found} in ${file}`;
-  }
+  const edit = ({ path: asked, old_string, new_string, replace_all }: Input<'edit'>): string =>
+    changing(asked, (file) => {
+      // A file of another encoding is refused: written back, it would lose what could not be read.
+      const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(file));
+      const parts = text.split(old_string);
+      const found = parts.length - 1;
+      if (found === 0) throw Error('old_string is not in ' + file);
+      if (found > 1 && !replace_all) throw Error(`old_string is ${found} times in ${file}`);
+      writeFileSync(file, parts.join(new_string));
+      return `Replaced ${found} in ${file}`;
+    });
 
-  function write({ path: asked, content }: Input<'write'>): string {
-    const file = changeable(asked);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, content);
-    return 'Wrote ' + file;
-  }
+  const write = ({ path: asked, content }: Input<'write'>): string =>
+    changing(asked, (file) => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, content);
+      return 'Wrote ' + file;
+    });
 
-  const play = {
-    bash,
-    read: ({ path: asked, offset }: Input<'read'>) => page(admitted('Read', asked), offset ?? 0),
-    edit,
-    write,
-  };
+  const read = ({ path: asked, offset }: Input<'read'>): string =>
+    using('Read', asked, (file) => page(file, offset ?? 0));
+
+  const play = { bash, read, edit, write };
 
   /** What the model reads of a call, a refusal included: whatever it asked for, the session goes on. */
   async function answer(name: string, given: string): Promise<string> {
