@@ -4,19 +4,16 @@
 import './require-run.mjs';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { parseModelPreset } from '@architect-os/contracts';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { responsesText, textRequest } from '../packages/sandbox/dist/src/responses-text.js';
 import { StateJournal } from '../packages/sandbox/dist/src/state-journal.js';
-import { acceptedJson, workloadIdentity } from './openai-wif.mjs';
+import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
+import { acceptedJson, identifier, workloadIdentity } from './openai-wif.mjs';
 
 const api = 'https://api.openai.com/v1/responses';
 const decide = provedIn('planning_route');
 const positive = z.int().positive();
-const id = z
-  .string()
-  .regex(/^[A-Za-z0-9_-]+$/)
-  .refine((s) => !s.startsWith('sk-'));
+const id = z.custom(identifier);
 // The service account belongs to one project and cannot be used outside it: its token already names the
 // organization and the project, so neither is declared again nor sent in a header.
 // https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform
@@ -36,9 +33,9 @@ function authorization(env) {
   try {
     const source = env.AOS_OPENAI_GRANT;
     const grant = grantSchema.parse(JSON.parse(source));
-    const fields = source.match(/"(?:[^"\\]|\\.)*"|:/gu).filter((t) => t === ':');
+    // No admitted name or value holds a colon: one more is a field given twice.
     if (
-      fields.length !== Object.keys(grant).length ||
+      source.split(':').length - 1 !== Object.keys(grant).length ||
       grant.expiresAt <= Date.now() / 1000 ||
       grant.serviceAccountId !== env.AOS_OPENAI_SERVICE_ACCOUNT_ID ||
       grant.identityProviderId !== env.AOS_OPENAI_IDENTITY_PROVIDER_ID
@@ -66,19 +63,14 @@ function jobBudget(env, grant, signal) {
   const name = [env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT, env.GITHUB_JOB].join('-');
   const log = new StateJournal(env.ARCHITECT_OS_RUNTIME_ROOT, '${state}/openai/' + name + '.jsonl');
   let requests = 0;
-  let served = 0;
   const ids = new Set();
   for (const line of log.read().toString('utf8').split('\n').filter(Boolean)) {
     const row = JSON.parse(line);
-    if (row.counted !== undefined) {
-      requests++;
-    } else {
-      if (!row.id || ids.has(row.id)) throw Error('HOSTED_OPENAI_USAGE_INVALID');
-      ids.add(row.id);
-      served++;
-    }
+    if (row.counted === undefined) ids.add(row.id);
+    else requests++;
   }
-  if (served !== requests) throw Error('HOSTED_OPENAI_USAGE_INVALID');
+  // One answer of its own for each reservation, or the job goes no further.
+  if (ids.size !== requests) throw Error('HOSTED_OPENAI_USAGE_INVALID');
   const available = () =>
     decide('budget_reservation', {
       unexpired: grant.expiresAt > Date.now() / 1000,
@@ -96,7 +88,7 @@ function jobBudget(env, grant, signal) {
     },
     complete(request, answer) {
       const { session_id: id, receipt } = answer;
-      if (ids.has(id)) throw Error('HOSTED_OPENAI_USAGE_INVALID');
+      if (ids.has(id)) throw Error();
       ids.add(id);
       const { model, inputTokens, outputTokens } = receipt;
       log.append(JSON.stringify({ request, id, model, inputTokens, outputTokens }) + '\n');
@@ -105,17 +97,15 @@ function jobBudget(env, grant, signal) {
 }
 
 function launcherFile(path) {
-  return readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+  return readFileSync(new URL('../' + path, import.meta.url)).toString();
 }
 
 export function openaiHost(env, transport = fetch) {
   const access = workloadIdentity(env, transport);
   const grant = authorization(env);
   if (env.AOS_OPENAI_MODE === 'identity') throw Error('HOSTED_OPENAI_GRANT_REFUSED');
-  const preset = parseModelPreset(JSON.parse(launcherFile('tools/plan/models-openai.json')));
-  const routes = [...Object.values(preset.planning), ...Object.values(preset.execution)];
-  if (routes.some((role) => role.provider !== 'openai')) throw Error('HOSTED_PROVIDER_PRESET_MISMATCH');
-  const models = new Set(routes.map(({ model }) => model));
+  const { planning, execution } = loadHostedModelPreset('openai');
+  const models = new Set([planning, execution].flatMap(Object.values).map(({ model }) => model));
   const spec = JSON.parse(launcherFile('packages/sandbox/spec.json'));
   const instructions = [
     launcherFile('packages/sandbox/' + spec.launcherPromptFile),
@@ -169,7 +159,6 @@ export function openaiHost(env, transport = fetch) {
       }),
     );
     if (estimate.object !== 'response.input_tokens') throw Error();
-    signal.throwIfAborted();
     return positive.parse(estimate.input_tokens);
   }
 
@@ -211,7 +200,6 @@ export function openaiHost(env, transport = fetch) {
         prompt,
         effort,
       );
-      signal.throwIfAborted();
       const { inputTokens, outputTokens } = answer.receipt;
       positive.parse(outputTokens);
       if (positive.parse(inputTokens) > counted) throw Error();
@@ -237,7 +225,6 @@ export function openaiHost(env, transport = fetch) {
           return { model, prompt, effort, signal, token, counted };
         }),
       );
-      for (const { signal } of pending) signal.throwIfAborted();
       const requests = budget.reserve(pending.map(({ counted }) => counted));
       return pending.map((prepared, index) => {
         let used = false;

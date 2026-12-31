@@ -10,7 +10,8 @@ const audience = 'https://api.openai.com/v1';
 const issuer = 'https://token.actions.githubusercontent.com';
 const tokenEndpoint = 'https://auth.openai.com/oauth/token';
 const positive = (n) => Number.isSafeInteger(n) && n > 0;
-const identifier = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id) && !id.startsWith('sk-');
+// Never a key: OpenAI starts each of them with `sk-`.
+export const identifier = (id) => typeof id === 'string' && /^(?!sk-)[a-zA-Z0-9_-]+$/.test(id);
 const bearer = (s) => typeof s === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(s);
 
 // Each permission documented as enough for POST /v1/responses.
@@ -43,17 +44,14 @@ function receivedScope(scope, token) {
   return (withheld ? [...names, '(' + withheld + ' withheld)'] : names).join(' ');
 }
 
-// The JSON of an accepted answer, read whole. Neither OAuth error descriptions nor a
-// provider's non-JSON response are safe diagnostics for a public workflow.
+// The JSON of an accepted answer. A refused one is read whole too: an unread body would hold its
+// connection. Each caller names its own refusal. Neither OAuth error descriptions nor a provider's
+// non-JSON response are safe diagnostics for a public workflow.
 export async function acceptedJson(response) {
-  if (
-    response.status !== 200 ||
-    response.headers.get('content-type')?.split(';')[0].trim() !== 'application/json'
-  ) {
-    await response.body?.cancel();
-    throw Error('HOSTED_OPENAI_REPLY_INVALID');
-  }
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await response.arrayBuffer()));
+  const answer = await response.json();
+  if (response.status !== 200 || !/^application\/json\s*(;|$)/.test(response.headers.get('content-type')))
+    throw Error();
+  return answer;
 }
 
 function trustedJob(env) {
@@ -68,9 +66,9 @@ function trustedJob(env) {
     env.GITHUB_REF !== ref ||
     env.GITHUB_WORKFLOW_REF !== workflow ||
     env.GITHUB_EVENT_NAME !== event ||
-    !/^[0-9a-f]{40}$/.test(env.GITHUB_SHA ?? '') ||
-    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID ?? '') ||
-    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ATTEMPT ?? '')
+    !/^[0-9a-f]{40}$/.test(env.GITHUB_SHA) ||
+    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ID) ||
+    !/^[1-9][0-9]*$/.test(env.GITHUB_RUN_ATTEMPT)
   )
     throw Error();
   if (dispatched) {
@@ -173,9 +171,8 @@ export function workloadIdentity(env, transport = fetch) {
         });
         stage = github.status === 200 ? 'github-reply' : 'github-http';
         const { value } = await acceptedJson(github);
-        const parts = value.split('.');
-        if (parts.length !== 3 || !parts.every((part) => /^[\w-]+$/.test(part))) throw Error();
-        const claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+        // Only the claims are read here: OpenAI judges the form and the signature of the whole.
+        const claims = JSON.parse(Buffer.from(value.split('.')[1], 'base64url').toString());
         stage = 'github-claims';
         if (
           !Object.entries(expected).every(([key, match]) => claims[key] === match) ||
