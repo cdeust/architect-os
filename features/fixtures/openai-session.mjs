@@ -115,6 +115,7 @@ async function session() {
     () => work,
     () => [says('Renamed a constant.')],
     () => [bash('c1', 'git diff --stat')],
+    () => [says(JSON.stringify({ ...verdict, extra: 1 }))],
     () => [says(JSON.stringify(verdict))],
   ]);
   const seen = [];
@@ -133,30 +134,36 @@ async function session() {
   assert.equal(built.measure.report, 'Renamed a constant.');
   const checked = await agent.play(request(review, { onOutput }), place);
   assert.deepEqual(checked.measure.structuredOutput, verdict);
-  assert.deepEqual([built.sessionId, checked.sessionId], ['resp_2', 'resp_4']);
+  assert.deepEqual([built.sessionId, checked.sessionId], ['resp_2', 'resp_5']);
   // The second request gives back what the first one answered, as it came, with what the tools said.
   const [, first, second, ...outputs] = answers[1].input;
   assert.deepEqual([first, second], work.slice(0, 2));
   assert.deepEqual(outputs[0], work[2]);
   assert.match(outputs.at(-1).output, /^\[exit code 0\]\n M packages.*\n\?\? docs\/\n$/);
-  assert.equal(counted.length, 4);
+  assert.equal(counted.length, 5);
   // One token for each request, never kept from one to the next.
   assert.deepEqual(
     calls,
-    [1, 2, 3, 4].flatMap(() => [0, 1, 2, 3]),
+    [1, 2, 3, 4, 5].flatMap(() => [0, 1, 2, 3]),
   );
   assert.deepEqual(
     journalOf(env),
-    [build, build, review, review].flatMap((model, i) => [
+    [build, build, review, review, review].flatMap((model, i) => [
       reserved(i + 1),
       answered(i + 1, 'resp_' + (i + 1), model),
     ]),
   );
   assert.deepEqual(
     seen.map(({ role, status }) => [role, status]),
-    ['build', 'build', 'review', 'review'].map((role) => [role, 'served']),
+    [
+      ['build', 'served'],
+      ['build', 'served'],
+      ['review', 'served'],
+      ['review', 'invalid'],
+      ['review', 'served'],
+    ],
   );
-  assert.equal(stream.trim().split('\n').length, 7);
+  assert.equal(stream.trim().split('\n').length, 9);
   for (const secret of [accessToken, jobToken])
     for (const text of [stream, JSON.stringify([built, checked, answers])]) assert.ok(!text.includes(secret));
   assert.equal(git('rev-list', '--count', 'HEAD'), '1');
@@ -325,7 +332,8 @@ async function refusedStep() {
     invalidReview: [
       () => [write],
       () => [says('Renamed a constant.')],
-      () => [says(JSON.stringify({ ...verdict, extra: accessToken }))],
+      // The model refuses: it would again.
+      () => [{ ...says(''), content: [{ type: 'refusal', refusal: accessToken }] }],
     ],
   }[trial];
   const { transport, answers, calls } = scripted(env, replies, options);

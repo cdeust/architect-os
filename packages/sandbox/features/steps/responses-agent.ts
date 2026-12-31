@@ -6,7 +6,7 @@ import { codexModels } from '@architect-os/contracts';
 import type { BuildRequest } from '../../src/builder.js';
 import { SandboxError } from '../../src/port.js';
 import { offeredTools, responsesAgent, type TurnSeen } from '../../src/responses-agent.js';
-import type { TurnFields } from '../../src/responses-conversation.js';
+import type { AnswerItem, TurnFields } from '../../src/responses-conversation.js';
 import { verdictJsonSchema } from '../../src/review-verdict.js';
 import type { SbxReviewRequest } from '../../src/sbx-builder.js';
 import { sessionIncident } from '../../src/specimen-tool.js';
@@ -225,13 +225,19 @@ Then('a Review session gives the verdict of its last message', async function ()
   );
 });
 
-Then('a session without a report or a valid verdict ends with exit code 1', async function () {
-  for (const [role, text] of [
-    ['build', ' \n'],
-    ['review', 'not JSON'],
-    ['review', JSON.stringify({ ...verdict, extra: 1 })],
+Then('a session without a report, or whose model refuses, ends with exit code 1', async function () {
+  const refusal: AnswerItem = {
+    type: 'message',
+    role: 'assistant',
+    status: 'completed',
+    content: [{ type: 'refusal', refusal: 'No.' }],
+  };
+  for (const [role, item] of [
+    ['build', says(' \n')],
+    ['build', refusal],
+    ['review', refusal],
   ] as const) {
-    const s = stage(this, [() => [says(text)]]);
+    const s = stage(this, [() => [item]]);
     const { exitCode, stopped, sessionId, measure } = await s.agent.play(s[role](), s.place);
     assert.deepEqual([exitCode, stopped, sessionId], [1, false, 'resp_1']);
     assert.deepEqual([measure.completed, measure.report, measure.structuredOutput], [false, '', undefined]);
@@ -242,6 +248,48 @@ Then('a session without a report or a valid verdict ends with exit code 1', asyn
     assert.equal(s.lines().length, 1);
   }
 });
+
+Then(
+  'a Review whose verdict does not match its schema is asked for it again in the same conversation',
+  async function () {
+    const wrong = [says('not JSON'), says(JSON.stringify({ ...verdict, extra: 1 })), thinks('no message')];
+    const text = JSON.stringify(verdict);
+    const s = stage(this, [...wrong.map((item) => () => [item]), () => [says(text)]]);
+    const { exitCode, receipts, sessionId, measure } = await s.agent.play(s.review(), s.place);
+    assert.deepEqual([exitCode, receipts.length, sessionId, measure.report], [0, 4, 'resp_4', text]);
+    assert.deepEqual(measure.structuredOutput, verdict);
+    assert.deepEqual(
+      s.seen.map(({ status }) => status),
+      ['invalid', 'invalid', 'invalid', 'served'],
+    );
+    // The model reads its own answer again, then what is wrong with it.
+    const asked = s.host.sent[3]!.input as { content?: { text: string }[] }[];
+    assert.equal(asked.length, 7);
+    assert.deepEqual([asked[1], asked[3], asked[5]], wrong);
+    const said = [2, 4, 6].map((at) => asked[at]!.content![0]!.text);
+    for (const [i, part] of [/not valid JSON/, /extra/, /JSON/].entries()) {
+      assert.match(said[i]!, /^This is not the verdict:\n/);
+      assert.match(said[i]!, part);
+      assert.match(said[i]!, /\nEnd with the JSON object alone, matching the schema\.$/);
+    }
+    assert.deepEqual(
+      s.lines().filter(({ type }) => type === 'user'),
+      said.map((output) => ({ type: 'user', output })),
+    );
+    // A model that never gives it is stopped by the time limit alone.
+    let asks = 0;
+    const never: Reply = async () => {
+      asks++;
+      await delay(50);
+      return [says('not JSON')];
+    };
+    const endless = stage(this, Array(100).fill(never));
+    const late = { ...endless.review(), config: { ...endless.review().config, limitSeconds: 1 } };
+    const stopped = await endless.agent.play(late, endless.place);
+    assert.deepEqual([stopped.exitCode, stopped.stopped, stopped.measure.completed], [1, true, false]);
+    assert.ok(asks > 2, String(asks));
+  },
+);
 
 Then('a session past its time limit is stopped and keeps what it already used', async function () {
   const s = stage(this, [() => [calls('c1', 'read', { path: 'a.ts', offset: null })], silent]);

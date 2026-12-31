@@ -5,14 +5,21 @@ import type { BuildRequest } from './builder.js';
 import { srtOptions, type CodeProcess } from './code-tool.js';
 import { measureSession } from './measure.js';
 import { SandboxError } from './port.js';
-import { conversation, finalText, type ModelAnswer, type ResponsesHost } from './responses-conversation.js';
+import {
+  conversation,
+  finalText,
+  refuses,
+  userMessage,
+  type ModelAnswer,
+  type ResponsesHost,
+} from './responses-conversation.js';
 import type { ResponseReceipt } from './responses-proxy.js';
 import { parseReviewVerdict } from './review-verdict.js';
 import { admittedOutputBound } from './runtime-context.js';
 import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import { codexModelSchema } from './step-file.js';
-import { guestTools } from './tool-guest.js';
+import { explained, guestTools } from './tool-guest.js';
 import { ToolsLost, withTools, type ToolPlace } from './tool-session.js';
 
 /** What the public log can say of one request of a session. */
@@ -96,14 +103,13 @@ const limits: readonly (string | undefined)[] = ['credit_exhausted', 'rate_limit
 /** The host refused a request of the session, or could not finish it. */
 class SessionEnded extends Error {}
 
-/** The verdict a final text holds, or nothing: a session that gives none ends like one of Claude Code without it. */
-function verdictIn(text: string): unknown {
+/** The verdict a final text holds, or what is wrong with it. */
+function verdictIn(text: string): { verdict: unknown } | { wrong: string } {
   try {
-    return parseReviewVerdict(JSON.parse(text));
-  } catch {
-    // Not a verdict.
+    return { verdict: parseReviewVerdict(JSON.parse(text)) };
+  } catch (error) {
+    return { wrong: explained(error) };
   }
-  return undefined;
 }
 
 /**
@@ -178,7 +184,7 @@ async function playResponses(
       const ask = conversation(host, fields, config.limitSeconds, limit, record, (answer) =>
         answered(answer, 'served'),
       );
-      let news: unknown[] = [{ role: 'user', content: [{ type: 'input_text', text: brief }] }];
+      let news: unknown[] = [userMessage(brief)];
       for (;;) {
         const answer = await ask(news).catch((error: Error) => {
           const refusal = stops.get(error.message);
@@ -191,8 +197,18 @@ async function playResponses(
         const calls = answer.output.filter((item) => item.type === 'function_call');
         if (calls.length === 0) {
           const text = finalText(answer.output);
-          if (schema !== undefined) structuredOutput = verdictIn(text);
-          completed = schema === undefined ? text.trim() !== '' : structuredOutput !== undefined;
+          const given = schema === undefined ? undefined : verdictIn(text);
+          // The client of Claude asks again for a verdict that does not match its schema, in the same conversation
+          // (https://code.claude.com/docs/en/agent-sdk/structured-outputs). The time limit of the session ends it.
+          if (given && 'wrong' in given && !refuses(answer.output)) {
+            answered(answer, 'invalid');
+            const again = `This is not the verdict:\n${given.wrong}\nEnd with the JSON object alone, matching the schema.`;
+            keep({ type: 'user', output: again });
+            news = [userMessage(again)];
+            continue;
+          }
+          if (given && 'verdict' in given) structuredOutput = given.verdict;
+          completed = given ? 'verdict' in given : text.trim() !== '';
           if (completed) report = text;
           return answered(answer, completed ? 'served' : 'invalid');
         }

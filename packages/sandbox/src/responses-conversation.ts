@@ -70,12 +70,21 @@ export function readTurn(bytes: Uint8Array, receipt: ResponseReceipt<string>): M
   return { id, output, receipt };
 }
 
-/** The text of the last message of an answer; what the model says before it is a comment on its work. */
-export function finalText(output: readonly AnswerItem[]): string {
-  const last = output.findLast((item) => item.type === 'message');
-  // A refusal has no text.
-  return last?.content.map(({ text }) => text).join('') ?? '';
-}
+const lastMessage = (output: readonly AnswerItem[]) =>
+  output.findLast((item) => item.type === 'message')?.content ?? [];
+
+/** The text of the last message of an answer; what the model says before it is a comment on its work. A refusal has none. */
+export const finalText = (output: readonly AnswerItem[]): string =>
+  lastMessage(output)
+    .map(({ text }) => text)
+    .join('');
+
+/** Whether the model refuses to answer: asked again, it would refuse again. */
+export const refuses = (output: readonly AnswerItem[]): boolean =>
+  lastMessage(output).some(({ type }) => type === 'refusal');
+
+/** A message to the model, in the place of a user. */
+export const userMessage = (text: string) => ({ role: 'user', content: [{ type: 'input_text', text }] });
 
 /**
  * One conversation: each call gives the model what is new, after everything it was given before and answered. When that

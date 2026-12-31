@@ -16,7 +16,10 @@ Feature: A Build or a Review played with a model of the Responses API
     Then a Review session gives the verdict of its last message
 
   Scenario: A session that says nothing the Step can use is a refused pass
-    Then a session without a report or a valid verdict ends with exit code 1
+    Then a session without a report, or whose model refuses, ends with exit code 1
+
+  Scenario: A verdict that does not match its schema is corrected by the model that gave it
+    Then a Review whose verdict does not match its schema is asked for it again in the same conversation
 
   Scenario: The time limit ends a session, not the host
     Then a session past its time limit is stopped and keeps what it already used

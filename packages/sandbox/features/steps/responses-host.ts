@@ -22,7 +22,10 @@ export const calls = (call_id: string, name: string, given: object): AnswerItem 
 export const thinks = (encrypted_content: string): AnswerItem => ({ type: 'reasoning', encrypted_content });
 
 /** What the model answers to a request, or the refusal of the host. One that lost its connection (`cut`) is asked again. */
-export type Reply = (fields: TurnFields, signal: AbortSignal) => readonly AnswerItem[] | Promise<never>;
+export type Reply = (
+  fields: TurnFields,
+  signal: AbortSignal,
+) => readonly AnswerItem[] | Promise<readonly AnswerItem[]>;
 
 /** A host that answers what a test wrote. An input counts for the figure `size` gives, 10 by default. */
 export class InMemoryResponsesHost implements ResponsesHost {

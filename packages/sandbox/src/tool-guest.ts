@@ -147,6 +147,10 @@ function page(file: string, offset: number): string {
   }
 }
 
+/** What a model reads of a refusal, so that it can correct what it gave. */
+export const explained = (error: unknown): string =>
+  error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message;
+
 /** Serves the calls of the host, one line each and one at a time, until it ends the input. */
 export async function serveTools(input: Readable, output: Writable, place: GuestPlace): Promise<void> {
   const permitted = permissions(place.settings);
@@ -214,7 +218,7 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
       const asked = guestTools[tool].input.parse(JSON.parse(given));
       return await (play[tool] as (value: typeof asked) => string | Promise<string>)(asked);
     } catch (error) {
-      return 'Error: ' + (error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message);
+      return 'Error: ' + explained(error);
     }
   }
 
