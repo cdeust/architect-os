@@ -151,6 +151,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/refused-build.mjs                                   |
       | scripts/run-hosted-build.mjs                                |
       | scripts/spec-attempt.mjs                                    |
+      | scripts/upstream-worktree.mjs                               |
       | stryker.config.mjs                                          |
       | tools/deliver/targets/architect-os.json                     |
       | tools/loop/src/cli.ts                                       |

@@ -164,6 +164,7 @@
   "scripts/run-hosted-build.mjs",
   "scripts/spec-attempt.mjs",
   "scripts/target-environment.mjs",
+  "scripts/upstream-worktree.mjs",
   "stryker.config.mjs",
   "tools/define/src/application/drive-spec.ts",
   "tools/define/src/domain/dispatcher.ts",
