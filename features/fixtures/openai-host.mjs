@@ -51,12 +51,13 @@ const grant = {
   identityProviderId: 'idp_test',
   serviceAccountId: 'svc_test',
 };
-// The host prints one thing: the name of a limit of OpenAI, never its text.
+// The host prints the name of a limit of OpenAI, never its text, and that of a model it did not ask for.
 const logged = [];
 const strays = [];
 console.error = (...line) => {
   logged.push(...line);
-  strays.push(...line.filter((text) => !/^HOSTED_OPENAI_(?:CREDIT_EXHAUSTED|LIMIT_REACHED)$/.test(text)));
+  const known = /^HOSTED_OPENAI_(?:CREDIT_EXHAUSTED|LIMIT_REACHED|MODEL_MISMATCH(?:=[a-z0-9.-]+)?)$/;
+  strays.push(...line.filter((text) => !known.test(text)));
 };
 let run = 0;
 function environment(job = 'generate-openai', stage = 'spec', declared = {}, changes = {}) {
@@ -1238,7 +1239,8 @@ async function budget() {
     { limit: () => new Response(accessToken, { status: 429 }) },
     { limit: () => Response.json(null, { status: 429 }) },
     { limit: () => Response.json({}, { status: 429 }) },
-    { model: 'other' },
+    { model: 'gpt-6.9-other', line: 'HOSTED_OPENAI_MODEL_MISMATCH=gpt-6.9-other' },
+    { model: 'Bearer ' + accessToken, line: 'HOSTED_OPENAI_MODEL_MISMATCH' },
     { count: 2 },
     { usage: { output_tokens: 0, total_tokens: 3 } },
     { id: 'invalid' },
@@ -1250,13 +1252,15 @@ async function budget() {
     const host = openaiHost(env, transport);
     const limit = opts.limit ?? opts.countLimit;
     const named = limit === exhausted ? 'HOSTED_OPENAI_CREDIT_EXHAUSTED' : 'HOSTED_OPENAI_LIMIT_REACHED';
-    const message = limit ? named : 'HOSTED_OPENAI_RESPONSE_REFUSED';
+    const message = limit ? named : (opts.line?.split('=')[0] ?? 'HOSTED_OPENAI_RESPONSE_REFUSED');
     logged.length = 0;
     await assert.rejects(host.answer(build, 'p', 30), { message });
     assert.equal(await host.ready(build), false);
-    await assert.rejects(host.answer(review, 'q', 30), { message });
+    await assert.rejects(host.answer(review, 'q', 30), {
+      message: limit ? named : 'HOSTED_OPENAI_RESPONSE_REFUSED',
+    });
     // One line, and no second request of any kind.
-    assert.deepEqual(logged, limit ? [named] : []);
+    assert.deepEqual(logged, limit ? [named] : opts.line ? [opts.line] : []);
     assert.deepEqual(calls, opts.countLimit ? [0, 1, 2] : [0, 1, 2, 3]);
     // Nothing was reserved if the count itself met the limit.
     if (!opts.countLimit)
@@ -1498,13 +1502,13 @@ async function interruptions() {
     'credit_exhausted',
     'disconnect',
     'incomplete',
-    'wrong_model',
+    'model_mismatch',
     'budget_refused',
   ]) {
     const env = environment('build-openai', 'build');
     const { transport, calls } = server(env, {
       limit: { rate_limited: throttled, credit_exhausted: exhausted }[kind],
-      model: kind === 'wrong_model' ? review : build,
+      model: kind === 'model_mismatch' ? review : build,
       answer() {
         if (kind === 'disconnect') throw Error(accessToken);
         return jobToken;
@@ -1541,7 +1545,7 @@ async function interruptions() {
         {
           role: 'build',
           model: build,
-          status: ['rate_limited', 'credit_exhausted', 'budget_refused'].includes(kind)
+          status: ['rate_limited', 'credit_exhausted', 'budget_refused', 'model_mismatch'].includes(kind)
             ? kind
             : 'interrupted',
           usage: kind === 'incomplete' ? { inputTokens: 3, outputTokens: 2 } : null,

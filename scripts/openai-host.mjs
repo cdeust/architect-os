@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { callModel } from '../packages/sandbox/dist/src/model-call.js';
+import { ModelMismatch } from '../packages/sandbox/dist/src/responses-proxy.js';
 import { responsesText, textRequest } from '../packages/sandbox/dist/src/responses-text.js';
 import { StateJournal } from '../packages/sandbox/dist/src/state-journal.js';
 import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
@@ -257,8 +258,13 @@ export function openaiHost(env, transport = hosted) {
       );
       budget.complete(request, answer);
       return answer;
-    } catch {
+    } catch (error) {
       stop.abort();
+      if (error instanceof ModelMismatch) {
+        code = 'HOSTED_OPENAI_MODEL_MISMATCH';
+        // Said here, like a limit: the callers of Spec and Plan replace the name.
+        console.error([code, error.received].filter(Boolean).join('='));
+      }
       throw Error((await limit) ?? code);
     }
   }

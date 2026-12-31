@@ -18,7 +18,7 @@ const terminal = (status: string, which: string = model, total = 5) =>
     type: 'response.' + status,
     response: { model: which, status, usage: { input_tokens: 3, output_tokens: 2, total_tokens: total } },
   });
-function fixture(kind = 'completed') {
+function fixture(kind = 'completed', other = 'other') {
   let sent = 0;
   const log: ResponseReceipt[] = [];
   const requests: Uint8Array[] = [];
@@ -52,7 +52,7 @@ function fixture(kind = 'completed') {
           ? 'data: {'
           : terminal(
               ['incomplete', 'failed'].includes(kind) ? kind : 'completed',
-              kind === 'wrong model' ? 'other' : model,
+              kind === 'wrong model' ? other : model,
               kind === 'invalid usage' ? 99 : 5,
             )),
     );
@@ -210,15 +210,32 @@ Then(
   },
 );
 
+Then(
+  'an answer for the model {string} is refused and shows {string}',
+  async function (received: string, shown: string) {
+    const f = fixture('wrong model', received);
+    await assert.rejects(f.proxy.relay(f.request, f.downstream), {
+      message: 'RESPONSES_MODEL',
+      received: shown || undefined,
+    });
+  },
+);
+
 Then('the proxy observes the {string} fixture as {string}', async function (kind: string, expected: string) {
-  const event = (type: string, status: string, usage: unknown, label = type) =>
-    'event: ' + label + '\ndata: ' + JSON.stringify({ type, response: { model, status, usage } }) + '\n\n';
+  const event = (type: string, status: string, usage: unknown, label = type, which: string = model) =>
+    'event: ' +
+    label +
+    '\ndata: ' +
+    JSON.stringify({ type, response: { model: which, status, usage } }) +
+    '\n\n';
   const usage = { input_tokens: 3, output_tokens: 2, total_tokens: 5 };
   const ok = event('response.completed', 'completed', usage);
   const cases: Record<string, string | Buffer> = {
     'named completed': ok,
     'both terminal events': ok + ok,
     'label mismatch': event('response.failed', 'failed', usage, 'response.completed'),
+    // What is not a terminal of this protocol says nothing of a model.
+    'other model without usage': event('response.completed', 'completed', undefined, undefined, 'other'),
     'payload mismatch': event('response.completed', 'failed', usage),
     'named malformed': 'event: response.completed\ndata: malformed\n\n' + ok,
     'failed without usage': event('response.failed', 'failed', null),

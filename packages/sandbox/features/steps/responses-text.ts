@@ -143,7 +143,10 @@ Then('the text reader accepts only one complete UTF-8 reply for the metered mode
   assert.throws(() => read(event + 'data: {\n\n' + data), refused);
   assert.throws(() => read(event + data + data), refused);
   assert.throws(() => read('data: opaque\n\n'), refused);
-  assert.throws(() => read(data, { ...receipt, model: 'another' }), refused);
+  assert.throws(() => read(data, { ...receipt, model: 'another' }), {
+    message: 'RESPONSES_MODEL',
+    received: SOL,
+  });
   assert.throws(() => read(data, { ...receipt, terminal: 'incomplete' }), refused);
   const invalid = Buffer.concat([Buffer.from([0xff]), Buffer.from(data)]);
   assert.throws(() => readTextReply(invalid, receipt), { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
@@ -177,7 +180,10 @@ Then('the OpenAI text turn refuses {string} without a second request', async (ki
     ['refusal', 'tool output', 'missing id', 'id prefix', 'id suffix', 'empty content'].includes(kind)
   ) {
     await assert.rejects(f.answer(), ZodError);
-  } else await assert.rejects(f.answer(), { message: 'RESPONSES_STREAM' });
+  } else {
+    const message = kind === 'wrong model' ? 'RESPONSES_MODEL' : 'RESPONSES_STREAM';
+    await assert.rejects(f.answer(), { message });
+  }
   assert.equal(f.calls(), 1);
   assert.equal(f.revoked(), true);
   assert.equal(f.receipts.length, 1);

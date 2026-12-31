@@ -202,6 +202,7 @@ const stops = new Map([
   ['HOSTED_OPENAI_CREDIT_EXHAUSTED', 'credit_exhausted'],
   ['HOSTED_OPENAI_LIMIT_REACHED', 'rate_limited'],
   ['HOSTED_OPENAI_BUDGET', 'budget_refused'],
+  ['HOSTED_OPENAI_MODEL_MISMATCH', 'model_mismatch'],
 ]);
 
 // Only interpretation of model data can refuse a served turn this way. Tree changes, a

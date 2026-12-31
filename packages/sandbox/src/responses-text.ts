@@ -1,7 +1,7 @@
 import { createParser } from 'eventsource-parser';
 import { z } from 'zod';
 import type { ModelCall } from './model-call.js';
-import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
+import { ModelMismatch, ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
 
 const outputItem = z.discriminatedUnion('type', [
   z.object({ type: z.literal('reasoning') }),
@@ -52,7 +52,8 @@ export function readTextReply(bytes: Uint8Array, receipt: ResponseReceipt<string
     },
   });
   parser.feed(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-  if (!answer || answer.model !== receipt.model) throw Error('OPENAI_TEXT_REPLY');
+  if (!answer) throw Error('OPENAI_TEXT_REPLY');
+  if (answer.model !== receipt.model) throw new ModelMismatch(answer.model);
   const text = answer.output
     .flatMap((item) => (item.type === 'message' ? item.content.map((part) => part.text) : []))
     .join('');

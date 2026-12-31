@@ -30,12 +30,20 @@ Feature: The host relays the native Responses protocol
       | failed         | failed             |
       | incomplete     | incomplete         |
       | cut            | RESPONSES_STREAM   |
-      | wrong model    | RESPONSES_STREAM   |
+      | wrong model    | RESPONSES_MODEL    |
       | invalid usage  | RESPONSES_STREAM   |
       | token excess   | RESPONSES_BUDGET   |
       | output excess  | RESPONSES_STREAM   |
       | http error     | RESPONSES_STREAM   |
       | wrong type     | RESPONSES_STREAM   |
+
+  Scenario Outline: An answer for another model names it only when it has the form of a name
+    Then an answer for the model "<received>" is refused and shows "<shown>"
+
+    Examples:
+      | received          | shown         |
+      | gpt-6.9-other     | gpt-6.9-other |
+      | Bearer of a token |               |
 
   Scenario Outline: The observer meters only the documented terminal
     Then the proxy observes the "<stream>" fixture as "<status>"
@@ -45,6 +53,7 @@ Feature: The host relays the native Responses protocol
       | named completed        | completed   |
       | both terminal events   | interrupted |
       | label mismatch         | interrupted |
+      | other model without usage | interrupted |
       | payload mismatch       | interrupted |
       | named malformed        | interrupted |
       | failed without usage   | failed      |
