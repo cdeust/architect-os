@@ -238,6 +238,18 @@ Feature: the contract of the RootJanitor port, on the host and in memory
       | host    |
       | memory  |
 
+  # expected because: until the mode of a directory changes, its guest may still add to it: what was listed before is stale
+  Scenario Outline: host: what is added to a directory just before it is shut is <seen>
+    Given a root janitor of the host over a root holding the file "run/r1/tmp/a" reading "x"
+    And the directory "run/r1/tmp" of that root is open to every account
+    And another account adds "late" to the directory "run/r1/tmp" of that root just before its mode changes
+    Then <outcome>
+
+    Examples:
+      | seen    | outcome                                             |
+      | counted | the janitor sizes "run/r1" at 2 bytes in 3 entries  |
+      | removed | the janitor removes "run/r1" whole                  |
+
   # expected because: a container left behind can still rename what the guest could write, and another session's copy is
   # sealed by the same account: the directory listed is the one judged, whatever its path leads to by then
   Scenario: host: a directory that a link brings under the path of the one judged is neither listed nor changed

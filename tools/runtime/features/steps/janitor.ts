@@ -2,9 +2,10 @@
 // memory adapter. The owner FIFO of the host row is made and held by features/steps/root-janitor-owner.ts: making a
 // FIFO takes a process, which this component's scenarios do not start.
 import assert from 'node:assert/strict';
-import {
+import fs, {
   chmodSync,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdirSync,
   openSync,
@@ -16,7 +17,9 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
+import { mock } from 'node:test';
 import type { RootJanitor } from '../../src/domain/janitor.js';
 import type { DirectoryIdentity } from '../../src/domain/ports.js';
 import { MemoryRootJanitor } from '../../src/infrastructure/memory-root-janitor.js';
@@ -88,6 +91,30 @@ Given(
     };
   },
 );
+
+Given(
+  'another account adds {string} to the directory {string} of that root just before its mode changes',
+  function (name: string, path: string) {
+    const { root } = fixture(this);
+    const { ino } = statSync(join(root, path));
+    const change = fs.fchmodSync;
+    const watched = mock.method(fs, 'fchmodSync', (...args: Parameters<typeof change>) => {
+      if (fstatSync(args[0]).ino === ino) writeFileSync(join(root, path, name), 'y');
+      change(...args);
+    });
+    syncBuiltinESMExports();
+    this.cleanups.push(() => {
+      watched.mock.restore();
+      syncBuiltinESMExports();
+    });
+  },
+);
+
+Then('the janitor removes {string} whole', function (path: string) {
+  const { janitor, root, identity } = fixture(this);
+  assert.equal(janitor.remove(root, identity, split(path)), true);
+  assert.equal(existsSync(join(root, path)), false);
+});
 
 When('that exchange is undone, and the janitor removes {string}', function (path: string) {
   const f = fixture(this);
