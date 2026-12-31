@@ -87,7 +87,7 @@ async function install({ temp, root, archive, prepare }, output) {
  */
 async function restore({ temp, archive, prepare }, sha256) {
   if (!prepare) return;
-  if (!sha256 || (await digest(archive)) !== sha256) throw Error('TARGET_ENVIRONMENT_MISMATCH');
+  if ((await digest(archive)) !== sha256) throw Error('TARGET_ENVIRONMENT_MISMATCH');
   const environment = vacant(prepare.environment, temp);
   mkdirSync(environment, { mode: 0o755 });
   tar(['-xf', archive, '-C', environment, '--no-same-owner'], temp);
