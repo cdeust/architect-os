@@ -46,3 +46,18 @@ export function failing(env, index, failures, options) {
   };
   return { ...stand, transport, tried };
 }
+
+/** A stream of these events, which the server then closes, or whose connection is lost. */
+export const streamOf =
+  (events, end = 'closed') =>
+  () => {
+    const text = events.map(([label, data]) => `event: ${label}\ndata: ${JSON.stringify(data)}\n\n`).join('');
+    if (end === 'lost') return lostAfter(text)();
+    return new Response(text, { headers: { 'content-type': 'text/event-stream' } });
+  };
+/** The event of an answer that failed: https://developers.openai.com/api/reference/resources/responses/streaming-events */
+export const failedWith = (error, used) => {
+  const usage = used && { input_tokens: 3, output_tokens: 1, total_tokens: 4 };
+  const response = { model: build, status: 'failed', error, usage: usage ?? null };
+  return ['response.failed', { type: 'response.failed', response }];
+};

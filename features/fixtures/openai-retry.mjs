@@ -39,11 +39,13 @@ import {
   closed,
   each,
   failed,
+  failedWith,
   failing,
   lostAfter,
   refused,
   reserved,
   soon,
+  streamOf,
   throws,
 } from './openai-cuts.mjs';
 
@@ -362,7 +364,8 @@ async function session() {
   const event = { type: 'response.output_item.done', output_index: 0, item };
   const cut = lostAfter('event: ' + event.type + '\ndata: ' + JSON.stringify(event) + '\n\n');
   const replies = [[bash('c1', 'echo whole >> played && cat played')], [says('Done.')]];
-  const { transport, answers: whole } = failing(env, 3, [cut], { session: () => replies.shift() });
+  const broken = streamOf([failedWith({ code: 'server_error' }, 'used')]);
+  const { transport, answers: whole } = failing(env, 3, [cut, broken], { session: () => replies.shift() });
   const seen = [];
   const agent = openaiAgent(openaiHost(env, transport), (turn) => seen.push(turn));
   const request = {
@@ -381,8 +384,9 @@ async function session() {
     outcome.receipts.map(({ request, terminal, inputTokens }) => [request, terminal, inputTokens]),
     [
       [1, 'interrupted', null],
-      [2, 'completed', 3],
+      [2, 'failed', 3],
       [3, 'completed', 3],
+      [4, 'completed', 3],
     ],
   );
   const usage = { inputTokens: 3, outputTokens: 2 };
@@ -390,6 +394,7 @@ async function session() {
     seen.map(({ status, usage }) => [status, usage]),
     [
       ['unanswered', null],
+      ['unanswered', { inputTokens: 3, outputTokens: 1 }],
       ['served', usage],
       ['served', usage],
     ],
@@ -401,9 +406,11 @@ async function session() {
     reserved(1),
     closed(1),
     reserved(2),
-    answered(2, 'resp_1'),
+    { request: 2, unusable: 'failed', inputTokens: 3, outputTokens: 1 },
     reserved(3),
-    answered(3, 'resp_2'),
+    answered(3, 'resp_1'),
+    reserved(4),
+    answered(4, 'resp_2'),
   ]);
 
   // The end of the session ends the wait, not the host.
