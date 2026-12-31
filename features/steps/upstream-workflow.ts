@@ -136,6 +136,12 @@ const RULES: Readonly<Record<string, (workflow: Workflow) => void>> = {
       /^\.\/aos -- bash -e -o pipefail <<'ADMITTED'\ncd target\nnpm [^\n]* --upstream create [^\n]*\nADMITTED\n$/,
     );
   },
+  // How long a target takes is not ours to know: the limit GitHub sets on every job is the only one.
+  'no job sets a limit of time': ({ jobs }) =>
+    assert.deepEqual(
+      Object.values(jobs).filter((job) => 'timeout-minutes' in job),
+      [],
+    ),
   // Without a condition of its own, a job is skipped when one it needs failed or was skipped.
   // source: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
   'the push waits for the checks': ({ jobs }) =>
@@ -184,6 +190,9 @@ const BREAKS: Readonly<Record<string, (workflow: Workflow) => void>> = {
     void (jobs.push.steps.at(-1)!.run = jobs.check.steps.at(-1)!.run!),
   'whose push goes on when the checks failed': ({ jobs }) => void (jobs.push.if = 'always()'),
   'whose push does not wait for the checks': ({ jobs }) => void (jobs.push.needs = 'decide'),
+  'that stops the preparation of a large target': ({ jobs }) => {
+    Object.assign(jobs.push, { 'timeout-minutes': 10 });
+  },
   'whose checks run for a push that is no Build': ({ jobs }) => void delete jobs.check.if,
 };
 

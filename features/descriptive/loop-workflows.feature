@@ -23,6 +23,7 @@ Feature: the loop on GitHub is entered by a file that holds nothing and decided 
       | with a checkout          |
       | that cancels an entry    |
       | in a concurrency group   |
+      | with a limit of time     |
       | on every branch          |
       | on a pull request target |
 

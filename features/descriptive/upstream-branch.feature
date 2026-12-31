@@ -35,6 +35,7 @@ Feature: the workflow that prepares the branch for a maintainer keeps the code o
       | whose push goes on when the checks failed                  | the push waits for the checks                             |
       | whose push does not wait for the checks                    | the push waits for the checks                             |
       | whose checks run for a push that is no Build               | the checks are of a merged Build                          |
+      | that stops the preparation of a large target               | no job sets a limit of time                               |
 
   Scenario: the command of the job check works in a linked worktree of the target, from the launcher
     When the shell of the job "check" plays its command over a checkout of a target

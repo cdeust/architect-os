@@ -43,6 +43,7 @@ function assertEntry(text: string): void {
   const jobs = Object.values(doc.jobs);
   assert.equal(jobs.length, 1, 'the entry has more than one job');
   assert.equal(jobs[0]!.permissions, undefined, 'the job of the entry holds a permission');
+  assert.ok(!('timeout-minutes' in jobs[0]!), 'the entry sets a limit of time');
   for (const step of jobs[0]!.steps ?? []) assert.equal(step.uses, undefined, 'the entry uses an action');
 }
 

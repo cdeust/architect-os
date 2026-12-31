@@ -27,6 +27,7 @@ export const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
     ),
   'in a concurrency group': (yaml) =>
     at(yaml, 'permissions: {}\n', 'permissions: {}\n\nconcurrency: loop-entry-${{ github.ref }}\n'),
+  'with a limit of time': (yaml) => at(yaml, '    steps:\n', '    timeout-minutes: 1\n    steps:\n'),
   'on every branch': (yaml) => at(yaml, "    branches: ['step/**']\n", "    branches: ['**']\n"),
   'on a pull request target': (yaml) => at(yaml, 'on:\n  push:\n', 'on:\n  pull_request_target:\n'),
 };

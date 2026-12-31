@@ -27,7 +27,6 @@ jobs:
       github.event_name == 'push'
       && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
     permissions:
       contents: read # the changes of the branch, its commits and the description of the target
       pull-requests: read # the pull request of the merge, its reviews and who merged it
@@ -117,7 +116,6 @@ jobs:
     name: upstream / push
     needs: [decide, check]
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
     permissions:
       contents: write # one new branch of the target
       pull-requests: write # the link, on the merged pull request of the Build
