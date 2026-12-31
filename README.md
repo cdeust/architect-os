@@ -39,7 +39,7 @@ ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)" \
 
 - **Claude Code:** [install the plugin](docs/install-claude-code.md), ask for a feature in plain words, and approve its Plan in your terminal.
 - **Codex:** [install the companion](docs/install-codex.md) and prepare an Intent with it.
-- **GitHub:** the path of the run above. For now, only the owner of this repository can start it: [how each stage goes](docs/loop-in-detail.md#from-an-intent-to-a-spec-pull-request-on-github).
+- **GitHub:** the path of the run above, started by the owner of the repository: [how each stage goes](docs/loop-in-detail.md#from-an-intent-to-a-spec-pull-request-on-github). [Another repository can call it](docs/target.md), tested offline only.
 
 Two of its parts also work alone: [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) reads the code before the Spec is written, and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) writes and checks the Spec and the Plan.
 

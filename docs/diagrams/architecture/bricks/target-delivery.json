@@ -3,7 +3,7 @@
   "slot": 8,
   "title": "Delivery to any target, from a fork",
   "status": "next",
-  "text": "A pull request on the target repository, a first one from a fork, opened by the operator at the maintainer's, one delivery of a step at a time, and a proof on GitHub that a delivered body ends no issue.",
+  "text": "The loop played on GitHub in a repository we do not own, from the files it holds (offline so far, journal §510), a first pull request from a fork, opened by the operator, one delivery of a step at a time, and a proof on GitHub that a delivered body ends no issue.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
