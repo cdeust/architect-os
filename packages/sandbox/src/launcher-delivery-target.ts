@@ -13,6 +13,7 @@
 import { z } from 'zod';
 import { checkSchema } from './step-file.js';
 import { skillNameSchema } from './target-skills.js';
+import { prepareSchema, upstreamRelationships, upstreamSchema } from './target-upstream.js';
 
 // The schemas are built inside functions: a schema at module level is evaluated once, when the file is loaded, and the
 // mutation run would replay the whole suite for each of its mutants.
@@ -251,8 +252,19 @@ function deliveryTargetSchema(raw: unknown, gate: (written: unknown) => GateSche
     appendOnly: z.array(repositoryPathSchema()),
     skills: skillsSchema(written.skills),
     operators: operatorsSchema(written.operators),
+    // Where the changes of a fork are meant for, and what installs the project (target-upstream.ts); each may be left out.
+    upstream: upstreamSchema({ repository: repositorySchema(), refName }).optional(),
+    prepare: prepareSchema().optional(),
   });
-  return object.pipe(targetRelationships<z.output<typeof object>>());
+  type Keys = z.output<typeof object>;
+  return object
+    .pipe(targetRelationships<Keys>())
+    .pipe(upstreamRelationships<Keys>(declaredChecks(written.checks)));
+}
+
+/** The required checks when each is declared by its command; undefined when there is none, or one named alone. */
+function declaredChecks(checks: unknown) {
+  return z.array(checkSchema()).safeParse(checks).data;
 }
 
 /** The name of a remote or of a branch, or the prefix of one. */
