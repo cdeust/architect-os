@@ -1,5 +1,7 @@
+import { quoted } from '@architect-os/sandbox';
 import { isStepName } from '@architect-os/sandbox/step-record';
 import { z } from 'zod';
+import type { checkUpstream, createUpstream } from '../application/propose-upstream.js';
 import type { BuildMerge } from '../application/upstream-commit.js';
 
 /** The merged Build a job of upstream-branch.yml works on. */
@@ -45,4 +47,15 @@ export function parseUpstreamArguments(argv: readonly string[]): UpstreamArgumen
   if (data[0] === 'check') return { act: data[0], ...common };
   const [act, , , , pull, base, commit] = data;
   return { act, ...common, pull: Number(pull), base, commit };
+}
+
+type Result = Awaited<ReturnType<typeof checkUpstream>> | ReturnType<typeof createUpstream>;
+
+/** What a person reads of an act in the summary of its job. The target chose the names of the files: they are quoted. */
+export function upstreamLine(result: Result): string {
+  const named = (files: readonly string[]) => files.map((file) => `\`${quoted(file)}\``).join(', ');
+  if ('reason' in result) return [result.reason, ...(result.files ? [named(result.files)] : [])].join(' : ');
+  if ('link' in result) return result.link;
+  const { commit, moved } = result;
+  return moved.length === 0 ? commit : `${commit}, on another version of the maintainer: ${named(moved)}`;
 }

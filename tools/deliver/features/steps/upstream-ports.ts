@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { BuildPull, CommitRequest, TreeChange } from '../../src/domain/upstream-ports.js';
+import type { Assembly, BuildPull, CommitRequest, TreeChange } from '../../src/domain/upstream-ports.js';
 import { GhPull } from '../../src/infrastructure/gh-pull.js';
 import { GitAssembly } from '../../src/infrastructure/git-assembly.js';
 import { runToEndBytes } from '../../src/infrastructure/host-process.js';
 import { InMemoryPull } from '../../src/infrastructure/in-memory-upstream.js';
 import { hostOf, temporaryDirectory } from './fixtures.js';
+import { content } from './their-version.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
 import { history, list, real, startHistory, UNKNOWN_COMMIT, writeExecutable } from './upstream-history.js';
 
@@ -225,6 +226,60 @@ Then('the paths of an unknown commit throw {string}', function (message: string)
 Then('the paths read by a program that does not exist throw {string}', function (message: string) {
   const assembly = new GitAssembly(temporaryDirectory(this), '/no/such/git');
   assert.throws(() => assembly.paths(UNKNOWN_COMMIT), { message });
+});
+
+// The merge of three contents.
+
+const bytesOf = (words: string): Buffer => Buffer.from(content(words) as string, 'latin1');
+
+Given(
+  'the contents {string}, {string} and {string} in its store',
+  function (before: string, after: string, theirs: string) {
+    const { put, assembly, hashOf } = history(this);
+    put('three', ['start'], { before: content(before), after: content(after), theirs: content(theirs) });
+    const added = assembly.changes(hashOf('start'), hashOf('three'));
+    this.state['three'] = ['before', 'after', 'theirs'].map(
+      (path) => added.find((change) => change.path === path)!.after!.object,
+    );
+  },
+);
+
+const mergedBy = (world: DeliverWorld, assembly: Assembly): string | undefined => {
+  const [before, after, theirs] = world.state['three'] as [string, string, string];
+  return assembly.merge(before, after, theirs);
+};
+
+Then('their merge is {string}', function (words: string) {
+  const { assembly } = history(this);
+  const merged = mergedBy(this, assembly);
+  if (words === 'refused') return assert.equal(merged, undefined);
+  assert.equal(assembly.text(merged!), bytesOf(words).toString('latin1'));
+  // The object is in the store under its own name, with nothing git printed around it.
+  assert.match(merged!, /^[0-9a-f]{40}$/);
+});
+
+/** The git of the machine, but for its merge, which ends as the scenario says. */
+function endingMerge(world: DeliverWorld, ending: string): GitAssembly {
+  const program = join(temporaryDirectory(world), 'git-ending');
+  const end = ending === 'is killed' ? 'kill -9 $$' : ending.replace('exits', 'exit');
+  const script = `#!/bin/sh\nfor arg in "$@"; do [ "$arg" = merge-file ] && ${end}; done\nexec git "$@"\n`;
+  writeFileSync(program, script, { mode: 0o755 });
+  return new GitAssembly(real(world).work, program);
+}
+
+Then(
+  /^their merge by a git that (.+) throws "([^"]*)"$/,
+  function (this: DeliverWorld, ending: string, message: string) {
+    assert.throws(() => mergedBy(this, endingMerge(this, ending)), { message });
+  },
+);
+
+Then('their merge by a git that exits 127 is "refused"', function () {
+  assert.equal(mergedBy(this, endingMerge(this, 'exits 127')), undefined);
+});
+
+Then('the text of an unknown object throws {string}', function (message: string) {
+  assert.throws(() => history(this).assembly.text(UNKNOWN_COMMIT), { message });
 });
 
 // The branch of the maintainer.

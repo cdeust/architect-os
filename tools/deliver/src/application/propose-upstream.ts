@@ -6,10 +6,10 @@ import { proposalLink, upstreamBranch, type UpstreamTarget } from '../domain/ups
 import type {
   Assembly,
   BuildPull,
+  Refused,
   Replay,
   ReplayedCheck,
   TargetRemote,
-  UpstreamRefusal,
   UpstreamRemote,
 } from '../domain/upstream-ports.js';
 import { proposedCommit, type BuildMerge, type ProposedCommit } from './upstream-commit.js';
@@ -32,8 +32,6 @@ export interface CommitPorts {
   readonly upstream: UpstreamRemote;
   readonly target: TargetRemote;
 }
-
-type Refused = { readonly reason: UpstreamRefusal };
 
 /** The commit of this step on `base`, a commit the branch of the maintainer holds at `tip`. */
 function commitOn(
@@ -78,11 +76,11 @@ export function createUpstream(
   step: MergedStep,
   tested: TestedCommit,
   target: UpstreamTarget,
-  ports: CommitPorts & { readonly pull: BuildPull },
+  ports: CommitPorts & { readonly pull: BuildPull; readonly quote: (path: string) => string },
 ): { readonly branch: string; readonly commit: string; readonly link: string } | Refused {
   const proposed = commitOn(tested.base, ports.upstream.tip(), step, target, ports);
   if ('reason' in proposed) return proposed;
-  const { commit } = proposed;
+  const { commit, moved } = proposed;
   if (commit !== tested.commit)
     return { reason: "le commit proposé n'est pas celui que les contrôles ont joué" };
   const branch = upstreamBranch(step.name);
@@ -92,7 +90,7 @@ export function createUpstream(
     return { reason: 'la création de la branche est refusée' };
   const link = proposalLink(target, branch, step.title);
   if (!ports.pull.comments().some((text) => text.includes(link)))
-    ports.pull.comment(invitation(target, branch, link));
+    ports.pull.comment(invitation(target, branch, link) + advance(moved.map(ports.quote)));
   return { branch, commit, link };
 }
 
@@ -100,3 +98,11 @@ export function createUpstream(
 const invitation = ({ upstream }: UpstreamTarget, branch: string, link: string): string =>
   `The branch \`${branch}\` holds this change alone, on \`${upstream.branch}\` of ${upstream.repository}. ` +
   `[Open the pull request](${link}): you write its text, and the maintainer decides.`;
+
+/** What the operator reads besides, when the maintainer's version of a file was not the reviewed one. */
+const advance = (files: readonly string[]): string =>
+  files.length === 0
+    ? ''
+    : `\n\nThe maintainer's branch no longer held the version of these files that was reviewed: ` +
+      `${files.map((file) => `\`${file}\``).join(', ')}. The reviewed difference was put on their version without a ` +
+      `conflict, and the checks passed on the result. Read them on the branch before you open the pull request.`;

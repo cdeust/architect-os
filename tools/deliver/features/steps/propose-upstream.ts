@@ -35,7 +35,7 @@ const TITLE = 'Fix (all) the "parser" & co';
 const PROJECT = ['README.md', 'src/a.ts', 'src/b.ts', 'src/first.ts'];
 const LOOP = ['.aos/target.json', '.github/workflows/loop-stage.yml', '.github/workflows/loop-entry.yml'];
 
-interface Scene {
+export interface Scene {
   changes: readonly string[];
   /** What the step merged before changed. */
   first: readonly string[];
@@ -43,14 +43,22 @@ interface Scene {
   twoParents: boolean;
   /** The branch the target has from the start, and the label of its commit. */
   branch?: { name: string; at: string };
+  /** The history of a scenario that says what the files hold, in place of the one of the names above. */
+  /** The attributes every commit holds, for the scenarios that choose some. */
+  attributes?: string;
+  commits?: () => void;
   built: boolean;
   tested?: TestedCommit;
   refused?: string;
+  /** The files a refusal names. */
+  files?: readonly string[];
+  /** The files the tested commit says the maintainer has in another version. */
+  moved?: readonly string[];
   replay: InMemoryReplay;
   pull: InMemoryPull;
 }
 
-const scene = (world: DeliverWorld): Scene => world.state['scene'] as Scene;
+export const scene = (world: DeliverWorld): Scene => world.state['scene'] as Scene;
 
 Given(
   /^an? (in-memory|git) target whose merged Build changes "([^"]*)"(, by a commit of two parents)?$/,
@@ -90,6 +98,10 @@ function build(world: DeliverWorld): Scene {
   const s = scene(world);
   if (s.built) return s;
   s.built = true;
+  if (s.commits !== undefined) {
+    s.commits();
+    return s;
+  }
   const { commit, hashOf, setUpstream, setBranch } = history(world);
   commit('start', [], PROJECT);
   commit('theirs', ['start'], s.theirs);
@@ -108,11 +120,15 @@ const step = (world: DeliverWorld): MergedStep => {
 
 When('the commit is tested', async function () {
   const s = build(this);
+  delete s.refused;
   const { assembly, target, upstream, see } = history(this);
   see();
   const found = await checkUpstream(step(this), TARGET, { assembly, target, upstream, replay: s.replay });
-  if ('reason' in found) s.refused = found.reason;
-  else {
+  if ('reason' in found) {
+    s.refused = found.reason;
+    s.files = found.files;
+  } else {
+    s.moved = found.moved;
     s.tested = { base: found.base, commit: found.commit };
     assert.deepEqual(
       found.files,
@@ -130,7 +146,10 @@ When('the commit is tested', async function () {
 When('the branch is created', function () {
   const s = scene(this);
   const { assembly, target, upstream } = history(this);
-  const found = createUpstream(step(this), s.tested!, TARGET, { assembly, target, upstream, pull: s.pull });
+  const found = createUpstream(step(this), s.tested!, TARGET, {
+    ...{ assembly, target, upstream, pull: s.pull },
+    quote: (path) => `<${path}>`,
+  });
   if ('reason' in found) s.refused = found.reason;
   else {
     assert.deepEqual([found.branch, found.commit], ['fix-step', s.tested!.commit]);

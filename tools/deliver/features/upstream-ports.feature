@@ -59,6 +59,79 @@ Feature: The ports of the branch proposed to a maintainer, and their adapters (t
     Scenario: a git that cannot be run is a failure
       Then the paths read by a program that does not exist throw "git ls-tree did not assemble the commit to propose"
 
+  Rule: the assembly merges the lines of three contents, and nothing the target chose has a part in it
+
+    Scenario Outline: <case> (<adapter>)
+      Given the <adapter> history of a commit "start" that holds "README.md"
+      And the contents "<before>", "<after>" and "<theirs>" in its store
+      Then their merge is "<merged>"
+
+      Examples:
+        | adapter   | case                          | before    | after     | theirs    | merged    |
+        | in-memory | two lines apart               | a b c     | A b c     | a b C     | A b C     |
+        | git       | two lines apart               | a b c     | A b c     | a b C     | A b C     |
+        | in-memory | their line is the first one   | a b c     | a b C     | A b c     | A b C     |
+        | git       | their line is the first one   | a b c     | a b C     | A b c     | A b C     |
+        | in-memory | one line                      | a b c     | a B c     | a X c     | refused   |
+        | git       | one line                      | a b c     | a B c     | a X c     | refused   |
+        | in-memory | two lines that touch          | a b c d   | a B c d   | a b C d   | refused   |
+        | git       | two lines that touch          | a b c d   | a B c d   | a b C d   | refused   |
+        | git       | several lines at once         | a b c d e | A b C d E | X b Y d Z | refused   |
+        | git       | line ends of Windows          | a% b% c%  | A% b% c%  | a% b% C%  | A% b% C%  |
+        | git       | bytes that are no UTF-8       | ÿ b c     | A b c     | ÿ b é     | A b é     |
+        | git       | no line end at the end        | a b c~    | A b c~    | a b c d   | A b c d   |
+        | git       | a zero byte before            | 0 b c     | A b c     | 0 b C     | refused   |
+        | git       | a zero byte after             | a b c     | 0 b c     | a b C     | refused   |
+        | git       | a zero byte of the maintainer | a b c     | A b c     | a b 0     | refused   |
+
+    Scenario Outline: a target that chooses <choice> for its files changes nothing of a merge
+      Given a git target whose merged Build changes a file from "a b c d e" to "a B c d e", at the maintainer's "a b c d E"
+      And every commit and the checkout choose "<attributes>" for every file, by a program that leaves a trace
+      When the commit is tested
+      Then the file is proposed as "a B c d E", and nothing else is but the other file of the change
+      And the program of the target never ran
+      But a git that reads the choice of the target <control>
+
+      Examples:
+        | choice              | attributes        | control |
+        | a merge driver      | * merge=chosen    | runs it |
+        | the merge "union"   | * merge=union     | has no program to run |
+        | no merge at all     | * -merge          | has no program to run |
+        | a filter            | * filter=chosen   | runs it |
+        | a text conversion   | * diff=chosen     | runs it |
+
+    Scenario Outline: the merge "union" of a target does not settle a conflict (<attributes>)
+      Given a git target whose merged Build changes a file from "a b c" to "a B c", at the maintainer's "a X c"
+      And every commit and the checkout choose "<attributes>" for every file, by a program that leaves a trace
+      When the commit is tested
+      Then the proposal is refused for the file, which the maintainer changed too
+      And the program of the target never ran
+
+      Examples:
+        | attributes     |
+        | * merge=union  |
+        | * merge=chosen |
+
+    Scenario: an object git does not know is a failure that quotes nothing of git
+      Given the git history of a commit "start" that holds "README.md"
+      Then the text of an unknown object throws "git cat-file did not assemble the commit to propose"
+
+    Scenario Outline: a merge that <fails> is a failure, and no conflict
+      Given the git history of a commit "start" that holds "README.md"
+      And the contents "a b c", "A b c" and "a b C" in its store
+      Then their merge by a git that <fails> throws "git merge-file did not assemble the commit to propose"
+
+      Examples:
+        | fails                    |
+        | exits 128                |
+        | exits 255                |
+        | is killed                |
+
+    Scenario: the most conflicts git can count are still a conflict
+      Given the git history of a commit "start" that holds "README.md"
+      And the contents "a b c", "A b c" and "a b C" in its store
+      Then their merge by a git that exits 127 is "refused"
+
   Rule: the branch of the maintainer is read where it is now, without a remote and without moving a reference
 
     Scenario Outline: the maintainer moves (<adapter>)

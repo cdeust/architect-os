@@ -82,13 +82,6 @@ Feature: The branch proposed to a maintainer (tools/deliver/src/application/prop
       Then the proposal is refused: "l'étape ne change rien hors des chemins de la boucle"
       And nothing was written
 
-    Scenario: a file of the change is no longer the same at the maintainer's
-      Given an in-memory target whose merged Build changes "src/a.ts, src/b.ts"
-      And the maintainer has "src/b.ts"
-      When the commit is tested
-      Then the proposal is refused: "un fichier que l'étape change n'est pas le même chez le mainteneur"
-      And nothing was written
-
     Scenario Outline: the written commit holds other bytes at <path>
       Given an in-memory target whose merged Build changes "src/a.ts, steps/step/report.md"
       And the assembly adds "<path>" to what it writes

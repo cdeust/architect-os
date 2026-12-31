@@ -9,6 +9,8 @@ const sha1 = (bytes: Uint8Array | string): string => createHash('sha1').update(b
 export class InMemoryAssembly implements Assembly {
   /** Fault injection: a path the next commit holds besides what it is asked. */
   adding: string | undefined;
+  /** Fault injection: what every merge gives, whatever its sides. */
+  merging: string | undefined;
   /** The bytes of each object seen: a change names them by their digest. */
   private readonly objects = new Map<string, Uint8Array>();
 
@@ -27,6 +29,27 @@ export class InMemoryAssembly implements Assembly {
 
   paths(commit: string): readonly string[] {
     return [...this.tree(commit).keys()].sort();
+  }
+
+  /** Each side changed one run of lines: two runs apart, by a line at least, are both kept. */
+  merge(before: string, after: string, theirs: string): string | undefined {
+    if (this.merging !== undefined) return this.hold(Buffer.from(this.merging)).object;
+    const [base, ours, other] = [before, after, theirs].map((object) => linesOf(this.text(object)));
+    const [one, two] = [changedRun(base!, ours!), changedRun(base!, other!)];
+    const [first, last] = one.from < two.from ? [one, two] : [two, one];
+    if (last.from <= first.to) return undefined;
+    const lines = [
+      ...base!.slice(0, first.from),
+      ...first.lines,
+      ...base!.slice(first.to, last.from),
+      ...last.lines,
+      ...base!.slice(last.to),
+    ];
+    return this.hold(Buffer.from(lines.join(''), 'latin1')).object;
+  }
+
+  text(object: string): string {
+    return Buffer.from(this.objects.get(object)!).toString('latin1');
   }
 
   commit(request: CommitRequest): string {
@@ -55,4 +78,16 @@ export class InMemoryAssembly implements Assembly {
         .map(([key, bytes]) => [key.slice(prefix.length), this.hold(bytes)]),
     );
   }
+}
+
+const linesOf = (text: string): readonly string[] => text.split(/(?<=\n)/);
+
+/** The lines `[from, to[` of `base` that `side` replaces, by `lines`. */
+function changedRun(base: readonly string[], side: readonly string[]) {
+  const shorter = Math.min(base.length, side.length);
+  let from = 0;
+  while (from < shorter && base[from] === side[from]) from += 1;
+  let kept = 0;
+  while (kept < shorter - from && base.at(-1 - kept) === side.at(-1 - kept)) kept += 1;
+  return { from, to: base.length - kept, lines: side.slice(from, side.length - kept) };
 }

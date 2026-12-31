@@ -5,6 +5,7 @@ import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import {
   isStepName,
+  quoted,
   readIntentFile,
   loadIntentForm,
   IntentFileRefusal,
@@ -52,6 +53,7 @@ import { StreamProgress } from './infrastructure/stream-progress.js';
 import { TimerClock } from './infrastructure/timer-clock.js';
 import {
   parseUpstreamArguments,
+  upstreamLine,
   upstreamUsage,
   type CheckArguments,
   type CreateArguments,
@@ -332,11 +334,11 @@ export async function runUpstream(deps: UpstreamDependencies): Promise<number> {
   if (typeof act === 'string') return refuse(act);
   try {
     const result = await act();
-    stdout.write(`${JSON.stringify(result)}\n`);
-    const line = 'reason' in result ? result.reason : 'link' in result ? result.link : result.commit;
+    stdout.write(`${quoted(result)}\n`);
+    const line = upstreamLine(result);
     if (env['GITHUB_STEP_SUMMARY']) deps.appendText(env['GITHUB_STEP_SUMMARY'], `${asked.act}: ${line}\n`);
     if ('reason' in result) {
-      stderr.write(`stopped: ${result.reason}\n`);
+      stderr.write(`stopped: ${line}\n`);
       return 1;
     }
     if (env['GITHUB_OUTPUT'] && 'base' in result)
@@ -375,7 +377,7 @@ function createAct(deps: UpstreamDependencies, asked: CreateArguments, token: st
   const host = { names: ['PATH', 'GH_TOKEN', 'GITHUB_TOKEN'], env: deps.env };
   const pull = new GhPull(target.repository, asked.pull, deps.gh, worktree, host);
   const credential = { token, address: httpsAddress(target.repository) };
-  const ports = { ...upstreamPorts(deps, worktree, target, credential), pull };
+  const ports = { ...upstreamPorts(deps, worktree, target, credential), pull, quote: quoted };
   return createUpstream(step, asked, target, ports);
 }
 

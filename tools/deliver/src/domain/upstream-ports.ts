@@ -32,8 +32,16 @@ export interface CommitRequest {
   readonly datedAs: string;
 }
 
+/** The contents of files, by their objects. */
+export interface Contents {
+  /** The object of `theirs` with the difference from `before` to `after`; undefined when the two touch the same lines. */
+  merge(before: string, after: string, theirs: string): string | undefined;
+  /** The bytes of an object, a character each. */
+  text(object: string): string;
+}
+
 /** Reads and writes objects in the store of the target; no branch moves. */
-export interface Assembly {
+export interface Assembly extends Contents {
   /** Every path that differs between two commits, in the order of git. */
   changes(from: string, to: string): readonly TreeChange[];
   /** Every path of the tree of `commit` that is not a folder. */
@@ -71,11 +79,18 @@ export interface BuildPull {
   comment(text: string): void;
 }
 
+/** What no branch is proposed for; `files` are the paths a person has to look at, as git gives them. */
+export interface Refused {
+  readonly reason: UpstreamRefusal;
+  readonly files?: readonly string[];
+}
+
 /** Why no branch is proposed: a closed list of fixed strings, never a text read from a port. */
 export type UpstreamRefusal =
   | "l'étape ne change rien hors des chemins de la boucle"
   | 'le dépôt du mainteneur contient un des chemins de la boucle'
-  | "un fichier que l'étape change n'est pas le même chez le mainteneur"
+  | "le mainteneur a changé les mêmes lignes ou les mêmes fichiers que l'étape : voir docs/target.md, When the maintainer has moved"
+  | 'le mainteneur a déjà ce changement'
   | "le commit proposé n'est pas la différence relue, sans les chemins de la boucle"
   | "la base n'est pas un commit de la branche du mainteneur"
   | 'cette branche existe déjà avec un autre contenu'

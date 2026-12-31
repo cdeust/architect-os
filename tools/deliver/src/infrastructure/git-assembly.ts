@@ -31,6 +31,25 @@ export class GitAssembly implements Assembly {
     return this.run(['ls-tree', '-r', '-z', '--name-only', '--full-tree', commit]).split('\0').slice(0, -1);
   }
 
+  /**
+   * `git merge-file`, on the objects: it merges the lines of three contents and nothing else. No attribute is read, so no
+   * driver, no filter and no kind of merge the target chose has a part in it, and no file is written in the checkout.
+   * source: https://git-scm.com/docs/git-merge-file
+   */
+  merge(before: string, after: string, theirs: string): string | undefined {
+    // A content with a NUL has no lines: git tells it from an error by its words alone.
+    if ([before, after, theirs].some((object) => this.text(object).includes('\0'))) return undefined;
+    const finished = this.start(['merge-file', '--object-id', '--quiet', after, before, theirs]);
+    if (finished?.status === 0) return decoded(finished.out).trim();
+    // The number of conflicts, 127 at most.
+    if (finished !== undefined && finished.status <= 127) return undefined;
+    throw refusal('merge-file');
+  }
+
+  text(object: string): string {
+    return this.bytes(['cat-file', 'blob', object]).toString('latin1');
+  }
+
   commit({ parent, changes, message, author, datedAs }: CommitRequest): string {
     const tree = this.tree(parent, changes);
     // `format:` ends nothing by a line break, which would enter the date.
@@ -52,9 +71,10 @@ export class GitAssembly implements Assembly {
     try {
       const own = { GIT_INDEX_FILE: join(folder, 'index') };
       this.run(['read-tree', parent], own);
-      const entries = changes.map(
-        ({ path, after }) => `${after?.mode ?? 0} ${after?.object ?? ABSENT}\t${path}\0`,
-      );
+      // What is removed first: a file takes the place of a folder only once the folder is empty.
+      const entries = [...changes]
+        .sort((one, other) => Number(one.after !== undefined) - Number(other.after !== undefined))
+        .map(({ path, after }) => `${after?.mode ?? 0} ${after?.object ?? ABSENT}\t${path}\0`);
       this.run(['update-index', '-z', '--index-info'], own, entries.join(''));
       return this.run(['write-tree'], own).trim();
     } finally {
@@ -63,19 +83,27 @@ export class GitAssembly implements Assembly {
   }
 
   private run(args: readonly string[], own: Readonly<Record<string, string>> = {}, input?: string): string {
+    return decoded(this.bytes(args, own, input));
+  }
+
+  private bytes(args: readonly string[], own?: Readonly<Record<string, string>>, input?: string): Buffer {
+    const finished = this.start(args, own, input);
+    if (finished?.status !== 0) throw refusal(args[0]!);
+    return finished.out;
+  }
+
+  private start(args: readonly string[], own: Readonly<Record<string, string>> = {}, input?: string) {
     const environment = machineIndependentGitEnvironment(own);
-    const finished = runToEndBytes(
-      this.git,
-      [...closedGitOptions(), ...args],
-      this.checkout,
-      environment,
-      input,
-    );
-    if (finished?.status !== 0) throw new Error(`git ${args[0]} did not assemble the commit to propose`);
-    // Never substitute the bytes of a name that is not UTF-8: it would be another path.
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(finished.out);
+    return runToEndBytes(this.git, [...closedGitOptions(), ...args], this.checkout, environment, input);
   }
 }
+
+const refusal = (command: string): Error =>
+  new Error(`git ${command} did not assemble the commit to propose`);
+
+/** Never substitute the bytes of a name that is not UTF-8: it would be another path. */
+const decoded = (bytes: Buffer): string =>
+  new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
 
 /** The object git writes for a side that holds nothing. */
 const ABSENT = '0'.repeat(40);

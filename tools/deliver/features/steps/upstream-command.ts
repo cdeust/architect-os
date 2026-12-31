@@ -31,6 +31,10 @@ export interface Scene {
   description: Record<string, unknown> | undefined;
   /** What the merge of the Build changes besides the source. */
   readonly merged: Record<string, string | undefined>;
+  /** What the maintainer and the target share, besides the source. */
+  readonly shared: Record<string, string>;
+  /** What the maintainer changed since. */
+  readonly moved: Record<string, string>;
   /** How the description is written. */
   encoding: 'utf8' | 'latin1';
   checkPasses: boolean;
@@ -118,6 +122,8 @@ Given(
       answers: join(root, 'answers.json'),
       description: describedTarget(),
       merged: { [path]: 'fixed\n', 'steps/step/report.md': 'report\n', [INTENT]: intentText() },
+      shared: {},
+      moved: { 'theirs.md': 'theirs\n' },
       encoding: 'utf8',
       checkPasses: true,
       played: [],
@@ -177,7 +183,7 @@ export function build(world: DeliverWorld): GitHistory {
   const s = scene(world);
   if (s.built) return h;
   s.built = true;
-  const { writer, work, git, commit, record, setUpstream, hashOf } = h;
+  const { writer, work, git, put, record, setUpstream, hashOf } = h;
   const over = (
     parent: string | undefined,
     label: string,
@@ -195,8 +201,12 @@ export function build(world: DeliverWorld): GitHistory {
     }
     record(label);
   };
-  over(undefined, 'start', { 'src/fix.ts': 'broken\n', '.github/workflows/theirs.yml': 'on: push\n' });
-  commit('theirs', ['start'], ['theirs.md']);
+  over(undefined, 'start', {
+    'src/fix.ts': 'broken\n',
+    '.github/workflows/theirs.yml': 'on: push\n',
+    ...s.shared,
+  });
+  put('theirs', ['start'], s.moved);
   setUpstream('theirs');
   const description =
     s.description === undefined ? undefined : Buffer.from(JSON.stringify(s.description), s.encoding);
