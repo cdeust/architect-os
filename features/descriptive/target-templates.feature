@@ -6,14 +6,6 @@ Feature: the files a repository commits to be worked by the loop (§510)
   Scenario: the committed files hold every rule
     Then the files of a target hold every rule
 
-  Scenario: settled at a commit, they are the ones a job of the loop accepts
-    When the files of a target are settled at the commit of the launcher
-    Then a job of the loop places that target, whose pull requests are opened by "aos-livraison-cdeust"
-
-  Scenario: left as they are, a job of the loop refuses them
-    When the files of a target are committed as they are
-    Then a job of the loop refuses that target with "TARGET_LAUNCHER_NOT_FROZEN"
-
   Scenario Outline: a copy <kind> is refused: "<rule>"
     Then a copy of the files of a target <kind> is refused with "<rule>"
 

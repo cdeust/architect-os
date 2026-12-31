@@ -5,7 +5,17 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { admittedEnvironment } from './admitted-environment.js';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+
+/**
+ * The commit of this checkout, the one a target calls the loop at. Read by the scenario that needs it, never when a file
+ * of steps loads: the copy of the mutation run loads them all and is no Git checkout.
+ */
+export const launcherCommit = () =>
+  execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
 
 export const FOREIGN = 'someone/snakes';
 export const FOREIGN_BRANCH = 'aos';

@@ -26,6 +26,7 @@ import {
   foreignDescription,
   foreignTarget,
   foreignTree,
+  launcherCommit,
   type ForeignTarget,
 } from '../support/foreign-target.js';
 import type { ArchitectWorld } from '../support/world.js';
@@ -58,7 +59,6 @@ After(function (this: ArchitectWorld) {
     if (folder) rmSync(folder, { recursive: true, force: true });
 });
 
-const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
 const script = (name: string, args: string[], env: Record<string, string | undefined>): Ended =>
   spawnSync(process.execPath, ['--import', 'tsx', join(ROOT, 'scripts', name), ...args], {
     cwd: ROOT,
@@ -136,6 +136,7 @@ Given('a command of the target prints an order to the runner', function () {
 function placed(found: Scene): ForeignTarget {
   const { commands, environment } = found;
   const declared = commands && { prepare: { environment: environment.replace('${temp}', '/tmp'), commands } };
+  const head = launcherCommit();
   const target = foreignTarget(foreignTree(head, { ...foreignDescription(), ...declared }), head);
   const { status, stderr } = script('place-target.mjs', [], target.env);
   assert.deepEqual([status, stderr], [0, '']);

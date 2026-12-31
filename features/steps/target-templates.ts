@@ -2,14 +2,14 @@
 // default branch to be worked by the loop, each rule with the edits a person could make against it.
 import { After } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { parseDeliveryTarget, requiredStepChecks } from '@architect-os/sandbox/delivery-target';
 import { ERROR_BASE_PATH, readErrorBase } from '../../packages/sandbox/src/error-base.js';
 import { loopPathOf, loopPaths } from '../../tools/deliver/src/domain/loop-paths.js';
-import { foreignTarget, type ForeignTarget } from '../support/foreign-target.js';
+import { foreignTarget, launcherCommit, type ForeignTarget } from '../support/foreign-target.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { ROOT, stored, Then, When } from './helpers.js';
 
@@ -258,15 +258,17 @@ After(function (this: ArchitectWorld) {
   if (this.state['settled target']) rmSync(targets(this).temp, { recursive: true, force: true });
 });
 
-const head = () => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
 function commit(world: ArchitectWorld, files: Files): void {
   const { repository, destination } = targetOf(files);
-  world.state['settled target'] = foreignTarget(files, head(), repository);
+  world.state['settled target'] = foreignTarget(files, launcherCommit(), repository);
   assert.equal(destination, 'aos', 'the default branch the scenario commits on');
 }
 
 When('the files of a target are settled at the commit of the launcher', function () {
-  const settled = Object.entries(templates()).map(([path, text]) => [path, text.replaceAll(PLACE, head())]);
+  const settled = Object.entries(templates()).map(([path, text]) => [
+    path,
+    text.replaceAll(PLACE, launcherCommit()),
+  ]);
   commit(this, Object.fromEntries(settled) as Files);
 });
 When('the files of a target are committed as they are', function () {

@@ -1,16 +1,15 @@
 // The run of features/repository/hosted-passes-target.feature: a repository the loop does not own, whose three approved
 // documents were proposed by the scripts of the launcher, then merged one after the other.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
 import { create } from '../../packages/sandbox/features/steps/bound-run.js';
-import { foreignDescription, foreignTree } from '../support/foreign-target.js';
+import { foreignDescription, foreignTree, launcherCommit } from '../support/foreign-target.js';
 import type { ApprovedPlan } from './approved-plan.js';
-import { Given, ROOT, Then } from './helpers.js';
+import { Given, Then } from './helpers.js';
 import { changePlan, STEP, type Described } from './hosted-passes-plan.js';
 import {
   hosted,
@@ -111,7 +110,7 @@ Given('a target in Python whose intent, Spec and Plan were proposed and merged',
   const lab = realpathSync(mkdtempSync(join(tmpdir(), 'hosted-target-')));
   this.cleanups.push(() => rmSync(lab, { recursive: true, force: true }));
   const target = describe(join(lab, 'aos-environment'));
-  const launcher = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+  const launcher = launcherCommit();
   const opened = { lab, target, destination: openTarget(lab, launcher, target) };
   const run = { ...opened, placed: installTarget(opened, launcher) };
   const { accepted, stages } = await changePlan(target);

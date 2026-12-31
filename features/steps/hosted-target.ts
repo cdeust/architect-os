@@ -12,6 +12,7 @@ import {
   foreignDescription,
   foreignTarget,
   foreignTree,
+  launcherCommit,
   type ForeignTarget,
 } from '../support/foreign-target.js';
 import { admittedEnvironment } from '../support/admitted-environment.js';
@@ -21,7 +22,6 @@ import { Given, ROOT, Then, When } from './helpers.js';
 
 const TARGET = '.aos/target.json';
 const LEDGER = 'reflection/errors.json';
-const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
 const OTHER = 'a'.repeat(40);
 
 interface Scene {
@@ -97,7 +97,7 @@ const BROKEN: Record<string, (scene: Scene) => void> = {
 Given('a repository in Python that calls the loop from its default branch', function () {
   scenes.set(this, {
     files: {
-      ...foreignTree(head),
+      ...foreignTree(launcherCommit()),
       'snakes/__init__.py': 'raise SystemExit("the code of the target ran")\n',
       '.gitattributes': '* filter=theirs\n',
     },
@@ -113,7 +113,7 @@ Given(/^in this target, (.+)$/, function (kind: string) {
 
 When('a hosted job places its target', function () {
   const current = scene(this);
-  current.target = foreignTarget(current.files, head);
+  current.target = foreignTarget(current.files, launcherCommit());
   current.before?.(current.target);
   const output = join(current.target.temp, 'output');
   current.ended = place({ ...current.target.env, GITHUB_OUTPUT: output, ...current.env });
@@ -180,7 +180,7 @@ When("a hosted job of the launcher's repository places its target", function () 
 });
 
 When("a hosted job of the launcher's repository names a launcher", function () {
-  scenes.set(this, { files: {}, env: {}, ended: place({ ...own(NOWHERE), AOS_LAUNCHER: head }) });
+  scenes.set(this, { files: {}, env: {}, ended: place({ ...own(NOWHERE), AOS_LAUNCHER: launcherCommit() }) });
 });
 
 Then('nothing is placed and the job works on the launcher', async function () {
