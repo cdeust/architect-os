@@ -11,7 +11,14 @@ import { prepareProject } from '../../src/infrastructure/project-preparation.js'
 import { WorktreeReplay } from '../../src/infrastructure/worktree-replay.js';
 import { temporaryDirectory } from './fixtures.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
-import { list, real, startHistory, UNKNOWN_COMMIT, type GitHistory } from './upstream-history.js';
+import {
+  list,
+  real,
+  shareEntries,
+  startHistory,
+  UNKNOWN_COMMIT,
+  type GitHistory,
+} from './upstream-history.js';
 
 // The checks replayed on the commit to propose: the worktree of a real repository, and the in-memory double.
 
@@ -128,11 +135,20 @@ Given('the worktree holds the ignored file {string}', function (path: string) {
   writeFileSync(join(work, path), 'ignored\n');
 });
 
+Given('that commit has a submodule {string} at {string}', function (path: string, label: string) {
+  const h = real(this);
+  shareEntries(h, 'composed', 'proposed', `160000 commit ${h.hashOf(label)}\t${path}\0`);
+  replayScene(this).commit = h.hashOf('composed');
+});
+
 const environmentOf = ({ temp }: ReplayScene): string => join(temp, 'environment');
 
 Given('the project is prepared by {string}', function (line: string) {
   const s = replayScene(this);
-  const filled = line.replaceAll('ENVIRONMENT', environmentOf(s));
+  const filled = line
+    .replaceAll('ENVIRONMENT', environmentOf(s))
+    .replace('REMOTE', real(this).remote)
+    .replace('COMMIT', 'git -c user.name=x -c user.email=x@example.invalid commit -q -m own');
   s.commands.push(filled.startsWith('/no/such') ? [filled] : ['sh', '-c', filled]);
   s.replay = replayOf(real(this), s, this.state['left'] as string, {
     environment: environmentOf(s),

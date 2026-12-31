@@ -23,7 +23,7 @@ export interface PreparationPlace {
  * the checks again on the commit to propose: the same commands, told the same, judged by the same rules
  * (docs/design/journal/510.md). They are code we did not write, outside any sandbox: the job that plays them holds no
  * secret, and what they are told is this list. What they change in a file of the project would be tested and be in no
- * commit: it is refused.
+ * commit we propose, even when they commit it themselves: it is refused.
  */
 export async function prepareProject(
   { commands, environment }: Preparation,
@@ -32,6 +32,8 @@ export async function prepareProject(
   const own = mkdtempSync(join(temp, 'prepare-'));
   const [home, tmp, log] = [join(own, 'home'), join(own, 'tmp'), join(own, 'log')];
   for (const folder of [home, tmp]) mkdirSync(folder);
+  const reader = new ProjectReader(git, root, join(own, 'index'));
+  const commit = reader.commit();
   const told = { PATH: MACHINE_PATH, HOME: home, TMPDIR: tmp, LANG: 'C.UTF-8', CI: 'true' };
   for (const command of commands) {
     const [program, ...args] = command as [string, ...string[]];
@@ -42,7 +44,39 @@ export async function prepareProject(
   }
   if (!lstatSync(environment, { throwIfNoEntry: false })?.isDirectory())
     throw new Error('TARGET_ENVIRONMENT_ABSENT');
-  const compare = [...closedGitOptions(), 'diff', '--name-only', 'HEAD', '--'];
-  const changed = runToEnd(git, compare, root, machineIndependentGitEnvironment());
-  if (changed?.status !== 0 || changed.out !== '') throw new Error('TARGET_PREPARATION_CHANGED_FILES');
+  if (reader.changedSince(commit)) throw new Error('TARGET_PREPARATION_CHANGED_FILES');
+}
+
+/**
+ * What git says of the project, by an index of its own: the commands can write the one of the checkout, and mark there a
+ * file they changed as unchanged. This one knows nothing of the files, so git reads every one of them again.
+ */
+class ProjectReader {
+  constructor(
+    private readonly git: string,
+    private readonly root: string,
+    private readonly index: string,
+  ) {}
+
+  /** The commit the project is at. */
+  commit(): string {
+    return this.read(['rev-parse', 'HEAD']).trim();
+  }
+
+  /**
+   * The project is at another commit, or a file it follows is not the one of that commit. A submodule is judged by the
+   * commit it is at; the closed options would ignore it.
+   */
+  changedSince(commit: string): boolean {
+    this.read(['read-tree', commit]);
+    const files = this.read(['diff', '--name-only', '--ignore-submodules=dirty', commit, '--']);
+    return files !== '' || this.commit() !== commit;
+  }
+
+  private read(args: readonly string[]): string {
+    const environment = machineIndependentGitEnvironment({ GIT_INDEX_FILE: this.index });
+    const finished = runToEnd(this.git, [...closedGitOptions(), ...args], this.root, environment);
+    if (finished?.status !== 0) throw new Error('TARGET_CHECKOUT_UNREADABLE');
+    return finished.out;
+  }
 }

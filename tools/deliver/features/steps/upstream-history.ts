@@ -60,8 +60,8 @@ export interface GitHistory extends History {
   git(cwd: string, ...args: string[]): string;
   /** Commits what `writer` holds, and gives it to the target unless the maintainer alone has it. */
   record(label: string, alone?: 'alone'): void;
-  /** The commit bears the label, and the target holds it. */
-  share(label: string, hash: string): void;
+  /** The commit bears the label, and the target holds it unless the maintainer alone has it. */
+  share(label: string, hash: string, alone?: 'alone'): void;
 }
 
 const contentsOf = (label: string, edits: Edits): Contents =>
@@ -118,8 +118,9 @@ function gitHistory(world: DeliverWorld): GitHistory {
   const give = (to: string, branch: string, hash: string): void =>
     void git(writer, 'push', '--quiet', '--force', to, `${hash}:refs/heads/${branch}`);
   const see = (): void => void git(work, 'fetch', '--quiet', 'target');
-  const share = (label: string, hash: string): void => {
+  const share: GitHistory['share'] = (label, hash, alone) => {
     hashes.set(label, hash);
+    if (alone) return;
     give(remote, `commit-${label}`, hash);
     see();
   };
@@ -127,9 +128,7 @@ function gitHistory(world: DeliverWorld): GitHistory {
     clock += 60;
     git(writer, 'add', '--all');
     git(writer, 'commit', '--quiet', '--allow-empty', '--message', label);
-    const hash = git(writer, 'rev-parse', 'HEAD').trim();
-    if (alone) hashes.set(label, hash);
-    else share(label, hash);
+    share(label, git(writer, 'rev-parse', 'HEAD').trim(), alone);
   };
   const put: History['put'] = (label, [parent, ...others], contents) => {
     if (parent !== undefined) git(writer, 'checkout', '--quiet', '--detach', hashOf(parent));
@@ -216,6 +215,26 @@ export const double = (world: DeliverWorld): InMemoryHistory => world.state['his
 export const startHistory = (world: DeliverWorld, adapter: string): void => {
   world.state['history'] = adapter === 'git' ? gitHistory(world) : inMemoryHistory();
 };
+
+/**
+ * A commit over `parent` whose tree holds these entries too, as `ls-tree -z` writes them, a character a byte. The objects
+ * of git take what the file system of the writer refuses, and a submodule nobody cloned.
+ */
+export function shareEntries(
+  { git, writer, hashOf, share }: GitHistory,
+  label: string,
+  parent: string,
+  entries: string,
+  alone?: 'alone',
+): void {
+  const file = join(writer, '.git', 'entries');
+  writeFileSync(file, git(writer, 'ls-tree', '-z', hashOf(parent)) + entries, 'latin1');
+  const written = runToEndBytes('sh', ['-c', `git mktree -z --missing < '${file}'`], writer, {
+    PATH: process.env['PATH'] ?? '',
+  });
+  const tree = written!.out.toString().trim();
+  share(label, git(writer, 'commit-tree', '-p', hashOf(parent), '-m', label, tree).trim(), alone);
+}
 
 /** An executable file, in the worktree of the writer. */
 export function writeExecutable(path: string): void {

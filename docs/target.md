@@ -108,7 +108,7 @@ The files of the target are text the loop did not write. Its code runs in three 
 - **The sandbox of the checks and of the sessions**, in the Build.
 - **`upstream / check`**, which plays the same `prepare`, then the checks, on the commit for the maintainer.
 
-Both preparations are one code and follow the same rules. A command that fails stops the job (`TARGET_PREPARATION_FAILED`), so does an environment that is not there at the end (`TARGET_ENVIRONMENT_ABSENT`), and so does a command that changes a file the project follows (`TARGET_PREPARATION_CHANGED_FILES`): that change would be tested and be in no commit.
+Both preparations are one code and follow the same rules. A command that fails stops the job (`TARGET_PREPARATION_FAILED`), so does an environment that is not there at the end (`TARGET_ENVIRONMENT_ABSENT`), and so does a command that changes a file the project follows, makes a commit, or puts a submodule at another commit (`TARGET_PREPARATION_CHANGED_FILES`): that change would be tested and be in no commit we propose. The files a command adds beside them are left alone.
 
 In all three places the files are the bytes Git stores. The loop reads no `.gitattributes`: a file you see with the line ends of Windows can have others there, and a file kept by Git LFS is its pointer.
 

@@ -148,6 +148,23 @@ Feature: The checks replayed on the commit proposed to a maintainer (tools/deliv
         | a command cannot be found                  | /no/such/program                           | TARGET_PREPARATION_FAILED        |
         | a command changes a file of the project    | mkdir ENVIRONMENT; echo changed >> README.md | TARGET_PREPARATION_CHANGED_FILES |
         | a command removes a file of the project    | mkdir ENVIRONMENT; rm README.md            | TARGET_PREPARATION_CHANGED_FILES |
+        | a command commits the change it makes      | mkdir ENVIRONMENT; echo changed >> README.md; COMMIT -a | TARGET_PREPARATION_CHANGED_FILES |
+        | a command commits a file it adds           | mkdir ENVIRONMENT; echo new > new.md; git add new.md; COMMIT | TARGET_PREPARATION_CHANGED_FILES |
+        | a command hides its change from the index  | mkdir ENVIRONMENT; git update-index --assume-unchanged README.md; echo changed >> README.md | TARGET_PREPARATION_CHANGED_FILES |
+
+    Scenario: a submodule the commands bring at its commit, and build in, is not a change
+      Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
+      And that commit has a submodule "sub" at "proposed"
+      And the project is prepared by "mkdir ENVIRONMENT; git init -q sub; git -C sub fetch -q REMOTE commit-proposed; git -C sub checkout -q FETCH_HEAD; echo built > sub/built"
+      When the checks "one" are replayed
+      Then the replayed checks are "one passed"
+
+    Scenario: a submodule the commands put at another commit is a change
+      Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
+      And that commit has a submodule "sub" at "proposed"
+      And the project is prepared by "mkdir ENVIRONMENT; git init -q sub; git -C sub fetch -q REMOTE commit-merged; git -C sub checkout -q FETCH_HEAD"
+      Then the replay of "one" throws "TARGET_PREPARATION_CHANGED_FILES"
+      And no check was played on it
 
     Scenario: a command after one that failed is not played
       Given the worktree replay of a commit to propose without "steps/step/report.md", on a branch
@@ -168,8 +185,8 @@ Feature: The checks replayed on the commit proposed to a maintainer (tools/deliv
         | a file  | touch ENVIRONMENT        |
         | a link  | ln -s /tmp ENVIRONMENT   |
 
-    Scenario Outline: the preparation ends when git cannot say what it changed: <case>
-      Then the preparation of <case> throws "TARGET_PREPARATION_CHANGED_FILES"
+    Scenario Outline: nothing is prepared when git cannot say where the project is: <case>
+      Then the preparation of <case> throws "TARGET_CHECKOUT_UNREADABLE"
 
       Examples:
         | case                                         |
