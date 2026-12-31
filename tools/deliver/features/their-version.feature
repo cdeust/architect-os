@@ -61,10 +61,15 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
       Then the proposal is refused: "le mainteneur a déjà ce changement"
       And nothing was written
 
-    Scenario: a folder that becomes a file, and a file that becomes a folder
-      Given a git target whose merged Build turns the folder "old" into a file and the file "one" into a folder
+    Scenario Outline: a folder that becomes a file, and a file that becomes a folder (<adapter>)
+      Given a <adapter> target whose merged Build turns the folder "old" into a file and the file "one" into a folder
       When the commit is tested
-      Then the tested commit changes "old, old/a.ts, one, one/b.ts" on "theirs"
+      Then the proposal changes "old, old/a.ts, one, one/b.ts" alone
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | git       |
 
   Rule: a conflict is refused by name, with the files a person has to look at, and nothing is written
 
@@ -92,6 +97,7 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
         | git       | both changed what is no text                   | bytes: a    | bytes: b    | bytes: c    |
         | git       | the step made it a text, and they changed it   | bytes: a    | b           | bytes: c    |
         | git       | they made it a link                            | a b c       | a B c       | link: a     |
+        | git       | they made it a link, the step an executable    | a b c       | x: a b c    | link: a     |
         | git       | the step made it a link, and they changed it   | a b c       | link: a     | a b C       |
         | git       | it was a link, and both changed it             | link: a     | b c d       | c d e       |
         | git       | the lines of a file without its last line end  | a b c~      | a b D~      | a b E~      |
@@ -125,6 +131,16 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
         | in-memory | a file   | src/new      | src/new/a.ts |
         | git       | a file   | src/new      | src/new/a.ts |
 
+    Scenario Outline: a file the change removes is already gone where the maintainer made a folder of it (<adapter>)
+      Given a <adapter> target whose merged Build removes "src/file.ts", of which the maintainer made a folder
+      When the commit is tested
+      Then only the other file of the change is proposed
+
+      Examples:
+        | adapter   |
+        | in-memory |
+        | git       |
+
     Scenario: a file of theirs whose name begins like one of the change is in the way of nothing
       Given an in-memory target whose merged Build adds "src/new", and a maintainer who added "src/newer"
       When the commit is tested
@@ -143,6 +159,12 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
         | a reviewed line twice             | a B B c d E   |
         | their version alone               | a b c d E     |
         | the reviewed version alone        | a B c d e     |
+
+    Scenario: a merge that brings the letters of a reviewed line in another order is not the reviewed change
+      Given an in-memory target whose merged Build changes a file from "a b c d e" to "a Bxy c d e", at the maintainer's "a b c d E"
+      And the merge of the assembly gives "a Byx c d E"
+      When the commit is tested
+      Then the proposal is refused for the file, which the maintainer changed too
 
   Rule: a run played again starts from the branch of the maintainer as it is then
 
@@ -173,13 +195,14 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
 
     Scenario: the link says which files to read again
       Given an in-memory target whose merged Build changes a file from "a b c d e" to "a B c d e", at the maintainer's "a b c d E"
+      And the maintainer changed the other file as the Build did
       When the commit is tested
       And the branch is created
       Then the conversation of the Build says once:
         """
         The branch `fix-step` holds this change alone, on `master` of maintainer/project. [Open the pull request](https://github.com/maintainer/project/compare/master...operator:fix-step?quick_pull=1&title=Fix%20%28all%29%20the%20%22parser%22%20%26%20co): you write its text, and the maintainer decides.
 
-        The maintainer's branch no longer held the version of these files that was reviewed: `<src/file.ts>`. The reviewed difference was put on their version without a conflict, and the checks passed on the result. Read them on the branch before you open the pull request.
+        The maintainer's branch no longer held the version of these files that was reviewed: `<src/file.ts>`, `<src/other.ts>`. The reviewed difference was put on their version without a conflict, and the checks passed on the result. Read them on the branch before you open the pull request.
         """
 
   Rule: a generated file is judged by the check that generates it again

@@ -60,7 +60,7 @@ function startScene(world: DeliverWorld, adapter: string, { start, theirs, befor
       const { attributes } = scene(world);
       const chosen = attributes === undefined ? {} : { '.gitattributes': attributes };
       put('start', [], { 'README.md': 'project\n', ...chosen, ...start });
-      put('theirs', ['start'], theirs);
+      put('theirs', ['start'], { ...theirs, ...scene(world).alsoTheirs });
       setUpstream('theirs');
       put('before', ['start'], { '.aos/target.json': '{}\n', ...before });
       put('after', ['before'], { 'steps/step/report.md': 'report\n', ...after });
@@ -89,9 +89,9 @@ Given(
 );
 
 Given(
-  'a git target whose merged Build turns the folder {string} into a file and the file {string} into a folder',
-  function (folder: string, file: string) {
-    startScene(this, 'git', {
+  /^an? (in-memory|git) target whose merged Build turns the folder "([^"]*)" into a file and the file "([^"]*)" into a folder$/,
+  function (this: DeliverWorld, adapter: string, folder: string, file: string) {
+    startScene(this, adapter, {
       start: { [`${folder}/a.ts`]: 'a\n', [file]: 'b\n' },
       theirs: { 'docs/theirs.md': 'theirs\n' },
       after: { [`${folder}/a.ts`]: undefined, [folder]: 'a\n', [file]: undefined, [`${file}/b.ts`]: 'b\n' },
@@ -122,6 +122,21 @@ Given(
     startScene(this, adapter, { theirs: { [theirs]: 'theirs\n' }, after: { [added]: 'a\n' } });
   },
 );
+
+Given(
+  /^an? (in-memory|git) target whose merged Build removes "([^"]*)", of which the maintainer made a folder$/,
+  function (this: DeliverWorld, adapter: string, path: string) {
+    startScene(this, adapter, {
+      start: { [path]: 'a\n', [OTHER]: 'other\n' },
+      theirs: { [path]: undefined, [`${path}/a.ts`]: 'theirs\n' },
+      after: { [path]: undefined, [OTHER]: 'changed\n' },
+    });
+  },
+);
+
+Given('the maintainer changed the other file as the Build did', function () {
+  scene(this).alsoTheirs = { [OTHER]: 'changed\n' };
+});
 
 Given('the merge of the assembly gives {string}', function (words: string) {
   double(this).assembly.merging = content(words) as string;

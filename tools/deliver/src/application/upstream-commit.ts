@@ -41,11 +41,12 @@ function changesOn(
   const apart = new Map(assembly.changes(base, before).map((change) => [change.path, change.before]));
   const moved = pathsOf(reviewed).filter((path) => apart.has(path));
   const blocked = new Set(obstructed(reviewed, theirs));
-  const changes = reviewed.map((change) =>
-    blocked.has(change.path)
-      ? undefined
-      : onTheirVersion(change, apart.has(change.path) ? apart.get(change.path) : change.before, assembly),
-  );
+  const changes = reviewed.map((change) => {
+    const { path } = change;
+    const held = apart.has(path) ? apart.get(path) : change.before;
+    const put = blocked.has(path) ? undefined : onTheirVersion(change, held, assembly);
+    return put && { path, before: held, after: put.after };
+  });
   const files = pathsOf(reviewed.filter((_, at) => changes[at] === undefined));
   if (files.length > 0) return { reason: CONFLICT, files };
   const left = (changes as readonly TreeChange[]).filter(

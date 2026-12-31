@@ -17,6 +17,7 @@ import {
   startHistory,
   UNKNOWN_COMMIT,
   UPSTREAM_BRANCH,
+  type Contents,
 } from './upstream-history.js';
 
 // The two acts of a proposed branch, over a target and a maintainer of real repositories, or their doubles.
@@ -46,6 +47,8 @@ export interface Scene {
   /** The history of a scenario that says what the files hold, in place of the one of the names above. */
   /** The attributes every commit holds, for the scenarios that choose some. */
   attributes?: string;
+  /** What the maintainer changed besides, for the scenarios that say so. */
+  alsoTheirs?: Contents;
   commits?: () => void;
   built: boolean;
   tested?: TestedCommit;
