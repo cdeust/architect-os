@@ -91,7 +91,9 @@ Then('a Build session plays each call of the model and keeps its report', async 
   const missing = (s.host.sent[2]!.input.at(-1) as { output: string }).output;
   assert.match(missing, /^Error: ENOENT/);
   const brief = { role: 'user', content: [{ type: 'input_text', text: 'The brief' }] };
+  const rules = { role: 'developer', content: [{ type: 'input_text', text: 'Trusted prompt' }] };
   assert.deepEqual(s.host.sent[2]!.input, [
+    rules,
     brief,
     ...both,
     news('c1', edited),
@@ -100,8 +102,8 @@ Then('a Build session plays each call of the model and keeps its report', async 
     news('c3', missing),
   ]);
   const { input, tools, ...rest } = s.host.sent[0]!;
-  assert.deepEqual(input, [brief]);
-  assert.deepEqual(rest, { model: ASTRA, instructions: 'Trusted prompt', reasoning: { effort: 'high' } });
+  assert.deepEqual(input, [rules, brief]);
+  assert.deepEqual(rest, { model: ASTRA, reasoning: { effort: 'high' } });
   assert.deepEqual(tools, offeredTools(s.place.readLauncher('profiles/builder.json')));
   assert.deepEqual(
     s.host.asked.map(({ seconds }) => seconds),
@@ -151,7 +153,7 @@ Then('a compaction is a request of the session like the others', async function 
   const read: Reply = () => [calls('c1', 'read', { path: 'a.ts', offset: null })];
   // Only the second input is past what the model accepts.
   const s = stage(this, [read, summary, () => [says('Done.')]], {
-    size: ({ input }) => (input.length === 3 && s.host.sent.length === 1 ? 101 : 10),
+    size: ({ input }) => (input.length === 4 && s.host.sent.length === 1 ? 101 : 10),
   });
   const { receipts, sessionId, measure } = await s.agent.play(s.build(), s.place);
   assert.deepEqual([sessionId, receipts.length, measure.turns], ['resp_3', 3, 3]);
@@ -209,9 +211,9 @@ Then('a Review session gives the verdict of its last message', async function ()
   assert.deepEqual(outcome.measure.structuredOutput, verdict);
   assert.equal(outcome.measure.report, text);
   assert.deepEqual(outcome.measure.models, [SOL]);
-  const { instructions, text: format, tools } = s.host.sent[0]!;
+  const { input, text: format, tools } = s.host.sent[0]!;
   assert.equal(
-    instructions,
+    (input[0] as { content: { text: string }[] }).content[0]!.text,
     `Trusted prompt\n\nEnd with one JSON object, the verdict, matching this schema.\n${verdictJsonSchema()}`,
   );
   assert.deepEqual(format, { format: { type: 'json_object' } });
@@ -264,9 +266,9 @@ Then(
     );
     // The model reads its own answer again, then what is wrong with it.
     const asked = s.host.sent[3]!.input as { content?: { text: string }[] }[];
-    assert.equal(asked.length, 7);
-    assert.deepEqual([asked[1], asked[3], asked[5]], wrong);
-    const said = [2, 4, 6].map((at) => asked[at]!.content![0]!.text);
+    assert.equal(asked.length, 8);
+    assert.deepEqual([asked[2], asked[4], asked[6]], wrong);
+    const said = [3, 5, 7].map((at) => asked[at]!.content![0]!.text);
     for (const [i, part] of [/not valid JSON/, /extra/, /JSON/].entries()) {
       assert.match(said[i]!, /^This is not the verdict:\n/);
       assert.match(said[i]!, part);

@@ -136,7 +136,7 @@ async function session() {
   assert.deepEqual(checked.measure.structuredOutput, verdict);
   assert.deepEqual([built.sessionId, checked.sessionId], ['resp_2', 'resp_5']);
   // The second request gives back what the first one answered, as it came, with what the tools said.
-  const [, first, second, ...outputs] = answers[1].input;
+  const [, , first, second, ...outputs] = answers[1].input;
   assert.deepEqual([first, second], work.slice(0, 2));
   assert.deepEqual(outputs[0], work[2]);
   assert.match(outputs.at(-1).output, /^\[exit code 0\]\n M packages.*\n\?\? docs\/\n$/);

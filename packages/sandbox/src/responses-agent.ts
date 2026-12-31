@@ -8,8 +8,8 @@ import { SandboxError } from './port.js';
 import {
   conversation,
   finalText,
+  messageTo,
   refuses,
-  userMessage,
   type ModelAnswer,
   type ResponsesHost,
 } from './responses-conversation.js';
@@ -170,21 +170,21 @@ async function playResponses(
   }
 
   try {
+    const rules =
+      schema === undefined
+        ? systemPrompt
+        : `${systemPrompt}\n\nEnd with one JSON object, the verdict, matching this schema.\n${schema}`;
     const fields = {
       model,
-      instructions:
-        schema === undefined
-          ? systemPrompt
-          : `${systemPrompt}\n\nEnd with one JSON object, the verdict, matching this schema.\n${schema}`,
       tools: offeredTools(place.readLauncher(`profiles/${profile}.json`)),
       reasoning: { effort: config.effort },
       ...(schema !== undefined && { text: { format: { type: 'json_object' as const } } }),
     };
     await withTools(place, { profile, cwd: worktree }, limit, async (call) => {
-      const ask = conversation(host, fields, config.limitSeconds, limit, record, (answer) =>
+      const ask = conversation(host, fields, rules, config.limitSeconds, limit, record, (answer) =>
         answered(answer, 'served'),
       );
-      let news: unknown[] = [userMessage(brief)];
+      let news: unknown[] = [messageTo('user', brief)];
       for (;;) {
         const answer = await ask(news).catch((error: Error) => {
           const refusal = stops.get(error.message);
@@ -204,7 +204,7 @@ async function playResponses(
             answered(answer, 'invalid');
             const again = `This is not the verdict:\n${given.wrong}\nEnd with the JSON object alone, matching the schema.`;
             keep({ type: 'user', output: again });
-            news = [userMessage(again)];
+            news = [messageTo('user', again)];
             continue;
           }
           if (given && 'verdict' in given) structuredOutput = given.verdict;

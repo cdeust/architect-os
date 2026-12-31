@@ -91,7 +91,6 @@ export async function responsesHostContract(
 ) {
   const fields: TurnFields = {
     model: ASTRA,
-    instructions: 'Contract',
     input: [{ role: 'user', content: [{ type: 'input_text', text: 'Input' }] }],
     tools: [],
     reasoning: { effort: 'high' },

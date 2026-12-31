@@ -83,8 +83,10 @@ for (const role of ['build', 'review']) {
     assert.deepEqual(outcome.measure.structuredOutput, review ? verdict : undefined);
     const [first] = host.sent;
     assert.equal(first.model, request.config.model);
-    assert.ok(first.instructions.startsWith(request.systemPrompt));
-    assert.equal(first.input[0].content[0].text, request.brief);
+    const [rules, given] = first.input;
+    assert.equal(rules.role, 'developer');
+    assert.ok(rules.content[0].text.startsWith(request.systemPrompt));
+    assert.equal(given.content[0].text, request.brief);
     const names = first.tools.map(({ name }) => name);
     assert.deepEqual(names, review ? ['bash', 'read'] : ['bash', 'read', 'edit', 'write']);
     // What the tools said comes back from the sandbox, on the historical tree.

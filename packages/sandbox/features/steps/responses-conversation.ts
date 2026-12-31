@@ -19,7 +19,9 @@ import {
 } from './responses-host.js';
 
 const [ASTRA] = codexModels;
-const fields = { model: ASTRA, instructions: 'Rules', tools: ['tool'], reasoning: { effort: 'high' } };
+/** The rules of the session come first in every request. */
+const rules = { role: 'developer', content: [{ type: 'input_text', text: 'Rules' }] };
+const fields = { model: ASTRA, tools: ['tool'], reasoning: { effort: 'high' } };
 
 function talk(replies: Reply[], size?: ConstructorParameters<typeof InMemoryResponsesHost>[1]) {
   const host = new InMemoryResponsesHost(replies, size);
@@ -29,6 +31,7 @@ function talk(replies: Reply[], size?: ConstructorParameters<typeof InMemoryResp
   const ask = conversation(
     host,
     fields,
+    'Rules',
     30,
     signal,
     (receipt) => receipts.push(receipt),
@@ -53,8 +56,8 @@ Then('a conversation sends what it counted, with every item the model gave befor
   const two = await ask(['output of c1']);
   assert.deepEqual([one.output, two.output], [first, second]);
   assert.deepEqual(host.sent, [
-    { ...fields, input: ['brief'] },
-    { ...fields, input: ['brief', ...first, 'output of c1'] },
+    { ...fields, input: [rules, 'brief'] },
+    { ...fields, input: [rules, 'brief', ...first, 'output of c1'] },
   ]);
   assert.deepEqual(host.counted, host.sent);
   assert.deepEqual(host.asked, [
@@ -80,18 +83,18 @@ Then('a conversation compacts at the published figure, by a request of its own',
   assert.deepEqual(
     host.sent.map(({ input }) => input),
     [
-      ['brief'],
+      [rules, 'brief'],
       // The call the news answers is not in it: without its output, it is not a request.
-      ['brief', trigger],
-      [...summary, ...asks('c1'), 'output of c1'],
+      [rules, 'brief', trigger],
+      [rules, ...summary, ...asks('c1'), 'output of c1'],
       // The conversation goes on from the summary.
-      [...summary, ...asks('c1'), 'output of c1', ...asks('c2'), 'output of c2'],
+      [rules, ...summary, ...asks('c1'), 'output of c1', ...asks('c2'), 'output of c2'],
     ],
   );
   // Every request was counted, the one that did not fit included, and each sent one has its receipt.
   assert.deepEqual(
     host.counted.map(({ input }) => input.length),
-    [1, 3, 2, 3, 5],
+    [2, 4, 3, 4, 6],
   );
   assert.equal(receipts.length, 4);
   assert.deepEqual(

@@ -5,7 +5,6 @@ import { completedResponse } from './responses-text.js';
 /** The fields of a request, the same for its count and for its answer. */
 export interface TurnFields {
   readonly model: string;
-  readonly instructions: string;
   readonly input: readonly unknown[];
   readonly tools: readonly unknown[];
   readonly reasoning: { readonly effort: string };
@@ -83,24 +82,34 @@ export const finalText = (output: readonly AnswerItem[]): string =>
 export const refuses = (output: readonly AnswerItem[]): boolean =>
   lastMessage(output).some(({ type }) => type === 'refusal');
 
-/** A message to the model, in the place of a user. */
-export const userMessage = (text: string) => ({ role: 'user', content: [{ type: 'input_text', text }] });
+/** A message to the model: the rules of its session, or what a user says. */
+export const messageTo = (role: 'developer' | 'user', text: string) => ({
+  role,
+  content: [{ type: 'input_text', text }],
+});
 
 /**
  * One conversation: each call gives the model what is new, after everything it was given before and answered. When that
  * is more than the model accepts, the part it already answered is compacted by a request of its own, counted and
  * reserved like the others (https://developers.openai.com/api/docs/guides/compaction): the threshold is the one the model
  * publishes, and it ends no session. What still does not fit is sent as it is: the API is the one that refuses it.
+ *
+ * `rules` is the first message of every request, after a compaction too: OpenAI does not say that one keeps it. From
+ * GPT-6.2 on, the `instructions` field is appended after the input and billed as uncached each time
+ * (https://developers.openai.com/api/docs/guides/keep-prefix-unchanged).
  */
 export function conversation(
   host: ResponsesHost,
   fields: Omit<TurnFields, 'input'>,
+  rules: string,
   seconds: number,
   signal: AbortSignal,
   record: (receipt: ResponseReceipt<string>) => void,
   compacted: (answer: ModelAnswer) => void,
 ) {
-  const count = (input: readonly unknown[]) => host.count({ ...fields, input }, seconds, signal);
+  const first = messageTo('developer', rules);
+  const count = (input: readonly unknown[]) =>
+    host.count({ ...fields, input: [first, ...input] }, seconds, signal);
   /** What the model answered last, and before it what it was given. */
   let given: readonly unknown[] = [];
   let answered: readonly unknown[] = [];
