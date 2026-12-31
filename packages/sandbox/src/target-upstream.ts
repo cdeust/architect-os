@@ -32,6 +32,8 @@ export function upstreamSchema({ repository, refName }: NameSchemas) {
  * `prepare`: the commands that install the project, played in the checkout of the target by a job that holds no secret,
  * and the one folder they fill. That folder is carried to the jobs that play the checks and put back at the same absolute
  * path, since an installed environment holds its own path: a check names the programs in it by that path, written out.
+ * Its last name is reserved: what fills it is code of the target, and it is put back in a job that holds a secret, so it
+ * is never a folder where a program of the machine looks for another one (`~/.local`, for example).
  */
 export function prepareSchema() {
   const word = z
@@ -40,7 +42,10 @@ export function prepareSchema() {
   return z.strictObject({
     environment: z
       .string()
-      .regex(/^(?:\/[A-Za-z0-9._-]+){2,}$/, 'the environment is an absolute path of two names or more')
+      .regex(
+        /^(?:\/[A-Za-z0-9._-]+)+\/aos-environment$/,
+        'the environment is an absolute path that ends by /aos-environment',
+      )
       .refine(
         (path) => path.split('/').every((name) => name !== '.' && name !== '..'),
         'a name of the environment is neither . nor ..',

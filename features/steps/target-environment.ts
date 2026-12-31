@@ -79,7 +79,7 @@ export const pythonCommands = (environment: string): string[][] => [
 
 Given('a target in Python that declares how its project is installed', function () {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'environment-')));
-  const environment = join(home, 'python');
+  const environment = join(home, 'aos-environment');
   scenes.set(this, { home, environment, commands: pythonCommands(environment), secrets: {}, digest: '' });
 });
 
@@ -117,16 +117,16 @@ Given('its environment is there before the job', function () {
   mkdirSync(scene(this).environment);
 });
 Given('its environment is in the folder of the job', function () {
-  scene(this).environment = '${temp}/python';
+  scene(this).environment = '${temp}/aos-environment';
 });
 Given('its environment is in the launcher', function () {
-  scene(this).environment = join(ROOT, 'python');
+  scene(this).environment = join(ROOT, 'aos-environment');
 });
 Given('its environment is reached through a link', function () {
   const found = scene(this);
   mkdirSync(join(found.home, 'real'));
   symlinkSync('real', join(found.home, 'link'));
-  found.environment = join(found.home, 'link', 'python');
+  found.environment = join(found.home, 'link', 'aos-environment');
 });
 Given('a command of the target prints an order to the runner', function () {
   scene(this).commands!.push(shell("echo '::add-mask::the'"));
@@ -146,7 +146,10 @@ function placed(found: Scene): ForeignTarget {
 /** GitHub gives the folder of a job its path: the description can name it only once the scenario knows it. */
 function inFolderOf({ temp }: ForeignTarget): void {
   const path = join(temp, 'target.json');
-  const text = readFileSync(path, 'utf8').replaceAll('"/tmp/python"', JSON.stringify(join(temp, 'python')));
+  const text = readFileSync(path, 'utf8').replaceAll(
+    '"/tmp/aos-environment"',
+    JSON.stringify(join(temp, 'aos-environment')),
+  );
   rmSync(path);
   writeFileSync(path, text);
 }
@@ -226,7 +229,7 @@ Then('the installation stops with {string} and leaves no digest', function (refu
   assert.deepEqual([installed!.status, installed!.stdout, digest], [1, '', '']);
   assert.equal(lastLine(installed!.stderr), refusal);
   assert.ok(!existsSync(archiveOf(target!.temp)));
-  assert.ok(!existsSync(join(ROOT, 'python')));
+  assert.ok(!existsSync(join(ROOT, 'aos-environment')));
 });
 
 When('a byte of the archive changed', function () {
@@ -285,7 +288,7 @@ with tarfile.open(archive, 'w') as tar:
 Then('nothing is written out of the environment', function () {
   const { home, restored } = scene(this);
   assert.ok(!existsSync(join(home, 'escaped')));
-  assert.deepEqual(readdirSync(home), ['python']);
+  assert.deepEqual(readdirSync(home), ['aos-environment']);
   assert.ok([0, 1].includes(restored!.status!), restored!.stderr);
 });
 
