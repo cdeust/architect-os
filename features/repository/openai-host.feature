@@ -26,6 +26,9 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Accept a token that ends with the job identity, and refuse one that is over
     Then the direct OpenAI host passes the "lifetimes" contract
 
+  Scenario: Read a reply only with its status, its type and its shape
+    Then the direct OpenAI host passes the "replies" contract
+
   Scenario: Reserve every request once, hold no chosen ceiling and stop when the credit is empty
     Then the direct OpenAI host passes the "budget" contract
 
@@ -34,6 +37,9 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
 
   Scenario: Reserve both reviewers before submitting either prompt
     Then the direct OpenAI host passes the "panels" contract
+
+  Scenario: Send a reserved turn once, whether it is in flight, served or refused
+    Then the direct OpenAI host passes the "singleUse" contract
 
   Scenario: Send no reserved review once the declaration has expired, and hold its answer to its own count
     Then the direct OpenAI host passes the "heldPanel" contract

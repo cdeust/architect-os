@@ -119,6 +119,7 @@ function server(env, options = {}) {
     if (index === 0) {
       assert.equal(init.method, 'GET');
       assert.equal(headers.get('authorization'), 'Bearer ' + jobToken);
+      assert.equal(headers.get('accept'), 'application/json');
       return Response.json({ value: jwt });
     }
     assert.equal(init.method, 'POST');
@@ -126,6 +127,7 @@ function server(env, options = {}) {
     const body = JSON.parse(init.body);
     if (index === 1) {
       assert.equal(headers.has('authorization'), false);
+      assert.equal(headers.get('accept'), 'application/json');
       assert.deepEqual(body, {
         grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
         subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
@@ -289,7 +291,11 @@ async function diagnostics() {
   await assert.rejects(workloadIdentity(env, transport)(AbortSignal.abort(forged)), check('interrupted'));
   assert.deepEqual(calls, []);
 }
+const malformedIdentifiers = ['sk-test', 'svc test', ' svc', 'svc\n', undefined];
+const malformedNumbers = ['0', '01', 'x1', '1x', undefined];
 async function authority() {
+  const later = { GITHUB_RUN_ATTEMPT: '12', STAGE_ATTEMPT: '12' };
+  assert.ok(workloadIdentity(environment('generate-openai', 'spec', {}, later)));
   for (const changes of [
     { GITHUB_REF: 'refs/heads/another' },
     { GITHUB_REPOSITORY: 'other/architect-os' },
@@ -306,9 +312,15 @@ async function authority() {
     { OPENAI_API_KEY: 'invalid' },
     { ANTHROPIC_API_KEY: 'invalid' },
     { CLAUDE_CODE_OAUTH_TOKEN: 'invalid' },
+    { OPENAI_ADMIN_KEY: 'invalid' },
+    { CODEX_API_KEY: 'invalid' },
     { AOS_OPENAI_SERVICE_ACCOUNT_ID: '' },
+    ...malformedIdentifiers.map((id) => ({ AOS_OPENAI_SERVICE_ACCOUNT_ID: id })),
+    ...malformedIdentifiers.map((id) => ({ AOS_OPENAI_IDENTITY_PROVIDER_ID: id })),
     { ACTIONS_ID_TOKEN_REQUEST_TOKEN: '' },
-    { GITHUB_SHA: 'main' },
+    { ACTIONS_ID_TOKEN_REQUEST_TOKEN: undefined },
+    ...['main', 'a'.repeat(41), 'x' + 'a'.repeat(40), undefined].map((sha) => ({ GITHUB_SHA: sha })),
+    ...malformedNumbers.map((run) => ({ GITHUB_RUN_ID: run })),
   ]) {
     const env = environment('qualify', 'identity', {}, changes);
     const { transport, calls } = server(env);
@@ -321,6 +333,8 @@ async function authority() {
     { STAGE: 'build' },
     { STAGE_ATTEMPT: '0' },
     { AOS_STAGE_PROVIDER: 'anthropic' },
+    { GITHUB_JOB: 'build-openai' },
+    ...malformedNumbers.map((attempt) => ({ GITHUB_RUN_ATTEMPT: attempt, STAGE_ATTEMPT: attempt })),
   ]) {
     const env = environment('generate-openai', 'spec', {}, changes);
     assert.throws(() => workloadIdentity(env, server(env).transport), /HOSTED_OPENAI_IDENTITY_REFUSED/);
@@ -354,6 +368,7 @@ async function authority() {
     { expires_at: now - 1 },
     { refresh_token: 'unexpected' },
     { access_token: 'invalid bearer' },
+    { access_token: undefined },
   ]) {
     const env = environment('qualify', 'identity');
     const { transport, calls } = server(env, { exchange });
@@ -538,6 +553,8 @@ const sufficient = [
   'api.responses.write api.model.request',
   'model.request api.responses.write',
   'api.responses.read api.model.request',
+  'api.responses.write responses.write',
+  'responses.read api.model.request',
 ];
 const long = 'api.' + 'very_long_'.repeat(400) + 'name.read';
 // Each scope the host refuses, with everything it may print about it.
@@ -554,6 +571,13 @@ const refusedScopes = [
   ['api.responses.write other.model.request', 'api.responses.write other.model.request'],
   ['api.responses.write model.requests', 'api.responses.write model.requests'],
   ['api.responses.writer', 'api.responses.writer'],
+  // Without its prefix, a name comes with a sufficient permission and never stands for one.
+  ['responses.write', 'responses.write'],
+  ['responses.write model.request', 'responses.write model.request'],
+  ['api.responses.write other.responses.write', 'api.responses.write other.responses.write'],
+  ['api.responses.write responses.write.all', 'api.responses.write responses.write.all'],
+  ['api.responses.write responses', 'api.responses.write (1 withheld)'],
+  ['api.responses.write model.read', 'api.responses.write model.read'],
   ['api.model.request model.request api.files.read', 'api.model.request model.request api.files.read'],
   ['api.responses.write api.responses.write', 'api.responses.write api.responses.write'],
   [
@@ -612,17 +636,75 @@ async function scopes() {
   });
 }
 // Every job that sends an input stops at the exchange when the scope is refused.
+// A reply counts only if its status, its type and its shape all say what they should.
+async function replies() {
+  const altered = (index, env, { type = 'application/json', status = 200, change = {} }) => {
+    const { calls, transport } = server(env);
+    const endpoint = async (url, init) => {
+      const response = await transport(url, init);
+      if (url !== urls[index]) return response;
+      const body = Buffer.from(JSON.stringify({ ...(await response.json()), ...change }));
+      return new Response(body, { status, headers: type ? { 'content-type': type } : {} });
+    };
+    return { calls, endpoint };
+  };
+  const refusals = [
+    { status: 201 },
+    { type: null },
+    { type: 'text/html' },
+    { type: 'application/jsonp' },
+    { type: 'text/html, application/json' },
+  ];
+  const accepted = [{ type: 'application/json;charset=utf-8' }, { type: 'application/json ; charset=utf-8' }];
+  for (const index of [0, 1]) {
+    for (const reply of accepted) {
+      const env = environment('qualify', 'identity');
+      assert.equal(await qualifyOpenAI(env, [], altered(index, env, reply).endpoint), 0);
+    }
+    for (const reply of refusals) {
+      const env = environment('qualify', 'identity');
+      const { calls, endpoint } = altered(index, env, reply);
+      await assert.rejects(qualifyOpenAI(env, [], endpoint), { message: 'HOSTED_OPENAI_EXCHANGE_REFUSED' });
+      assert.deepEqual(calls, [0, 1].slice(0, index + 1));
+    }
+  }
+  for (const reply of [...refusals, { change: { object: 'response' } }, { change: { input_tokens: 0 } }]) {
+    const env = environment();
+    const { calls, endpoint } = altered(2, env, reply);
+    const host = openaiHost(env, endpoint);
+    await assert.rejects(host.answer(build, 'p', 30), { message: 'HOSTED_OPENAI_RESPONSE_REFUSED' });
+    assert.deepEqual(calls, [0, 1, 2]);
+  }
+  // A panel whose count is refused ends the host, like any other refusal.
+  const env = environment('generate-openai', 'plan');
+  const host = openaiHost(env, altered(2, env, { status: 201 }).endpoint);
+  await assert.rejects(host.reserveBatch([{ model: review, prompt: 'p' }], 30), {
+    message: 'HOSTED_OPENAI_BUDGET',
+  });
+  assert.equal(await host.ready(review), false);
+  // The launcher's first check of the identity asks for a token, and nothing else.
+  for (const scope of ['api.responses.write', 'api.files.read']) {
+    const env = environment('qualify', 'specimens');
+    const { calls, transport } = server(env, { exchange: { scope } });
+    const checked = openaiHost(env, transport).probe(new AbortController().signal);
+    if (scope === 'api.files.read')
+      await assert.rejects(checked, { message: 'HOSTED_OPENAI_EXCHANGE_REFUSED' });
+    else await checked;
+    assert.deepEqual(calls, [0, 1]);
+  }
+}
 async function lifetimes() {
-  const probe = (expires_at, at) => {
+  const probe = (expires_at, at, after = exchange) => {
     const env = environment('qualify', 'identity');
     const { transport } = server(env, { exchange: { expires_at } });
     return qualifyOpenAI(env, [], async (url, init) => {
       const response = await transport(url, init);
-      if (url === exchange && at) Date.now = () => at;
+      if (url === after && at) Date.now = () => at;
       return response;
     });
   };
   const over = (error) => identityRefusalStage('identity', error) === 'token-lifetime';
+  const ended = (error) => identityRefusalStage('identity', error) === 'github-claims';
   // As long as the job identity, never longer.
   assert.equal(await probe(now + 300), 0);
   await assert.rejects(probe(now + 301), over);
@@ -632,6 +714,11 @@ async function lifetimes() {
     assert.equal(await probe(now + 240, (now + 240) * 1000 - 1), 0);
     Date.now = clock;
     await assert.rejects(probe(now + 240, (now + 240) * 1000), over);
+    Date.now = clock;
+    // The job identity itself, read before it is exchanged.
+    assert.equal(await probe(now + 300, (now + 300) * 1000 - 1, urls[0]), 0);
+    Date.now = clock;
+    await assert.rejects(probe(now + 300, (now + 300) * 1000, urls[0]), ended);
   } finally {
     Date.now = clock;
   }
@@ -692,6 +779,35 @@ async function heldPanel() {
   }
   // Its answer is held to its own count.
   await assert.rejects((await held({ count: 2 })).turn(), refused);
+}
+// One reservation pays for one request, however often and whenever its turn is called.
+async function singleUse() {
+  const again = { message: 'HOSTED_OPENAI_BUDGET' };
+  for (const limit of [undefined, throttled]) {
+    const env = environment('generate-openai', 'plan');
+    const { calls, answers, transport } = server(env, { limit });
+    const host = openaiHost(env, transport);
+    const [turn, other] = await host.reserveBatch(
+      [
+        { model: review, prompt: 'one' },
+        { model: build, prompt: 'other' },
+      ],
+      30,
+    );
+    const sent = () => calls.filter((index) => index === 3).length;
+    const first = turn();
+    await assert.rejects(turn(), again);
+    if (limit) await assert.rejects(first, { message: 'HOSTED_OPENAI_LIMIT_REACHED' });
+    else assert.equal((await first).receipt.model, review);
+    await assert.rejects(turn(), again);
+    assert.equal(sent(), 1);
+    if (limit) continue;
+    // The other member of the panel keeps its own turn.
+    assert.equal((await other()).receipt.model, build);
+    await assert.rejects(other(), again);
+    assert.equal(sent(), 2);
+    assert.equal(new Set(answers.map(({ model }) => model)).size, 2);
+  }
 }
 // The signal given to the transport is what stops a request. A model that never answers waits for it alone.
 async function deadlines() {
@@ -776,19 +892,45 @@ async function budget() {
     scrubbed(env);
     assert.deepEqual(calls, []);
   }
+  for (const id of malformedIdentifiers) {
+    const declared = { serviceAccountId: id };
+    const env = environment('generate-openai', 'spec', declared, { AOS_OPENAI_SERVICE_ACCOUNT_ID: id });
+    assert.equal(openaiEnabled(env), false);
+  }
+  const lasting = environment();
+  const clock = Date.now;
+  for (const [left, enabled] of [
+    [1, true],
+    [0, false],
+  ]) {
+    Date.now = () => grant.expiresAt * 1000 - left;
+    assert.equal(openaiEnabled(lasting), enabled);
+    Date.now = clock;
+  }
   const duplicate = environment();
   duplicate.AOS_OPENAI_GRANT = duplicate.AOS_OPENAI_GRANT.replace('{', '{"paidFallback":true,');
   assert.equal(openaiEnabled(duplicate), false);
   const env = environment('generate-openai', 'plan');
   const restart = { ...env };
   assert.ok(openaiEnabled(env));
-  const { transport, calls } = server(env);
+  const { transport, calls, counted: inputs } = server(env);
   const host = openaiHost(env, transport);
   scrubbed(env);
   assert.equal(await host.ready('other'), false);
   assert.equal(await host.ready(build), true);
   const answer = await host.answer(build, 'Only the host can read this prompt', 30, 'high');
   assert.equal(answer.text, 'A message');
+  // Free text under the launcher's own rules: the JSON format belongs to a Build and its review.
+  assert.equal('text' in inputs[0], false);
+  const { launcherPromptFile } = JSON.parse(readFileSync('packages/sandbox/spec.json', 'utf8'));
+  const [rule, ...rest] = inputs[0].instructions
+    .split(readFileSync(join('packages/sandbox', launcherPromptFile), 'utf8') + '\n\n')
+    .reverse();
+  assert.deepEqual(rest, ['']);
+  assert.match(
+    rule,
+    /^When drafting or reviewing a Plan, list every .* path to edit in the proposal files field\./,
+  );
   assert.deepEqual(answer.receipt, {
     model: build,
     terminal: 'completed',
@@ -816,7 +958,6 @@ async function budget() {
   // The declaration can expire while the input is counted.
   const late = environment('generate-openai', 'plan');
   const counted = server(late);
-  const clock = Date.now;
   const expiring = async (url, init) => {
     const response = await counted.transport(url, init);
     if (url === urls[2]) Date.now = () => grant.expiresAt * 1000;
@@ -844,6 +985,22 @@ async function budget() {
   const host20 = openaiHost(many, row.transport);
   for (let i = 0; i < 20; i++) await host20.answer(build, 'p' + i, 30);
   assert.equal(row.answers.length, 20);
+  const numbers = readFileSync(
+    join(root, 'state', 'openai', many.GITHUB_RUN_ID + '-1-generate-openai.jsonl'),
+    'utf8',
+  )
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line).request);
+  assert.deepEqual(
+    numbers,
+    row.answers.flatMap((_, i) => [i + 1, i + 1]),
+  );
+  // Two answers under one identifier are one answer read twice.
+  const same = environment();
+  const repeated = openaiHost(same, server(same, { id: 'resp_same' }).transport);
+  await repeated.answer(build, 'a', 30);
+  await assert.rejects(repeated.answer(build, 'b', 30), { message: 'HOSTED_OPENAI_RESPONSE_REFUSED' });
   assert.deepEqual(logged, []);
   for (const opts of [
     { limit: exhausted },
@@ -1325,9 +1482,11 @@ await {
   scopes,
   scopedJobs,
   lifetimes,
+  replies,
   budget,
   panels,
   heldPanel,
+  singleUse,
   oversizedPanel,
   deadlines,
   edits,
