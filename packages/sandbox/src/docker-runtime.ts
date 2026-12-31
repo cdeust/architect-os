@@ -295,6 +295,9 @@ export async function withDockerContainer<T>(
             env,
             signal,
             killSignal: 'SIGKILL',
+            // This client passes the signals it receives to the guest. In the host's group, Ctrl-\ would kill the guest
+            // before it opens its directories to the host, which could then no longer remove them.
+            detached: true,
             stdio: 'pipe',
           }),
       });

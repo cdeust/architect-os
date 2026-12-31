@@ -319,7 +319,14 @@ async function exercise(trial: Trial = {}, expected?: string) {
       events.push('start');
       assert.equal(file, docker);
       assert.deepEqual(args, ['start', '--attach', '--interactive', id]);
-      assert.deepEqual(options, { cwd: '/', env, signal: active, killSignal: 'SIGKILL', stdio: 'pipe' });
+      assert.deepEqual(options, {
+        cwd: '/',
+        env,
+        signal: active,
+        killSignal: 'SIGKILL',
+        detached: true,
+        stdio: 'pipe',
+      });
       return spawn('/bin/cat', [], options);
     },
     removeStage: (path, owner) => {

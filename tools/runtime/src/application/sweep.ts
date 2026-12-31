@@ -17,8 +17,9 @@
 //    half-removed cache; the admission then makes it again. A cache made before this record existed is kept.
 //
 // The sweep removes only what these records designate, below the root whose identity the admission checked, never
-// through a link, never on another device. What it could not remove is left as it is and named (`left`), never passed over
-// in silence; two sweeps at once may each name what the other is removing. It never refuses an admission.
+// through a link, never on another device. What it could not remove is left as it is and named (`left`), but
+// for a run whose end cannot be recorded yet, which waits whole for the next admission; two sweeps at once may each name
+// what the other is removing. It never refuses an admission.
 import type { RootJanitor } from '#runtime/domain/janitor.js';
 import type { DirectoryIdentity } from '#runtime/domain/ports.js';
 import type { Below } from '#runtime/domain/root.js';

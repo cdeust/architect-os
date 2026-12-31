@@ -7,8 +7,11 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  renameSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -63,6 +66,25 @@ function closeDirectory(world: RuntimeWorld, path: string): void {
     if (existsSync(path)) chmodSync(path, 0o700);
   });
 }
+
+Given(
+  'the directory {string} of that root becomes a link to {string} just before the janitor opens {string}',
+  function (path: string, target: string, opened: string) {
+    const f = fixture(this);
+    const open: typeof openSync = (asked, ...rest) => {
+      if (asked === join(f.root, opened)) {
+        renameSync(join(f.root, path), join(f.root, 'moved'));
+        symlinkSync(join(f.root, target), join(f.root, path));
+      }
+      return openSync(asked, ...rest);
+    };
+    f.janitor = new NodeRootJanitor(process.getuid!(), open);
+  },
+);
+
+Then('the directory {string} of that root still has its seal', function (path: string) {
+  assert.equal(statSync(join(fixture(this).root, path)).mode & 0o777, 0o500);
+});
 
 /** The descriptors this process holds open, by their numbers. */
 const openDescriptors = (): string[] => readdirSync('/dev/fd').sort();

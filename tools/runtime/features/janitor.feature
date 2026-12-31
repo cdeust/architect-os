@@ -207,6 +207,18 @@ Feature: the contract of the RootJanitor port, on the host and in memory
       | host    |
       | memory  |
 
+  # expected because: a container left behind can still rename what the guest could write, and another session's copy is
+  # sealed by the same account: the seal removed is that of the directory judged, whatever its path leads to by then
+  Scenario: host: a sealed directory that a link brings under the path of the one judged keeps its seal
+    Given a root janitor of the host over a root holding the file "run/r1/tmp/kit/tool" reading "x"
+    And that root holds the file "live/kit/tool" reading "kept"
+    And the directory "live/kit" of that root refuses any change of its entries
+    And the directory "run/r1/tmp" of that root becomes a link to "live" just before the janitor opens "run/r1/tmp/kit"
+    When the janitor removes "run/r1"
+    Then the janitor removal failed
+    And the directory "live/kit" of that root still has its seal
+    And the root holds the file "live/kit/tool" reading "kept"
+
   Scenario Outline: <adapter>: given another device than the root's, every operation refuses, and nothing is removed
     Given a root janitor of the <adapter> over a root holding the file "run/r1/a" reading "x"
     And that root holds the directory "state/runs"

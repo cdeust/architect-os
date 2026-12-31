@@ -160,7 +160,7 @@ export class MemoryRootJanitor implements RootJanitor {
   /** Removes the node at `path` and everything below it; false at the first that cannot go. */
   private removeEntry(path: string, device: bigint): boolean {
     if (this.nodes.get(path)!.device !== device || !this.changeable(parentOf(path), device)) return false;
-    if (this.sealed.get(path)?.foreign === false) this.sealed.delete(path);
+    if (!this.sealed.get(path)?.foreign) this.sealed.delete(path);
     // Only a directory has children.
     for (const name of this.children(path)) if (!this.removeEntry(`${path}/${name}`, device)) return false;
     this.nodes.delete(path);
