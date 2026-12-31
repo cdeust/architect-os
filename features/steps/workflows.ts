@@ -2140,7 +2140,8 @@ function assertHostedAdmission(source: string, file: string): void {
       }
     }
     if (id === 'advisories') {
-      assert.equal(packages.length, 1, id);
+      assert.deepEqual(packages.slice(1), ['./aos -- npm audit --prefix bench --audit-level=moderate'], id);
+      assert.equal(list.find((step) => step.run?.trimEnd() === packages[1])?.if, '${{ !cancelled() }}', id);
       assert.ok(packages[0]?.startsWith(entry + "bash -e -o pipefail <<'ADMITTED'\n"));
       assert.equal(packages[0]?.match(/^ {2}npm audit --audit-level=moderate --json$/gm)?.length, 1);
       assert.ok(packages[0]?.endsWith('} | node tools/watch/advisory-output.mjs\nADMITTED'));
@@ -2169,12 +2170,13 @@ Then('a copy with {string} is refused by hosted admission policy', function (fau
   const job = Object.values(doc.jobs).find((item) => {
     const steps = (item as { steps?: { run?: string }[] }).steps;
     return steps?.some((step) => step.run?.includes('npm audit'));
-  }) as { steps: { run?: string; uses?: string; with?: Record<string, unknown> }[] };
+  }) as { steps: { run?: string; if?: string; uses?: string; with?: Record<string, unknown> }[] };
   const steps = job.steps;
   const marked = steps.findIndex((step) => step.run === provision);
   const audit = steps.find((step) => step.run?.includes('npm audit'));
   const setup = steps.find((step) => step.uses?.startsWith('actions/setup-node@'));
-  assert.ok(marked >= 0 && audit?.run && setup?.with);
+  const bench = steps.find((step) => step.run?.includes('--prefix bench'));
+  assert.ok(marked >= 0 && audit?.run && bench && setup?.with);
   switch (fault) {
     case 'a late marker':
       [steps[marked], steps[marked + 1]] = [steps[marked + 1]!, steps[marked]!];
@@ -2190,6 +2192,12 @@ Then('a copy with {string} is refused by hosted admission policy', function (fau
         '} | node tools/watch/advisory-output.mjs\nADMITTED',
         '}\nADMITTED\nnode tools/watch/advisory-output.mjs',
       );
+      break;
+    case 'a bench left unread':
+      steps.splice(steps.indexOf(bench), 1);
+      break;
+    case 'a bench hidden by a red root':
+      delete bench.if;
       break;
     case 'a cached setup':
       setup.with['package-manager-cache'] = true;

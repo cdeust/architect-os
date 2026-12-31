@@ -36,7 +36,7 @@ The [owner mention](design/journal/248.md) splits proposal and publication. The 
 
 ## Which jobs does GitHub start by itself, what may each one do, and what waits for the owner?
 
-![E6: every job GitHub starts on a schedule, with how often, read from its workflow. The bands compare how often the gate of main fails, and a session that can write nothing looks for the cause. The scan reads the code part by part: one session looks for flaws, another tries to prove them wrong. The watch turns red when a source we rely on has moved, and asks for a diagnosis first. A diagnosis of the bands, a new alert or a known flaw in a package leaves one draft, and none is planned before the owner has sorted it.](diagrams/explain/scheduled.svg)
+![E6: every job GitHub starts on a schedule, with how often, read from its workflow. The bands compare how often the gate of main fails, and a session that can write nothing looks for the cause. The scan reads the code part by part: one session looks for flaws, another tries to prove them wrong. The watch turns red when a source we rely on has moved, and asks for a diagnosis first. A diagnosis of the bands, a new alert or a known flaw in a package the platform uses leaves one draft, and none is planned before the owner has sorted it.](diagrams/explain/scheduled.svg)
 
 A scheduled Watch run can leave a draft for human triage. A failed job alone is never enough. It never opens a pull request. [How to check the run and triage the draft](design/anthropic-watch.md#portée-de-maintain-c-3).
 
