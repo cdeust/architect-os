@@ -68,18 +68,17 @@ export function readTurn(bytes: Uint8Array, receipt: ResponseReceipt<string>): M
   return { id, output, receipt };
 }
 
-const lastMessage = (output: readonly AnswerItem[]) =>
-  output.findLast((item) => item.type === 'message')?.content ?? [];
+const lastMessage = (output: readonly AnswerItem[]) => output.findLast((item) => item.type === 'message');
 
 /** The text of the last message of an answer; what the model says before it is a comment on its work. A refusal has none. */
 export const finalText = (output: readonly AnswerItem[]): string =>
   lastMessage(output)
-    .map(({ text }) => text)
-    .join('');
+    ?.content.map(({ text }) => text)
+    .join('') ?? '';
 
 /** Whether the model refuses to answer: asked again, it would refuse again. */
 export const refuses = (output: readonly AnswerItem[]): boolean =>
-  lastMessage(output).some(({ type }) => type === 'refusal');
+  lastMessage(output)?.content.some(({ type }) => type === 'refusal') === true;
 
 /** A message to the model: the rules of its session, or what a user says. */
 export const messageTo = (role: 'developer' | 'user', text: string) => ({

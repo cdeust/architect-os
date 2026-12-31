@@ -3,6 +3,7 @@ import { codexModels } from '@architect-os/contracts';
 import {
   conversation,
   finalText,
+  refuses,
   readTurn,
   type AnswerItem,
   type ModelAnswer,
@@ -163,5 +164,9 @@ Then('the final text of an answer is the one of its last message', () => {
   assert.equal(finalText([says('comment'), thinks('x'), parts(text('the '), text('report'))]), 'the report');
   assert.equal(finalText([says('report'), thinks('x')]), 'report');
   assert.equal(finalText([parts(text('a'), { type: 'refusal', refusal: 'no' })]), 'a');
+  // An answer without a message says nothing, and refuses nothing.
   assert.equal(finalText([thinks('x')]), '');
+  assert.equal(refuses([thinks('x')]), false);
+  // A refusal may follow a text in the same message.
+  assert.equal(refuses([parts(text('a'), { type: 'refusal', refusal: 'no' })]), true);
 });

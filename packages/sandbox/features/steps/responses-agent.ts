@@ -265,10 +265,12 @@ Then(
       ['invalid', 'invalid', 'invalid', 'served'],
     );
     // The model reads its own answer again, then what is wrong with it.
-    const asked = s.host.sent[3]!.input as { content?: { text: string }[] }[];
+    const asked = s.host.sent[3]!.input as { role?: string; content?: { text: string }[] }[];
     assert.equal(asked.length, 8);
     assert.deepEqual([asked[2], asked[4], asked[6]], wrong);
-    const said = [3, 5, 7].map((at) => asked[at]!.content![0]!.text);
+    const messages = [3, 5, 7].map((at) => asked[at]!);
+    assert.ok(messages.every(({ role }) => role === 'user'));
+    const said = messages.map(({ content }) => content![0]!.text);
     for (const [i, part] of [/not valid JSON/, /extra/, /JSON/].entries()) {
       assert.match(said[i]!, /^This is not the verdict:\n/);
       assert.match(said[i]!, part);
