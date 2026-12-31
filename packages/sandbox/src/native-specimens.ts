@@ -44,7 +44,8 @@ import {
   nextNativeSpecimenAttempt,
 } from './native-specimen-slots.js';
 import { cohortSchema, type Cohort } from './openai-qualification.js';
-import type { BuildOutcome, BuildRequest } from './builder.js';
+import type { BuildOutcome } from './builder.js';
+import { sessionPlace, type ResponsesAgent } from './responses-agent.js';
 import { requireNativeArchive, type SbxReviewOutcome, type SbxReviewRequest } from './sbx-builder.js';
 import type { CheckReport } from './step-checks.js';
 
@@ -78,6 +79,7 @@ export interface NativeSpecimenPorts {
   ready: typeof sbxReviewReady;
   build: typeof buildSbxStep;
   review: typeof reviewSbxStep;
+  place: typeof sessionPlace;
   reserved(runtime: string, filename: string): boolean;
   reserve(
     runtime: string,
@@ -101,6 +103,7 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   ready: sbxReviewReady,
   build: buildSbxStep,
   review: reviewSbxStep,
+  place: sessionPlace,
   reserved: (runtime, filename) =>
     lstatSync(reservationPath(runtime, filename), { throwIfNoEntry: false }) !== undefined,
   reserve(runtime, filename, subject) {
@@ -117,23 +120,13 @@ export function runNativeSpecimens(
   return replay(proc, ports);
 }
 
-type DirectOutcome = Extract<SbxReviewOutcome, { backend: 'responses' }>;
-interface SpecimenScope {
-  readonly origin: string;
-  readonly files: readonly string[];
-}
-export interface ResponsesSpecimenAgent {
-  ready(config: SbxReviewRequest['config']): Promise<boolean>;
-  build(request: BuildRequest, scope: SpecimenScope): Promise<DirectOutcome>;
-  review(request: SbxReviewRequest, scope: SpecimenScope): Promise<DirectOutcome>;
-}
 type Capture = (filename: string, text: string) => void;
 
 /** Separate entry point. The hosted driver is injected by the trusted launcher, never by the CLI.
  * The callback receives only the exact, checked file this attempt actually created. */
 export function runResponsesSpecimen(
   proc: SpecimenProcess,
-  agent: ResponsesSpecimenAgent,
+  agent: ResponsesAgent,
   onEvidence: Capture,
   cohort: Cohort,
   ports: NativeSpecimenPorts = nativeSpecimenPorts(),
@@ -145,7 +138,7 @@ export function runResponsesSpecimen(
 async function replay(
   proc: SpecimenProcess,
   ports: NativeSpecimenPorts,
-  direct?: { agent: ResponsesSpecimenAgent; onEvidence: Capture; expectedAttempt?: number; cohort: Cohort },
+  direct?: { agent: ResponsesAgent; onEvidence: Capture; expectedAttempt?: number; cohort: Cohort },
 ) {
   const [verb, id, model, backend, ...extra] = proc.argv.slice(2);
   const schema = direct ? responsesSpecimenRouteSchema : nativeSpecimenRouteSchema;
@@ -295,12 +288,6 @@ async function replay(
         maxBytes: tool.authProxy.policy.maxBodyBytes,
         onOutput: () => {},
       };
-      // gitSpecimenWorkspace imports the historical tree as a new root commit. Only that
-      // commit exists in this isolated repository. The committed oracle alone selects paths.
-      const scope = (expected: readonly { file: string }[]) => ({
-        origin: workspace.commit,
-        files: [...new Set(expected.map(({ file }) => file))],
-      });
       let outcome: BuildOutcome | SbxReviewOutcome;
       const commands: Record<string, { exitCode: number | null; stopped: boolean }> = {};
       const checks: CheckReport[] = [];
@@ -309,7 +296,7 @@ async function replay(
         const build = { ...request, brief: buildBrief(inputs.brief, []) };
         outcome =
           chosen.backend === 'responses'
-            ? await direct!.agent.build(build, scope(specimen.expected.files))
+            ? await direct!.agent.play(build, ports.place(proc, frozen.dir))
             : await ports.build(
                 build,
                 frozen.dir,
@@ -337,7 +324,7 @@ async function replay(
         };
         outcome =
           chosen.backend === 'responses'
-            ? await direct!.agent.review(review, scope(specimen.expected.defects))
+            ? await direct!.agent.play(review, ports.place(proc, frozen.dir))
             : await ports.review(
                 review,
                 frozen.dir,

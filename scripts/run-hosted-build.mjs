@@ -11,7 +11,7 @@ const { packBuild } = await import('./build-bundle.mjs');
 const { keepRefusedPasses, relaunch } = await import('./build-passes.mjs');
 const { admitHostedBuild } = await import('./hosted-build.mjs');
 const { openaiHost } = await import('./openai-host.mjs');
-const { responsesAgent } = await import('./openai-agent.mjs');
+const { openaiAgent } = await import('./openai-agent.mjs');
 const { executionPath, publicErrors, sessionProcess, stepErrors, takeSubscription } =
   await import('./hosted-launcher.mjs');
 const { verifyHostedCommit } = await import('./hosted-build-result.mjs');
@@ -160,9 +160,7 @@ export async function runHostedBuild() {
   if ((first.provider ?? 'anthropic') !== provider) throw Error('BUILD_PROVIDER_CREDENTIAL_MISMATCH');
   const evidence = join(at.temp, 'refused-build');
   const trace = host && openaiTrace(first, evidence);
-  const direct = trace
-    ? responsesAgent(host, { origin: first.parent, files: first.approvedPaths }, trace.record)
-    : undefined;
+  const direct = trace && openaiAgent(host, trace.record);
   const { worktree } = first;
   await prepare(worktree, sessionProcess({ root: at.root, run: at.run, PATH, worktree }).env);
   try {

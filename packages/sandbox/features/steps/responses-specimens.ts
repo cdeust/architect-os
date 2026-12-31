@@ -1,6 +1,6 @@
 import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -16,8 +16,8 @@ import {
   runNativeSpecimens,
   runResponsesSpecimen,
   type NativeSpecimenPorts,
-  type ResponsesSpecimenAgent,
 } from '../../src/native-specimens.js';
+import type { ResponsesAgent, SessionPlace } from '../../src/responses-agent.js';
 import { provenSpecimens } from '../../src/specimen-provenance.js';
 import {
   bindingOf,
@@ -30,7 +30,7 @@ import { nativeSpecimenRouteSchema, parseSpecimens, type PromptRoute } from '../
 import { sha256 } from '../../src/step-record.js';
 import { heldSpecimens } from './specimen-fixture.js';
 import { cohort, qualificationFixture, type QualifiedEvidence } from './qualification-fixture.js';
-import { localBackends, worktreeAsset } from './native-specimen-evidence.js';
+import { localBackends } from './native-specimen-evidence.js';
 import { stored, Then } from './helpers.js';
 
 const [ASTRA, SOL] = codexModels;
@@ -82,14 +82,20 @@ Then('each direct Responses client asset changes the admitted replay binding', (
     'src/native-specimen-slots.ts',
     'src/openai-qualification.ts',
     'src/specimen-tool.ts',
+    'src/responses-agent.ts',
+    'src/responses-conversation.ts',
     'src/responses-text.ts',
     'src/responses-proxy.ts',
     'src/model-call.ts',
+    'src/tool-session.ts',
+    'src/tool-guest.ts',
+    'src/tool-guest-main.mjs',
+    'src/frames.ts',
+    'src/srt-runner.ts',
+    'src/profile.ts',
+    'src/session-shell.ts',
     'src/state-journal.ts',
-    worktreeAsset,
-    'src/sbx-builder.ts',
     'src/step-record.ts',
-    'src/tree-fingerprint.ts',
     'src/review-verdict.ts',
     'src/step-tool.ts',
     'src/proved-decisions.ts',
@@ -253,7 +259,16 @@ function replayFixture() {
       approveReplayPair: async () => assert.fail('approval on direct route'),
       build: async () => assert.fail('subscription build'),
       review: async () => assert.fail('subscription review'),
+      // The sandbox of a session is made from the launcher this replay froze.
+      place: (given, launcherRoot) => {
+        assert.equal(given, proc);
+        for (const [file, text] of Object.entries(bound.launcher))
+          if (!file.startsWith('repository/'))
+            assert.equal(readFileSync(join(launcherRoot, file), 'utf8'), text);
+        return place;
+      },
     };
+    const place = {} as SessionPlace;
     const result = () => {
       assert.equal(reservations.size, ++state.calls);
       return {
@@ -274,7 +289,8 @@ function replayFixture() {
         },
       };
     };
-    const agent: ResponsesSpecimenAgent = {
+    const agent: ResponsesAgent = {
+      client: bound.client,
       ready: async (config) => {
         assert.deepEqual(config, {
           provider: 'openai',
@@ -284,17 +300,11 @@ function replayFixture() {
         });
         return state.account;
       },
-      build: async (request, scope) => {
-        assert.ok(!review);
-        assert.deepEqual(scope, { origin: importedCommit, files: [buildFile] });
-        assert.equal(request.brief, inputs.brief);
+      play: async (request, given) => {
+        assert.equal(given, place);
         assert.equal(request.config.model, model);
-        return result();
-      },
-      review: async (request, scope) => {
-        assert.ok(review && request.reviewSchema.includes('not_checked'));
-        assert.deepEqual(scope, { origin: importedCommit, files: ['packages/sandbox/src/read-cited.ts'] });
-        assert.equal(request.config.model, model);
+        if (review) assert.ok('reviewSchema' in request && request.reviewSchema.includes('not_checked'));
+        else assert.ok(!('reviewSchema' in request) && request.brief === inputs.brief);
         return result();
       },
     };
@@ -504,7 +514,10 @@ Then(
     for (const key of ['inputTokens', 'outputTokens'])
       for (const value of [undefined, null, 0, -1, 0.1, '1', false, Number.MAX_SAFE_INTEGER + 1])
         await refused({ receipts: [{ ...first.receipts[0], [key]: value }] });
-    await refused({ receipts: [...first.receipts, { ...first.receipts[0], request: 2 }] });
+    // A session has as many answers as it needs, numbered in the order the host asked for them.
+    const third = { ...first.receipts[0], request: 3 };
+    await refused({ receipts: [...first.receipts, third] });
+    await refused({ receipts: [] });
     await refused({ receipts: [{ ...first.receipts[0], terminal: 'interrupted' }] });
     await refused({ billing: 'subscription' });
     for (const backend of localBackends) {

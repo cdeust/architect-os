@@ -13,7 +13,7 @@ const { privateStateDirectory } = await import('../packages/sandbox/dist/src/sta
 const { responsesIssuers } = await import('../tools/plan/dist/src/infrastructure/admission.js');
 const { loadHostedModelPreset } = await import('../tools/plan/dist/src/infrastructure/model-preset.js');
 const { sessionProcess } = await import('./hosted-launcher.mjs');
-const { directClient, specimenAgent } = await import('./openai-agent.mjs');
+const { directClient, openaiAgent } = await import('./openai-agent.mjs');
 const { openaiHost } = await import('./openai-host.mjs');
 const { identityRefusalStage, workloadIdentity } = await import('./openai-wif.mjs');
 
@@ -100,7 +100,7 @@ export async function qualifyOpenAI(env, args, transport) {
       argv: [process.execPath, 'qualify-openai', 'replay', id, model, 'responses'],
       env: { ...proc.env, ARCHITECT_OS_SPECIMEN_EVIDENCE: path },
     },
-    specimenAgent(host),
+    openaiAgent(host),
     (name, raw) => {
       if (
         name !== basename(name) ||

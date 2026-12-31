@@ -1,0 +1,221 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { z } from 'zod';
+import type { BuildRequest } from './builder.js';
+import { srtOptions, type CodeProcess } from './code-tool.js';
+import { measureSession } from './measure.js';
+import { SandboxError } from './port.js';
+import { conversation, finalText, type ModelAnswer, type ResponsesHost } from './responses-conversation.js';
+import type { ResponseReceipt } from './responses-proxy.js';
+import { parseReviewVerdict } from './review-verdict.js';
+import { admittedOutputBound } from './runtime-context.js';
+import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
+import { SrtSandboxRunner } from './srt-runner.js';
+import { codexModelSchema } from './step-file.js';
+import { observedTokens } from './step-record.js';
+import { guestTools } from './tool-guest.js';
+import { ToolsLost, withTools, type ToolPlace } from './tool-session.js';
+
+/** What the public log can say of one request of a session. */
+export interface TurnSeen {
+  readonly role: 'build' | 'review';
+  readonly model: string;
+  readonly status: string;
+  readonly usage: { readonly inputTokens: number; readonly outputTokens: number } | null;
+}
+export type ResponsesOutcome = Extract<SbxReviewOutcome, { backend: 'responses' }>;
+
+/** The sandbox of a session, and the frozen launcher files it is made from, by their path under `packages/sandbox`. */
+export interface SessionPlace extends ToolPlace {
+  readonly readLauncher: (file: string) => string;
+}
+
+/** The place of a session of an admitted run, made from the launcher files frozen at `launcherRoot`. */
+export const sessionPlace = (proc: CodeProcess, launcherRoot: string): SessionPlace => ({
+  node: proc.execPath,
+  lineBytes: admittedOutputBound(proc.env),
+  runner: (variables) => new SrtSandboxRunner(srtOptions(proc, variables, launcherRoot)),
+  readLauncher: (file) => readFileSync(join(launcherRoot, file), 'utf8'),
+});
+
+/** What plays the Build and the Reviews of a Step, or a specimen, with a model of the Responses API. */
+export interface ResponsesAgent {
+  readonly client: ResponsesOutcome['client'];
+  ready(config: SbxReviewRequest['config']): Promise<boolean>;
+  play(request: BuildRequest | SbxReviewRequest, place: SessionPlace): Promise<ResponsesOutcome>;
+}
+
+/** The agent on the host that holds the credential. `client` names the launcher files its qualification pinned. */
+export const responsesAgent = (
+  host: ResponsesHost,
+  client: ResponsesOutcome['client'],
+  onUsage: (turn: TurnSeen) => void = () => {},
+): ResponsesAgent => ({
+  client,
+  ready: async ({ provider, model }) => provider === 'openai' && host.ready(model),
+  play: (request, place) => playResponses(host, client, place, request, onUsage),
+});
+
+const profileSchema = z.object({
+  files: z.object({
+    '${config}/settings.json': z.object({ permissions: z.object({ allow: z.array(z.string()) }) }),
+  }),
+});
+
+/**
+ * The tools a profile allows, as the functions the model is offered: `Bash` alone gives `bash`, `Edit(...)` gives the
+ * two that write. The profile stays the one place that says what a session may do, whichever model plays it.
+ * https://developers.openai.com/api/docs/guides/function-calling#strict-mode
+ */
+export function offeredTools(profile: string) {
+  const { allow } = profileSchema.parse(JSON.parse(profile)).files['${config}/settings.json'].permissions;
+  const allowed = new Set(allow.map((rule) => rule.split('(')[0]));
+  return Object.entries(guestTools)
+    .filter(([, { permission }]) => allowed.has(permission))
+    .map(([name, { description, input }]) => {
+      const { $schema: _, ...parameters } = z.toJSONSchema(input);
+      return { type: 'function', name, description, strict: true, parameters };
+    });
+}
+
+const roles = {
+  build: { profile: 'builder', refused: 'BUILD_RESPONSES_EDIT_REFUSED' },
+  review: { profile: 'reviewer', refused: 'BUILD_RESPONSES_REVIEW_REFUSED' },
+} as const;
+
+/** What the evidence of a refused Build says of each stop the host names (refused-build.mjs). */
+const stops = new Map([
+  ['HOSTED_OPENAI_CREDIT_EXHAUSTED', 'credit_exhausted'],
+  ['HOSTED_OPENAI_LIMIT_REACHED', 'rate_limited'],
+  ['HOSTED_OPENAI_BUDGET', 'budget_refused'],
+  ['HOSTED_OPENAI_MODEL_MISMATCH', 'model_mismatch'],
+]);
+
+/** The verdict a final text holds, or nothing: a session that gives none ends like one of Claude Code without it. */
+function verdictIn(text: string): unknown {
+  try {
+    return parseReviewVerdict(JSON.parse(text));
+  } catch {
+    // Not a verdict.
+  }
+  return undefined;
+}
+
+/**
+ * The session of a model the host reaches itself, played like one of Claude Code: the same profile of the same sandbox,
+ * the same prompt, the same time limit. The model reads, searches, changes and runs what it wants there, and its last
+ * message is the report or the verdict. The host holds the credential, and gives each request its own receipt.
+ */
+async function playResponses(
+  host: ResponsesHost,
+  client: ResponsesOutcome['client'],
+  place: SessionPlace,
+  request: BuildRequest | SbxReviewRequest,
+  onUsage: (turn: TurnSeen) => void,
+): Promise<ResponsesOutcome> {
+  const { config, worktree, systemPrompt, brief, maxBytes, onOutput } = request;
+  const schema = 'reviewSchema' in request ? request.reviewSchema : undefined;
+  const role = schema === undefined ? 'build' : 'review';
+  const { profile, refused } = roles[role];
+  const model = codexModelSchema.parse(config.model);
+  const started = Date.now();
+  const limit = AbortSignal.timeout(config.limitSeconds * 1000);
+  const identity = { provider: 'openai', backend: 'responses', billing: 'api-grant', client } as const;
+  const receipts: ResponseReceipt[] = [];
+  let sessionId: string | undefined;
+  let report = '';
+  let structuredOutput: unknown;
+  let completed = false;
+
+  let bytes = 0;
+  function keep(line: unknown) {
+    const text = Buffer.from(JSON.stringify(line) + '\n');
+    bytes += text.length;
+    if (bytes > maxBytes) throw Error(refused);
+    onOutput(text);
+  }
+
+  /** The receipt of a request whose answer is not read yet. */
+  let pending: ResponseReceipt | undefined;
+  function record(receipt: ResponseReceipt<string>) {
+    pending = { ...receipt, model, request: receipts.length + 1 };
+    receipts.push(pending);
+  }
+  function said(status: string) {
+    const { inputTokens = null, outputTokens } = pending ?? {};
+    // The API meters both or neither (responses-proxy.ts).
+    const usage = inputTokens === null ? null : { inputTokens, outputTokens: outputTokens! };
+    pending = undefined;
+    onUsage({ role, model, status, usage });
+  }
+  /** An answer, in the stream of the session: the shape a client writes, which `sessionIncident` reads. */
+  function answered({ id, output }: ModelAnswer, status: string) {
+    sessionId = id;
+    const content = output.filter(({ type }) => type === 'message' || type === 'function_call');
+    keep({ type: 'assistant', message: { id, model, content }, receipt: pending, ...identity });
+    said(status);
+  }
+
+  try {
+    const fields = {
+      model,
+      instructions:
+        schema === undefined
+          ? systemPrompt
+          : `${systemPrompt}\n\nEnd with one JSON object, the verdict, matching this schema.\n${schema}`,
+      tools: offeredTools(place.readLauncher(`profiles/${profile}.json`)),
+      reasoning: { effort: config.effort },
+      ...(schema !== undefined && { text: { format: { type: 'json_object' as const } } }),
+    };
+    await withTools(place, { profile, cwd: worktree }, limit, async (call) => {
+      const ask = conversation(host, fields, config.limitSeconds, limit, record, (answer) =>
+        answered(answer, 'served'),
+      );
+      let news: unknown[] = [{ role: 'user', content: [{ type: 'input_text', text: brief }] }];
+      for (;;) {
+        const answer = await ask(news).catch((error: Error) => {
+          said(limit.aborted ? 'stopped' : (stops.get(error.message) ?? 'interrupted'));
+          throw error;
+        });
+        const calls = answer.output.filter((item) => item.type === 'function_call');
+        if (calls.length === 0) {
+          const text = finalText(answer.output);
+          if (schema !== undefined) structuredOutput = verdictIn(text);
+          completed = schema === undefined ? text.trim() !== '' : structuredOutput !== undefined;
+          if (completed) report = text;
+          return answered(answer, completed ? 'served' : 'invalid');
+        }
+        answered(answer, 'served');
+        news = [];
+        for (const { call_id, name, arguments: given } of calls) {
+          const output = await call(name, given);
+          keep({ type: 'user', call_id, output });
+          news.push({ type: 'function_call_output', call_id, output });
+        }
+      }
+    });
+  } catch (error) {
+    // The time limit and the loss of the tools end this session, as they end one of a client: the pass is refused.
+    if (!limit.aborted && !(error instanceof ToolsLost))
+      throw error instanceof SandboxError ? error : Error(refused);
+  }
+  return {
+    ...identity,
+    sessionId,
+    receipts,
+    exitCode: completed ? 0 : 1,
+    stopped: limit.aborted && !completed,
+    measure: {
+      ...measureSession(''),
+      completed,
+      report,
+      structuredOutput,
+      durationSeconds: Math.round((Date.now() - started) / 1000),
+      answers: receipts.length,
+      turns: receipts.length,
+      models: receipts.length > 0 ? [model] : [],
+      inputTokens: observedTokens(receipts, 'inputTokens') ?? 0,
+      outputTokens: observedTokens(receipts, 'outputTokens') ?? 0,
+    },
+  };
+}

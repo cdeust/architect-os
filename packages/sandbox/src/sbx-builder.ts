@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { relative, sep } from 'node:path';
 import { z } from 'zod';
 import type { Builder, BuildRequest, BuildOutcome, ResponsesIdentity } from './builder.js';
+import { frames } from './frames.js';
 import { measureSession, type SessionMeasure } from './measure.js';
 import { withDockerContainer, DockerInterrupted, type DockerAssets } from './docker-runtime.js';
 import {
@@ -24,25 +25,6 @@ import {
   type SbxPolicy,
   type SbxVm,
 } from './sbx-vm.js';
-
-/** Share the native host's transaction with the text-only adapter. It cannot request a
- * deletion or an executable bit. Retain the original snapshot until the receipt is published. */
-export function beginSourceTransaction(root: string) {
-  const base = deltaBase(root);
-  return {
-    unchanged: () => deltaBase(root) === base,
-    write(updates: readonly { path: string; bytes: Buffer }[], publish: () => void) {
-      const changes = updates.map(({ path, bytes }) => ({
-        op: 'write',
-        path,
-        content: bytes.toString('base64'),
-        sha256: createHash('sha256').update(bytes).digest('hex'),
-        executable: false,
-      }));
-      applyDockerDelta(root, base, { base_sha256: base, changes }, publish);
-    },
-  };
-}
 
 const guestSchema = z.strictObject({
   exitCode: z.int().nonnegative(),
@@ -86,31 +68,6 @@ export type SbxReviewOutcome = {
 type NativeRequest = BuildRequest | SbxReviewRequest;
 type Role = 'build' | 'review';
 
-async function* frames(stream: NodeJS.ReadableStream, limit: number) {
-  let parts: Buffer[] = [];
-  let bytes = 0;
-  for await (const raw of stream) {
-    const chunk = Buffer.from(raw);
-    let start = 0;
-    for (;;) {
-      const newline = chunk.indexOf(10, start);
-      const end = newline === -1 ? chunk.length : newline;
-      bytes += end - start;
-      if (bytes > limit) throw Error('SBX_FRAME_LIMIT');
-      parts.push(chunk.subarray(start, end));
-      if (newline === -1) break;
-      try {
-        yield JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(parts)));
-      } catch {
-        throw Error('SBX_FRAME_INVALID');
-      }
-      parts = [];
-      bytes = 0;
-      start = end + 1;
-    }
-  }
-  if (bytes) throw Error('SBX_FRAME_INCOMPLETE');
-}
 async function nativeTurn(
   vm: Pick<SbxVm, 'pipes'>,
   endpoint: { port: number; token: string },

@@ -217,6 +217,12 @@ Then(
   },
 );
 
+const page = 'https://developers.openai.com/api/docs/models/';
+const published = {
+  'gpt-6.3-astra': { maxInputTokens: 922_000, source: page + 'gpt-6.3-astra' },
+  'gpt-6.2-sol': { maxInputTokens: 922_000, source: page + 'gpt-6.2-sol' },
+};
+
 Then('the host accepts OpenAI execution roles with their pinned models and effort', () => {
   const copy = {
     ...loadModelPreset(),
@@ -241,6 +247,33 @@ Then('the host accepts OpenAI execution roles with their pinned models and effor
   );
 });
 
+Then('the hosted OpenAI preset is refused with {string}', (defect: string) => {
+  const hosted = loadHostedModelPreset('openai');
+  const { 'gpt-6.3-astra': astra, 'gpt-6.2-sol': sol } = published;
+  const missing: Record<string, object | undefined> = {
+    'no published figure': undefined,
+    'no figure for the model that builds': { 'gpt-6.2-sol': sol },
+    'no figure for the model that reviews': { 'gpt-6.3-astra': astra },
+  };
+  const broken: Record<string, object> = {
+    'an empty figure': { ...astra, maxInputTokens: 0 },
+    'a fractional figure': { ...astra, maxInputTokens: 1.5 },
+    'a page without https': { ...astra, source: astra.source.replace('https', 'http') },
+    'a page of another scheme': { ...astra, source: 'xhttps://a.example' },
+    'a page of a longer scheme': { ...astra, source: 'httpsx://a.example' },
+    'no page': { maxInputTokens: astra.maxInputTokens },
+    'another field': { ...astra, limit: 1 },
+  };
+  assert.ok(defect in missing || defect in broken);
+  const changed = defect in missing ? missing[defect] : { ...published, 'gpt-6.3-astra': broken[defect] };
+  const load = () => parseModelPreset({ ...hosted, published: changed });
+  // A workstation does not need the figure: only the hosted route refuses a preset without it.
+  if (defect in missing) assert.doesNotThrow(load);
+  assert.throws(() => loadHostedModelPreset('openai', load), {
+    message: 'HOSTED_PROVIDER_PRESET_UNAVAILABLE',
+  });
+});
+
 Then(
   'the committed hosted OpenAI preset keeps three planning models and distinct Build and Review roles',
   () => {
@@ -256,6 +289,7 @@ Then(
         build_fast: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'low' },
         review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
       },
+      published,
     };
     assert.deepEqual(loadHostedModelPreset('openai'), expected);
     assert.deepEqual(loadHostedModelPreset('anthropic'), loadModelPreset());
@@ -274,6 +308,7 @@ Then('the hosted preset enforces exclusive provider case {string}', (kind: strin
   const initial = loadModelPreset();
   const dedicated = parseModelPreset({
     ...initial,
+    published,
     planning: {
       drafter: { provider: 'openai', model: 'fixture-drafter' },
       reviewer: { provider: 'openai', model: 'fixture-reviewer' },

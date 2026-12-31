@@ -1,0 +1,42 @@
+Feature: A Build or a Review played with a model of the Responses API
+  The session is the one of Claude Code: the same profile of the same sandbox, the same prompt, the same time limit. The
+  model reads, searches, changes and runs what it wants there. The host answers its calls, keeps a receipt for each
+  request, and takes the last message for the report or the verdict.
+
+  Scenario: The model works in the worktree until it reports
+    Then a Build session plays each call of the model and keeps its report
+
+  Scenario: A long session is compacted, and pays for it like for any request
+    Then a compaction is a request of the session like the others
+
+  Scenario: The profile alone says which tools a session has
+    Then a session offers the tools its profile allows, described for a strict call
+
+  Scenario: A review reads and runs, and ends with a verdict
+    Then a Review session gives the verdict of its last message
+
+  Scenario: A session that says nothing the Step can use is a refused pass
+    Then a session without a report or a valid verdict ends with exit code 1
+
+  Scenario: The time limit ends a session, not the host
+    Then a session past its time limit is stopped and keeps what it already used
+
+  Scenario: The loss of the tools ends a session
+    Then a session whose sandbox is lost ends with exit code 1, whatever the model said
+
+  Scenario Outline: What the host refuses ends the Build, under one public name
+    Then a session the host ends with "<refusal>" is traced as "<status>"
+
+    Examples:
+      | refusal                        | status           |
+      | HOSTED_OPENAI_CREDIT_EXHAUSTED | credit_exhausted |
+      | HOSTED_OPENAI_LIMIT_REACHED    | rate_limited     |
+      | HOSTED_OPENAI_BUDGET           | budget_refused   |
+      | HOSTED_OPENAI_MODEL_MISMATCH   | model_mismatch   |
+      | HOSTED_OPENAI_RESPONSE_REFUSED | interrupted      |
+
+  Scenario: The refusals of the launcher keep their own name
+    Then a session refuses a stream past its bound and a sandbox that does not start
+
+  Scenario: Only the models of the host are played
+    Then the agent is ready for the OpenAI models its host still admits

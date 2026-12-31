@@ -1,0 +1,17 @@
+{
+  "anchor": "build",
+  "slot": 13,
+  "title": "Builder: an OpenAI model with tools",
+  "status": "ready",
+  "text": "The host asks the Responses API and keeps the credential; the tools of the session run in the srt profile of a Claude Build. No real model has played it yet.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
+  "paths": ["packages/sandbox/src/responses-agent.ts"],
+  "evidence": [
+    "packages/sandbox/features/responses-agent.feature",
+    "features/sandbox/session-tools.feature",
+    "features/repository/openai-session.feature"
+  ]
+}

@@ -425,7 +425,6 @@ function judged(kind: string, engine: Engine) {
 
 // Independent expectations shared by the subscription and direct qualification cases.
 export const localBackends = ['docker', 'sbx'] as const;
-export const worktreeAsset = 'src/docker-worktree.ts';
 
 Then('a native specimen binds every host and guest asset to the subscription client', () => {
   const source = specimenSources();
@@ -466,7 +465,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
             'docker/delta.py',
             'src/docker-contract.ts',
             'src/docker-runtime.ts',
-            worktreeAsset,
+            'src/docker-worktree.ts',
           ]
         : ['sbx/codex-guest.py', 'src/sbx-vm.ts']),
       'src/native-specimens.ts',
@@ -474,6 +473,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
       'src/native-specimen-slots.ts',
       'src/specimen-tool.ts',
       'src/sbx-builder.ts',
+      'src/frames.ts',
       'src/sbx-step.ts',
       'src/host-settings.ts',
       'src/codex-client.ts',
@@ -831,6 +831,7 @@ Then(
       },
     };
     const ports: NativeSpecimenPorts = {
+      place: () => assert.fail('direct route'),
       whileReplaysHold: async (runtime, operation) => {
         assert.equal(runtime, base);
         alone = true;

@@ -33,8 +33,15 @@ import {
 } from './code-tool.js';
 import { buildSbxStep, provenNativeHost, reviewSbxStep, sbxReviewReady } from './sbx-step.js';
 import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
+import { sessionPlace, type ResponsesAgent } from './responses-agent.js';
 import { provedIn } from './proved-decisions.js';
-import { ClaudeBuilder, type Builder, type StepSession, type ToolFile } from './builder.js';
+import {
+  ClaudeBuilder,
+  type BuildRequest,
+  type Builder,
+  type StepSession,
+  type ToolFile,
+} from './builder.js';
 import { measureSession, sessionCost, totalCost, type SessionMeasure } from './measure.js';
 import { claimLine, claimsBlock, parseClaims, renderClaims, type GivenClaim } from './build-claims.js';
 import {
@@ -198,7 +205,7 @@ export interface StepDependencies {
   readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
-  readonly reviewNative?: (request: SbxReviewRequest, change?: TreeChange) => Promise<SbxReviewOutcome>;
+  readonly reviewNative?: (request: SbxReviewRequest) => Promise<SbxReviewOutcome>;
   readonly reviewNativeReady?: (config: SbxReviewRequest['config']) => Promise<boolean>;
   readonly check: StepCheck;
   /** L'heure, en millisecondes : la durée d'un contrôle est mesurée par l'étape. */
@@ -524,24 +531,20 @@ async function playOpenAIReview(
   config: Extract<ReviewConfig, { provider: 'openai' }>,
   brief: string,
   launcher: Readonly<Record<string, string>>,
-  change: TreeChange | undefined,
 ): Promise<SbxReviewOutcome> {
   if (!deps.reviewNative) throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
   const definition = parseTool(JSON.parse(launcher['review.json']!));
   const stream = join(outputs.streams, diskName(`review.${config.name}.stream.jsonl`));
   deps.writeFile(stream, '');
-  const result = await deps.reviewNative(
-    {
-      config,
-      systemPrompt: launcher[definition.launcherPromptFile]!,
-      worktree: deps.root(),
-      brief,
-      maxBytes: definition.authProxy.policy.maxBodyBytes,
-      reviewSchema: verdictJsonSchema(),
-      onOutput: (chunk) => deps.appendFile(stream, chunk),
-    },
-    change,
-  );
+  const result = await deps.reviewNative({
+    config,
+    systemPrompt: launcher[definition.launcherPromptFile]!,
+    worktree: deps.root(),
+    brief,
+    maxBytes: definition.authProxy.policy.maxBodyBytes,
+    reviewSchema: verdictJsonSchema(),
+    onOutput: (chunk) => deps.appendFile(stream, chunk),
+  });
   if (
     result.provider !== 'openai' ||
     result.receipts.some(
@@ -581,9 +584,7 @@ async function review(
   const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
   if (rubric !== undefined) retain(deps, outputs, 'review.dimension', config.name, brief);
   const native =
-    config.provider === 'openai'
-      ? await playOpenAIReview(deps, outputs, config, brief, launcher, context.change)
-      : undefined;
+    config.provider === 'openai' ? await playOpenAIReview(deps, outputs, config, brief, launcher) : undefined;
   const session =
     native ??
     (await play(
@@ -1791,11 +1792,7 @@ export function stepDependencies(
   proc: CodeProcess,
   buildSubscription = buildSbxStep,
   launcherCredential?: CodeToolDependencies['credential'],
-  direct?: Builder & {
-    readonly client: { readonly version: 'responses-v1'; readonly sha256: string };
-    ready(config: SbxReviewRequest['config']): Promise<boolean>;
-    review(request: SbxReviewRequest, change: TreeChange): Promise<SbxReviewOutcome>;
-  },
+  direct?: ResponsesAgent,
 ): StepDependencies {
   if (direct && launcherCredential) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
   const cwd = proc.env['INIT_CWD'] ?? proc.cwd();
@@ -1813,6 +1810,13 @@ export function stepDependencies(
   const launch = codeToolSession((tool) =>
     processDependencies(proc, isatty, tool, admittedRoot(), undefined, launcherCredential),
   );
+  const playDirect =
+    direct &&
+    ((request: BuildRequest | SbxReviewRequest) => {
+      const launcher = admittedRoot();
+      if (request.worktree !== root()) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
+      return direct.play(request, sessionPlace(proc, launcher));
+    });
   const store = fileStepStore(proc.env);
   return {
     folderArguments: proc.argv.slice(2),
@@ -1834,14 +1838,8 @@ export function stepDependencies(
       }
     },
     session: launch,
-    builder: direct
-      ? {
-          build(request) {
-            admittedRoot();
-            if (request.worktree !== root()) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
-            return direct.build(request);
-          },
-        }
+    builder: playDirect
+      ? { build: playDirect }
       : {
           build: (request) =>
             request.config.provider === 'openai'
@@ -1871,23 +1869,19 @@ export function stepDependencies(
             nativeBackend,
             nativePolicy,
           ),
-    reviewNative: direct
-      ? (request, change) => {
-          admittedRoot();
-          if (request.worktree !== root() || !change) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
-          return direct.review(request, change);
-        }
-      : (request) =>
-          reviewSbxStep(
-            request,
-            admittedRoot(),
-            PKG,
-            proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
-            undefined,
-            undefined,
-            nativeBackend,
-            nativePolicy,
-          ),
+    reviewNative:
+      playDirect ??
+      ((request) =>
+        reviewSbxStep(
+          request,
+          admittedRoot(),
+          PKG,
+          proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
+          undefined,
+          undefined,
+          nativeBackend,
+          nativePolicy,
+        )),
     check: (command, limitSeconds, inputs, change) => {
       const variables = checkVariables(inputs, readsChange(command) ? admittedRoot() : undefined);
       const runner = new SrtSandboxRunner(srtOptions(proc, variables, admittedRoot()));

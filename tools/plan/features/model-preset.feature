@@ -19,6 +19,22 @@ Feature: Configurable model preset with an unchanged Anthropic default
   Scenario: The hosted OpenAI planning roles come from the trusted Responses preset
     Then the committed hosted OpenAI preset keeps three planning models and distinct Build and Review roles
 
+  Scenario Outline: A model the hosted OpenAI route builds or reviews with comes with the input its page publishes
+    Then the hosted OpenAI preset is refused with "<defect>"
+
+    Examples:
+      | defect                               |
+      | no published figure                  |
+      | no figure for the model that builds  |
+      | no figure for the model that reviews |
+      | an empty figure                      |
+      | a fractional figure                  |
+      | a page without https                 |
+      | a page of another scheme             |
+      | a page of a longer scheme            |
+      | no page                              |
+      | another field                        |
+
   Scenario Outline: malformed or missing model presets are rejected
     Given a broken model preset "<defect>"
     When I attempt to load that model preset

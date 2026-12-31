@@ -1,193 +1,47 @@
 // Use only in-memory endpoints. No credential, credential file or external request is needed.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, symlinkSync, existsSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { once } from 'node:events';
 import { createServer, request as local } from 'node:http';
 import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { mock } from 'node:test';
-import { isDeepStrictEqual } from 'node:util';
-import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { openaiEnabled, openaiHost } from '../../scripts/openai-host.mjs';
 import { identityRefusalStage, workloadIdentity } from '../../scripts/openai-wif.mjs';
 import { qualifyOpenAI } from '../../scripts/qualify-openai.mjs';
-import {
-  approvedSourceFiles,
-  directClient,
-  responsesAgent,
-  specimenAgent,
-} from '../../scripts/openai-agent.mjs';
-import { textRequest } from '../../packages/sandbox/dist/src/responses-text.js';
-import { readChange } from '../../packages/sandbox/dist/src/tree-fingerprint.js';
+import { responsesBody, textFields } from '../../packages/sandbox/dist/src/responses-text.js';
+import { finalText } from '../../packages/sandbox/dist/src/responses-conversation.js';
 import { driveSpec } from '../../tools/define/dist/src/application/drive-spec.js';
 import { openaiGrantSessions } from '../../tools/define/dist/src/infrastructure/openai-sessions.js';
 import { providerSessions } from '../../tools/define/dist/src/infrastructure/provider-sessions.js';
-import { codexModels, specHostJournal, specPlanningConfig } from '@architect-os/contracts';
-
-const [, , trial, root] = process.argv;
-mkdirSync(join(root, 'state'), { mode: 0o700 });
-const now = Math.floor(Date.now() / 1000);
-const [build, review] = codexModels;
-const repo = 'cdeust/architect-os';
-const ref = 'refs/heads/main';
-const api = 'https://api.openai.com/v1';
-const jobToken = 'fixture-job';
-const accessToken = 'fixture-access';
-const oidc = 'https://objects.actions.githubusercontent.com/identity?api-version=fixture';
-const exchange = 'https://auth.openai.com/oauth/token';
-const urls = [
-  oidc + '&audience=' + encodeURIComponent(api),
+import { specHostJournal, specPlanningConfig } from '@architect-os/contracts';
+import {
+  accessToken,
+  api,
+  build,
+  environment,
   exchange,
-  api + '/responses/input_tokens',
-  api + '/responses',
-];
-const grant = {
-  version: 1,
-  funding: 'pro-200-grant-only',
-  paidFallback: false,
-  expiresAt: now + 3600,
-  identityProviderId: 'idp_test',
-  serviceAccountId: 'svc_test',
-};
-// The host prints the name of a limit of OpenAI, never its text, and that of a model it did not ask for.
-const logged = [];
-const strays = [];
-console.error = (...line) => {
-  logged.push(...line);
-  const known = /^HOSTED_OPENAI_(?:CREDIT_EXHAUSTED|LIMIT_REACHED|MODEL_MISMATCH(?:=[a-z0-9.-]+)?)$/;
-  strays.push(...line.filter((text) => !known.test(text)));
-};
-let run = 0;
-function environment(job = 'generate-openai', stage = 'spec', declared = {}, changes = {}) {
-  const dispatched = job === 'qualify';
-  return {
-    ARCHITECT_OS_RUNTIME_ROOT: root,
-    RUNNER_TEMP: root,
-    GITHUB_RUN_ID: String(++run),
-    GITHUB_RUN_ATTEMPT: '1',
-    GITHUB_ACTIONS: 'true',
-    RUNNER_ENVIRONMENT: 'github-hosted',
-    GITHUB_ACTOR: 'cdeust',
-    GITHUB_TRIGGERING_ACTOR: 'cdeust',
-    GITHUB_JOB: job,
-    GITHUB_REPOSITORY: repo,
-    GITHUB_SHA: 'a'.repeat(40),
-    GITHUB_REF: ref,
-    GITHUB_WORKFLOW_REF:
-      repo + '/.github/workflows/' + (dispatched ? 'openai-qualification' : 'loop-stage') + '.yml@' + ref,
-    GITHUB_EVENT_NAME: dispatched ? 'workflow_dispatch' : 'workflow_run',
-    ACTIONS_ID_TOKEN_REQUEST_URL: oidc,
-    ACTIONS_ID_TOKEN_REQUEST_TOKEN: jobToken,
-    ...(dispatched
-      ? { AOS_OPENAI_MODE: stage }
-      : { AOS_STAGE_PROVIDER: 'openai', STAGE: stage, STAGE_ATTEMPT: '1' }),
-    AOS_OPENAI_IDENTITY_PROVIDER_ID: grant.identityProviderId,
-    AOS_OPENAI_SERVICE_ACCOUNT_ID: grant.serviceAccountId,
-    AOS_OPENAI_GRANT: JSON.stringify({ ...grant, ...declared }),
-    ...changes,
-  };
-}
-function server(env, options = {}) {
-  const calls = [];
-  const answers = [];
-  const counted = [];
-  const claims = {
-    iss: 'https://token.actions.githubusercontent.com',
-    aud: api,
-    repository: repo,
-    ref,
-    workflow_ref: env.GITHUB_WORKFLOW_REF,
-    runner_environment: 'github-hosted',
-    environment: 'openai-bot',
-    event_name: env.GITHUB_EVENT_NAME,
-    sha: env.GITHUB_SHA,
-    run_id: env.GITHUB_RUN_ID,
-    run_attempt: env.GITHUB_RUN_ATTEMPT,
-    exp: now + 300,
-    ...options.claims,
-  };
-  const jwt = 'fixture.' + Buffer.from(JSON.stringify(claims)).toString('base64url') + '.fixture';
-  const transport = async (url, init) => {
-    const index = urls.indexOf(url);
-    calls.push(index);
-    assert.equal(init.redirect, 'error');
-    assert.equal(init.cache, 'no-store');
-    assert.ok(init.signal instanceof AbortSignal);
-    init.signal.throwIfAborted();
-    const headers = new Headers(init.headers);
-    if (index === 0) {
-      assert.equal(init.method, 'GET');
-      assert.equal(headers.get('authorization'), 'Bearer ' + jobToken);
-      assert.equal(headers.get('accept'), 'application/json');
-      return Response.json({ value: jwt });
-    }
-    assert.equal(init.method, 'POST');
-    assert.equal(headers.get('content-type'), 'application/json');
-    const body = JSON.parse(init.body);
-    if (index === 1) {
-      assert.equal(headers.has('authorization'), false);
-      assert.equal(headers.get('accept'), 'application/json');
-      assert.deepEqual(body, {
-        grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange',
-        subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
-        subject_token: jwt,
-        identity_provider_id: grant.identityProviderId,
-        service_account_id: grant.serviceAccountId,
-      });
-      return Response.json({
-        token_type: 'Bearer',
-        issued_token_type: 'urn:ietf:params:oauth:token-type:access_token',
-        scope: 'api.model.request',
-        access_token: accessToken,
-        expires_in: 240,
-        expires_at: now + 240,
-        ...options.exchange,
-      });
-    }
-    assert.equal(headers.get('authorization'), 'Bearer ' + accessToken);
-    // The service account belongs to one project: the token alone says who asks and who pays.
-    for (const name of headers.keys()) assert.ok(!name.startsWith('openai-'), name);
-    assert.deepEqual(body.tools, []);
-    for (const value of [jobToken, accessToken, jwt]) assert.ok(!init.body.includes(value));
-    if (index === 2) {
-      assert.equal(headers.get('accept'), 'application/json');
-      counted.push(body);
-      if (options.countLimit) return options.countLimit(init);
-      return Response.json({ object: 'response.input_tokens', input_tokens: options.count ?? 3 });
-    }
-    assert.equal(index, 3);
-    const { store, stream, service_tier, ...input } = body;
-    assert.deepEqual(
-      { store, stream, service_tier },
-      { store: false, stream: true, service_tier: 'default' },
-    );
-    // What was counted is all that is sent: no ceiling is added, the capacity of the model is the only one.
-    assert.ok(counted.some((earlier) => isDeepStrictEqual(earlier, input)));
-    if (options.limit) return options.limit(init);
-    answers.push(body);
-    const text = options.answer?.(body) ?? 'A message';
-    const response = {
-      id: options.id ?? 'resp_' + answers.length,
-      model: options.model ?? body.model,
-      status: 'completed',
-      usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5, ...options.usage },
-      output: [
-        { type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text }] },
-      ],
-    };
-    return new Response(
-      'event: response.completed\ndata: ' + JSON.stringify({ type: 'response.completed', response }) + '\n\n',
-      { headers: { 'content-type': 'text/event-stream' } },
-    );
-  };
-  return { calls, transport, answers, counted };
-}
-function scrubbed(env) {
-  assert.ok(!('ACTIONS_ID_TOKEN_REQUEST_URL' in env));
-  assert.ok(!('ACTIONS_ID_TOKEN_REQUEST_TOKEN' in env));
-}
+  exhausted,
+  grant,
+  jobToken,
+  journalOf,
+  logged,
+  now,
+  oidc,
+  ref,
+  repo,
+  review,
+  root,
+  scrubbed,
+  sentBody,
+  server,
+  strays,
+  throttled,
+  trial,
+  urls,
+} from './openai-api.mjs';
+
 /** The host on its own clients: only the call to the model leaves by the one that waits for it in silence. */
 async function silence() {
   const env = environment('generate-openai', 'plan');
@@ -391,10 +245,6 @@ async function authority() {
     message: 'HOSTED_OPENAI_EXCHANGE_REFUSED',
   });
 }
-const exhausted = () =>
-  Response.json({ error: { message: accessToken, code: 'credit_balance_exhausted' } }, { status: 429 });
-const throttled = () =>
-  Response.json({ error: { message: accessToken, code: 'rate_limit_exceeded' } }, { status: 429 });
 // Script only the MCP exchange and HTTP endpoints. The real Spec driver selects accounts,
 // reserves the batch, journals it and returns the ordered receipts to the producer.
 async function panelTrial(options = {}) {
@@ -737,8 +587,11 @@ async function scopedJobs() {
     const [turn] = await host.reserveBatch([{ model: review, prompt: 'Review input', effort: 'high' }], 30);
     return turn();
   };
-  const execution = (model) => (host) =>
-    host.execute({ model, effort: 'high', limitSeconds: 30 }, 'Instructions', 'Step input');
+  const execution = (model) => async (host) => {
+    const fields = textFields(model, 'Instructions', 'Step input', 'high');
+    const turn = await host.count(fields, 30, new AbortController().signal);
+    return { text: finalText((await turn.send(() => {})).output) };
+  };
   for (const [job, stage, submit] of [
     ['generate-openai', 'spec', (host) => host.answer(build, 'Spec input', 30)],
     ['generate-openai', 'plan', panel],
@@ -826,7 +679,7 @@ async function deadlines() {
     const sent = Promise.withResolvers();
     let interrupted = false;
     const host = openaiHost(env, async (url, init) => {
-      if (url !== urls[3] || JSON.parse(init.body).model !== build) return transport(url, init);
+      if (url !== urls[3] || sentBody(init).model !== build) return transport(url, init);
       sent.resolve();
       // The refused turn aborts the signal as well: only what ended the wait counts.
       interrupted = await new Promise((ended) => {
@@ -922,7 +775,7 @@ async function limits() {
     const asked = Promise.withResolvers();
     let tokens = 0;
     const host = openaiHost(env, async (url, init) => {
-      const { model } = url.startsWith(api) ? JSON.parse(init.body) : {};
+      const { model } = url.startsWith(api) ? sentBody(init) : {};
       if (model === build && url === urls[2])
         return Response.json({ object: 'response.input_tokens', input_tokens: 3 });
       if (model === build) {
@@ -1026,7 +879,10 @@ async function journals() {
   };
   // The answers of a panel come in any order.
   const panel = [reserved(1), reserved(2), answered(2, 'resp_b'), answered(1, 'resp_a')];
-  for (const rows of [[], [reserved(1), answered(1, 'resp_a', { inputTokens: 1 })], panel]) {
+  // A session that ended before its answer: what that request used is unknown, and the row says so.
+  const closed = (request, change) => ({ request, unanswered: 'usage unknown', ...change });
+  const cut = [reserved(1), closed(1), reserved(2), answered(2, 'resp_a')];
+  for (const rows of [[], [reserved(1), answered(1, 'resp_a', { inputTokens: 1 })], panel, cut]) {
     const { open } = reopen(rows);
     assert.equal(await open().ready(review), true);
   }
@@ -1061,6 +917,13 @@ async function journals() {
     [reserved(1), reserved(3), answered(1, 'resp_a'), answered(3, 'resp_b')],
     [reserved(1), reserved(2), answered(1, 'resp_a'), answered(2, 'resp_a')],
     [reserved(1), reserved(2), answered(1, 'resp_a'), answered(1, 'resp_b')],
+    [closed(1)],
+    [reserved(1), closed(2)],
+    [reserved(1), closed(1), closed(1)],
+    [reserved(1), closed(1), answered(1, 'resp_a')],
+    [reserved(1), answered(1, 'resp_a'), closed(1)],
+    [reserved(1), closed(1, { unanswered: 'none' })],
+    [reserved(1), closed(1, { id: 'resp_a' })],
     [...panel, null],
     [...panel, []],
     [...panel, 'text'],
@@ -1091,7 +954,7 @@ async function oversizedPanel() {
   };
   const small = await panel(['']);
   await small.reserved;
-  const room = limit - textRequest(review, small.counted[0].instructions, '').length;
+  const room = limit - responsesBody(textFields(review, small.counted[0].instructions, '')).length;
   const full = await panel(['x'.repeat(room)]);
   assert.equal((await full.reserved).length, 1);
   assert.deepEqual(full.calls, [0, 1, 2]);
@@ -1153,14 +1016,7 @@ async function budget() {
   // Free text under the launcher's own rules: the JSON format belongs to a Build and its review.
   assert.equal('text' in inputs[0], false);
   const { launcherPromptFile } = JSON.parse(readFileSync('packages/sandbox/spec.json', 'utf8'));
-  const [rule, ...rest] = inputs[0].instructions
-    .split(readFileSync(join('packages/sandbox', launcherPromptFile), 'utf8') + '\n\n')
-    .reverse();
-  assert.deepEqual(rest, ['']);
-  assert.match(
-    rule,
-    /^When drafting or reviewing a Plan, list every .* path to edit in the proposal files field\./,
-  );
+  assert.equal(inputs[0].instructions, readFileSync(join('packages/sandbox', launcherPromptFile), 'utf8'));
   assert.deepEqual(answer.receipt, {
     model: build,
     terminal: 'completed',
@@ -1275,438 +1131,6 @@ async function budget() {
     message: 'HOSTED_OPENAI_RESPONSE_REFUSED',
   });
 }
-const worktree = join(root, 'repo');
-const path = 'packages/sandbox/src/example.ts';
-const extra = 'packages/sandbox/src/extra.ts';
-const source = 'export const original = 1;\n// original\n';
-const after = 'export const revised = 1;\n// original\n';
-const proposal = {
-  report: 'Added a file and renamed a constant.',
-  edits: [
-    { path, before: 'const original', after: 'const revised' },
-    { path: extra, before: '', after: 'export {};\n' },
-  ],
-};
-const verdict = { verdict: 'accept', findings: [], not_checked: [], criteria: [], claims: [] };
-function git(...args) {
-  return execFileSync(
-    'git',
-    [
-      '-c',
-      'core.hooksPath=/dev/null',
-      '-c',
-      'user.name=Fixture',
-      '-c',
-      'user.email=test@example.invalid',
-      '-c',
-      'commit.gpgsign=false',
-      ...args,
-    ],
-    { cwd: worktree, encoding: 'utf8', env: machineIndependentGitEnvironment() },
-  ).trim();
-}
-function repository(link = false) {
-  mkdirSync(join(worktree, 'packages/sandbox/src'), { recursive: true });
-  git('init', '-q', '-b', 'main');
-  writeFileSync(join(worktree, 'CLAUDE.md'), 'Fixture instructions');
-  writeFileSync(join(worktree, path), source);
-  if (link) symlinkSync('example.ts', join(worktree, 'packages/sandbox/src/link.ts'));
-  git('add', '.');
-  git('commit', '-qm', 'Reviewed inputs');
-}
-function scope(files = [path, extra]) {
-  return { origin: git('rev-parse', 'HEAD'), files };
-}
-function request(model, onOutput = () => {}) {
-  return {
-    worktree,
-    brief: 'Read ' + path + ' and add ' + extra,
-    config: { provider: 'openai', model, effort: 'high', limitSeconds: 30 },
-    maxBytes: 100000,
-    systemPrompt: 'Trusted task',
-    reviewSchema: 'Fixture schema',
-    onOutput,
-  };
-}
-async function edits() {
-  repository();
-  const env = environment('build-openai', 'build');
-  const { transport, answers } = server(env, {
-    answer: (body) => JSON.stringify(body.model === build ? proposal : verdict),
-  });
-  const approved = scope();
-  const agent = responsesAgent(openaiHost(env, transport), approved);
-  assert.ok(await agent.ready(request(build).config));
-  const lines = [];
-  const capture = (line) => lines.push(JSON.parse(line.toString('utf8')));
-  const built = await agent.build(request(build, capture));
-  assert.equal(readFileSync(join(worktree, path), 'utf8'), after);
-  assert.equal(readFileSync(join(worktree, extra), 'utf8'), 'export {};\n');
-  assert.equal(git('diff', '--name-only'), path);
-  const checked = await agent.review(request(review, capture), readChange(worktree, approved.origin));
-  assert.equal(built.measure.report, proposal.report);
-  assert.deepEqual(checked.measure.structuredOutput, verdict);
-  assert.equal(lines.length, 2);
-  assert.equal(answers.length, 2);
-  for (const [index, result] of [built, checked].entries()) {
-    assert.equal(result.provider, 'openai');
-    assert.equal(result.billing, 'api-grant');
-    assert.equal(result.backend, 'responses');
-    assert.equal(result.sessionId, 'resp_' + (index + 1));
-    assert.deepEqual(result.client, directClient());
-    assert.deepEqual(result.receipts, [lines[index].receipt]);
-    assert.ok(!JSON.stringify(lines[index]).includes(accessToken));
-    const { instructions, text, input } = answers[index];
-    assert.match(instructions, /Fixture instructions/);
-    assert.deepEqual(text, { format: { type: 'json_object' } });
-    const { files } = JSON.parse(input[0].content[0].text);
-    const read = files.find((f) => f.path === path);
-    assert.equal(read.before, source);
-    assert.equal(read.after, index ? after : undefined);
-  }
-  assert.equal(git('rev-list', '--count', 'HEAD'), '1');
-}
-async function isolation() {
-  repository(true);
-  for (const edit of [
-    { path: 'packages/sandbox/src/other.ts', before: '', after: 'unlisted' },
-    { path: '.github/workflows/test.yml', before: '', after: 'unlisted' },
-    { path: 'packages/../../outside.ts', before: '', after: 'unlisted' },
-    { path, before: 'original', after: 'duplicate' },
-    { path, before: '', after: 'append' },
-    { path, before: source, after: '' },
-    { path, before: source, after: source },
-    { path, before: source, after: '\0' },
-    { ...proposal.edits[0], command: 'forbidden' },
-  ]) {
-    const env = environment('build-openai', 'build');
-    const { transport } = server(env, {
-      answer: () => JSON.stringify({ ...proposal, edits: [proposal.edits[1], edit] }),
-    });
-    const agent = responsesAgent(openaiHost(env, transport), scope());
-    const lines = [];
-    const input = {
-      ...request(build, (line) => lines.push(JSON.parse(line))),
-      brief: 'Previous review requires changing ' + edit.path,
-    };
-    const rejected = await agent.build(input);
-    assert.equal(rejected.exitCode, 1);
-    assert.equal(rejected.measure.completed, true);
-    assert.equal(rejected.measure.report, '');
-    assert.equal(lines.length, 1);
-    assert.equal(lines[0].invalid, true);
-    assert.ok(!('report' in lines[0]));
-    assert.deepEqual(rejected.receipts, [lines[0].receipt]);
-    assert.equal(git('status', '--porcelain'), '');
-    assert.ok(!existsSync(join(worktree, extra)));
-  }
-  const env = environment('build-openai', 'build');
-  const { transport, calls } = server(env, { answer: () => JSON.stringify(proposal) });
-  const host = openaiHost(env, transport);
-  const agent = responsesAgent(host, scope());
-  await assert.rejects(agent.review(request(review)), { message: 'BUILD_RESPONSES_REVIEW_REFUSED' });
-  for (const files of [
-    null,
-    [],
-    [path, path],
-    [path, path.replace('example', 'Example')],
-    ['.github/workflows/test.yml'],
-    ['packages/../../outside.ts'],
-    ['packages/.github/test.js'],
-    ['packages/sandbox/specimens/fixture.ts'],
-    ['tools/example/dist/entry.js'],
-    ['packages/asset.bin'],
-  ]) {
-    assert.throws(() => approvedSourceFiles({ approvalView: { data: { files } } }), {
-      message: 'PLAN_OPENAI_FILES_REQUIRED',
-    });
-    assert.throws(() => responsesAgent(host, scope(files)), { message: 'PLAN_OPENAI_FILES_REQUIRED' });
-  }
-  assert.throws(() => responsesAgent(host, { ...scope(), origin: 'HEAD' }), {
-    message: 'BUILD_OPENAI_ORIGIN_INVALID',
-  });
-  const linked = responsesAgent(host, scope(['packages/sandbox/src/link.ts']));
-  await assert.rejects(linked.build(request(build)), { message: 'BUILD_RESPONSES_EDIT_REFUSED' });
-  assert.deepEqual(calls, []);
-  await assert.rejects(
-    agent.build(
-      request(build, () => {
-        throw Error('output refused');
-      }),
-    ),
-    { message: 'BUILD_RESPONSES_EDIT_REFUSED' },
-  );
-  assert.equal(git('status', '--porcelain'), '');
-  assert.deepEqual(calls, [0, 1, 2, 3]);
-  const wrong = request(build);
-  wrong.config.provider = 'anthropic';
-  assert.equal(await agent.ready(wrong.config), false);
-  await assert.rejects(agent.build(wrong), { message: 'BUILD_PROVIDER_CREDENTIAL_MISMATCH' });
-}
-async function relaunch() {
-  repository();
-  const origin = git('rev-parse', 'HEAD');
-  const approved = [path, extra];
-  const files = approvedSourceFiles({ approvalView: { data: { files: approved } } });
-  approved.push('packages/sandbox/src/other.ts');
-  assert.deepEqual(files, [path, extra]);
-  assert.ok(Object.isFrozen(files));
-  const env = environment('build-openai', 'build');
-  const { transport, answers } = server(env, { answer: () => JSON.stringify(verdict) });
-  const host = openaiHost(env, transport);
-  const agent = responsesAgent(host, { origin, files });
-  writeFileSync(join(worktree, path), after);
-  const fixture = specimenAgent(host);
-  assert.ok(await fixture.ready(request(review).config));
-  await fixture.review(request(review), { origin, files: [path] });
-  assert.equal(answers.length, 1);
-  mkdirSync(join(worktree, 'steps/change'), { recursive: true });
-  writeFileSync(join(worktree, 'steps/change/record.json'), '{}');
-  git('add', '.');
-  git('commit', '-qm', 'Refused first pass');
-  writeFileSync(join(worktree, extra), 'export {};\n');
-  const checked = readChange(worktree, origin);
-  const refused = { message: 'BUILD_RESPONSES_REVIEW_REFUSED' };
-  await assert.rejects(agent.review(request(review)), refused);
-  await assert.rejects(agent.review(request(review), { ...checked, tree: 'a'.repeat(40) }), refused);
-  await assert.rejects(
-    agent.review(request(review), readChange(worktree, git('rev-parse', 'HEAD'))),
-    refused,
-  );
-  assert.equal(answers.length, 1);
-  await agent.review(request(review), checked);
-  const packet = JSON.parse(answers[1].input[0].content[0].text);
-  assert.deepEqual(packet.files, [
-    { path, before: source, after },
-    { path: extra, before: null, after: 'export {};\n' },
-  ]);
-  assert.deepEqual(packet.changed, [
-    { status: 'M', path },
-    { status: 'A', path: extra },
-  ]);
-  for (const target of ['steps/change/record.json', 'packages/sandbox/src/other.ts']) {
-    writeFileSync(join(worktree, target), 'out of scope');
-    await assert.rejects(agent.review(request(review), readChange(worktree, origin)), refused);
-    if (target.startsWith('steps/')) git('restore', target);
-  }
-  assert.equal(answers.length, 2);
-}
-
-async function interruptions() {
-  const { openaiTrace, nameTheStop } = await import('../../scripts/refused-build.mjs');
-  repository();
-  const { origin } = scope();
-  const clock = Date.now;
-  for (const kind of [
-    'rate_limited',
-    'credit_exhausted',
-    'disconnect',
-    'incomplete',
-    'model_mismatch',
-    'budget_refused',
-  ]) {
-    const env = environment('build-openai', 'build');
-    const { transport, calls } = server(env, {
-      limit: { rate_limited: throttled, credit_exhausted: exhausted }[kind],
-      model: kind === 'model_mismatch' ? review : build,
-      answer() {
-        if (kind === 'disconnect') throw Error(accessToken);
-        return jobToken;
-      },
-    });
-    const host = openaiHost(env, async (url, init) => {
-      const result = await transport(url, init);
-      // The declaration expires while the input is counted.
-      if (kind === 'budget_refused' && url === urls[2]) Date.now = () => grant.expiresAt * 1000;
-      if (kind !== 'incomplete' || url !== api + '/responses') return result;
-      return new Response((await result.text()).replaceAll('completed', 'incomplete'), {
-        headers: result.headers,
-      });
-    });
-    const output = join(root, kind);
-    const trace = openaiTrace({ base: 'change', parent: origin }, output);
-    const agent = responsesAgent(host, scope(), trace.record);
-    const stream = [];
-    await assert.rejects(agent.build(request(build, (chunk) => stream.push(chunk))), {
-      message: 'BUILD_RESPONSES_EDIT_REFUSED',
-    });
-    Date.now = clock;
-    assert.deepEqual(stream, []);
-    assert.equal(await agent.ready(request(build).config), false);
-    assert.deepEqual(calls, kind === 'budget_refused' ? [0, 1, 2] : [0, 1, 2, 3]);
-    assert.equal(git('status', '--porcelain'), '');
-    nameTheStop(output, 'BUILD_RESPONSES_EDIT_REFUSED');
-    assert.deepEqual(JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8')), {
-      step: 'change',
-      start: origin,
-      reason: 'BUILD_RESPONSES_EDIT_REFUSED',
-      passes: [],
-      openai: [
-        {
-          role: 'build',
-          model: build,
-          status: ['rate_limited', 'credit_exhausted', 'budget_refused', 'model_mismatch'].includes(kind)
-            ? kind
-            : 'interrupted',
-          usage: kind === 'incomplete' ? { inputTokens: 3, outputTokens: 2 } : null,
-        },
-      ],
-    });
-    assert.throws(() => trace.record({ ...trace.turns[0], detail: accessToken }));
-  }
-}
-
-// Use the production Step, its store, Git commit, pass_end table and refusal bundle.
-// The fixture supplies the admitted subject, a plain target and a controlled check.
-async function refusedStep() {
-  const { PassThrough } = await import('node:stream');
-  const { runStep, stepDependencies } = await import('@architect-os/sandbox/step-tool');
-  const { stepRecordSchema, sha256 } = await import('@architect-os/sandbox/step-record');
-  const { requireStepAdmission, parseStepAdmissionPayload } =
-    await import('@architect-os/sandbox/step-admission');
-  const { admittedFixture } = await import('../../packages/sandbox/features/steps/admission-fixture.ts');
-  const { create } = await import('../../packages/sandbox/features/steps/bound-run.ts');
-  const { stepsFolder } = await import('../../packages/sandbox/dist/src/steps-folder.js');
-  const { gitPassRepository } = await import('../../packages/sandbox/dist/src/pass-repository.js');
-  const { fingerprintTree, writeTreeFingerprint } =
-    await import('../../packages/sandbox/dist/src/tree-fingerprint.js');
-  const { outcomeOf, afterPass } = await import('../../packages/sandbox/dist/src/pass-end.js');
-  const { runStepNext, stepNextDependencies } =
-    await import('../../packages/sandbox/dist/src/step-next-tool.js');
-  const { openaiTrace, publicPass, unservedSession, keepRefusedBuild } =
-    await import('../../scripts/refused-build.mjs');
-  const reviewing = trial === 'invalidReview';
-  Object.assign(process.env, create(root, 'rOpenAI').env);
-  repository();
-  git('branch', '-m', 'step/change');
-  const folder = join(root, 'intake', 'change');
-  mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'brief.md'), 'Build and review the change.');
-  writeFileSync(
-    join(folder, 'step.json'),
-    JSON.stringify({
-      build: request(build).config,
-      checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
-      acceptance: ['AC-1'],
-      acceptanceChecks: [{ id: 'AC-1', check: 'unit' }],
-      reviews: [{ name: 'quality', ...request(review).config }],
-    }),
-  );
-  const env = environment('build-openai', 'build');
-  const replies = {
-    answer: ({ model }) =>
-      reviewing
-        ? JSON.stringify(model === build ? proposal : { ...verdict, extra: accessToken })
-        : 'invalid JSON ' + accessToken,
-  };
-  const { transport, answers, calls } = server(env, replies);
-  const first = { base: 'change', parent: scope().origin, worktree };
-  const output = join(root, 'refused-build');
-  const trace = openaiTrace(first, output);
-  const agent = responsesAgent(openaiHost(env, transport), scope(), trace.record);
-  const stderr = new PassThrough();
-  const deps = stepDependencies({
-    argv: [process.execPath, 'step', folder],
-    env: { ...process.env, INIT_CWD: worktree },
-    stdout: new PassThrough(),
-    stderr,
-  });
-  let checked;
-  const code = await runStep({
-    ...deps,
-    root: () => worktree,
-    steps: stepsFolder(() => worktree),
-    repository: gitPassRepository(() => worktree),
-    fingerprint: (write) => (write ? writeTreeFingerprint(worktree) : fingerprintTree(worktree)),
-    change: (base) => readChange(worktree, base),
-    readCommitted: () => () => undefined,
-    readSource: () =>
-      JSON.stringify({ version: 1, reflected: [], provenance: [], entries: [] }, null, 2) + '\n',
-    deliveryDemands: () => ({ gate: 'none', ci: 'none' }),
-    targetSkills: () => 'none',
-    reviewPolicy: () => undefined,
-    admit(subject) {
-      const receipt = admittedFixture(subject);
-      for (const proof of receipt.payload.specimens) {
-        proof.native_backend = 'responses';
-        delete proof.host_policy_sha256;
-        proof.native_client_sha256 = agent.client.sha256;
-      }
-      receipt.approved_sha256 = sha256(JSON.stringify(parseStepAdmissionPayload(receipt.payload)));
-      return requireStepAdmission(receipt, subject);
-    },
-    builder: agent,
-    reviewNativeReady: agent.ready,
-    reviewNative: agent.review,
-    check: async (_command, _seconds, _inputs, change) => {
-      checked = change.tree;
-      return { stopped: false, exitCode: 0, cut: false, output: 'passed' };
-    },
-  });
-  assert.equal(code, 1, String(stderr.read()));
-  const record = stepRecordSchema().parse(JSON.parse(git('show', 'HEAD:steps/change/record.json')));
-  const pass = { step: 'change', record, kept: record.kept, commit: git('rev-parse', 'HEAD') };
-  assert.equal(record.outcome, 'refused');
-  assert.equal(afterPass(outcomeOf(code), unservedSession(pass) !== undefined), 'relaunch');
-  assert.equal(answers.length, reviewing ? 2 : 1);
-  assert.equal(record.checked_tree, checked);
-  assert.equal(Boolean(checked), reviewing);
-  assert.equal(record.reviews[0]?.verdict, reviewing ? 'invalid' : undefined);
-  assert.equal(git('show', 'HEAD:' + path), (reviewing ? after : source).trim());
-  const line = publicPass(pass);
-  const files = keepRefusedBuild(first, [{ pass, line }], output, trace);
-  assert.ok(files.includes('work.bundle'), String(files));
-  const summary = JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8'));
-  assert.deepEqual(summary.passes, [JSON.parse(JSON.stringify(line))]);
-  const usage = { inputTokens: 3, outputTokens: 2 };
-  assert.deepEqual(summary.openai, [
-    { role: 'build', model: build, status: reviewing ? 'served' : 'invalid', usage },
-    ...(reviewing ? [{ role: 'review', model: review, status: 'invalid', usage }] : []),
-  ]);
-  assert.deepEqual(
-    record.sessions.map(({ usage, exitCode, costUsd }) => [usage, exitCode, costUsd]),
-    reviewing
-      ? [
-          [usage, 0, null],
-          [usage, 1, null],
-        ]
-      : [[usage, 1, null]],
-  );
-  for (const file of files) assert.ok(!readFileSync(join(output, file)).includes(accessToken));
-  const stream = (reviewing ? 'review.quality' : 'build') + '.stream.jsonl';
-  const row = JSON.parse(readFileSync(join(deps.streams('change'), stream), 'utf8'));
-  assert.equal(row.invalid, true);
-  assert.ok(!JSON.stringify(row).includes(accessToken));
-
-  // The actual next-pass reader must be able to consume the committed refusal.
-  const next = join(root, 'intake', 'change-p2');
-  const published = join(worktree, 'steps', 'change');
-  const retained = join(root, 'state', 'steps', record.kept.run, 'change');
-  const status = runStepNext(
-    stepNextDependencies({
-      argv: [process.execPath, 'step:next', published, retained, next],
-      env: process.env,
-      stdout: new PassThrough(),
-      stderr,
-    }),
-  );
-  assert.equal(status, 0, String(stderr.read()));
-  const brief = readFileSync(join(next, 'brief.md'), 'utf8');
-  assert.ok(!brief.includes(accessToken));
-  assert.equal(JSON.parse(readFileSync(join(next, 'step.json'), 'utf8')).pass.number, 2);
-  replies.limit = throttled;
-  await assert.rejects(agent.build({ ...request(build), brief }), {
-    message: 'BUILD_RESPONSES_EDIT_REFUSED',
-  });
-  assert.equal(await agent.ready(request(build).config), false);
-  assert.equal(calls.filter((index) => index === 3).length, answers.length + 1);
-  assert.deepEqual(JSON.parse(readFileSync(join(output, 'refusal.json'), 'utf8')), {
-    ...summary,
-    openai: [...summary.openai, { role: 'build', model: build, status: 'rate_limited', usage: null }],
-  });
-  assert.ok(existsSync(join(output, 'work.bundle')));
-}
-
 await {
   identity,
   silence,
@@ -1725,12 +1149,6 @@ await {
   limits,
   refusedReplies,
   journals,
-  edits,
-  isolation,
-  relaunch,
-  interruptions,
-  invalidBuild: refusedStep,
-  invalidReview: refusedStep,
 }[trial]();
 assert.deepEqual(strays, []);
 console.log(trial);

@@ -187,11 +187,11 @@ export function stepRecordSchema() {
             return false;
           if (
             direct &&
-            (!session.sessionId?.startsWith('resp_') ||
-              session.sessionId === 'resp_' ||
-              !session.completed ||
-              session.responses.length !== 1 ||
-              !(session.usage.inputTokens && session.usage.outputTokens))
+            // The last answer names the session; a completed one has an answer to each request, all metered.
+            ((session.sessionId !== undefined && !/^resp_./.test(session.sessionId)) ||
+              (session.completed &&
+                (session.sessionId === undefined ||
+                  !session.responses.every((r) => r.inputTokens && r.outputTokens))))
           )
             return false;
           return (

@@ -12,16 +12,6 @@ const outputItem = z.discriminatedUnion('type', [
     content: z.array(z.object({ type: z.literal('output_text'), text: z.string() })).min(1),
   }),
 ]);
-const completed = z.object({
-  type: z.literal('response.completed'),
-  response: z.object({
-    id: z.string().regex(/^resp_[a-zA-Z0-9_-]{1,200}$/),
-    model: z.string(),
-    status: z.literal('completed'),
-    output: z.array(outputItem).min(1),
-  }),
-});
-
 export interface TextResponseSettings {
   readonly model: string;
   readonly instructions: string;
@@ -31,9 +21,22 @@ export interface TextResponseSettings {
   readonly upstream?: ModelCall;
 }
 
-/** The buffered stream must carry exactly one completed answer for the model in the usage receipt. */
-export function readTextReply(bytes: Uint8Array, receipt: ResponseReceipt<string>) {
+/** The one completed answer a buffered stream must carry, for the model in the usage receipt. */
+export function completedResponse<Item>(
+  bytes: Uint8Array,
+  receipt: ResponseReceipt<string>,
+  item: z.ZodType<Item>,
+) {
   if (receipt.terminal !== 'completed') throw Error('OPENAI_TEXT_REPLY');
+  const completed = z.object({
+    type: z.literal('response.completed'),
+    response: z.object({
+      id: z.string().regex(/^resp_[a-zA-Z0-9_-]{1,200}$/),
+      model: z.string(),
+      status: z.literal('completed'),
+      output: z.array(item).min(1),
+    }),
+  });
   let answer: z.infer<typeof completed>['response'] | undefined;
   const parser = createParser({
     onEvent(event) {
@@ -54,6 +57,12 @@ export function readTextReply(bytes: Uint8Array, receipt: ResponseReceipt<string
   parser.feed(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   if (!answer) throw Error('OPENAI_TEXT_REPLY');
   if (answer.model !== receipt.model) throw new ModelMismatch(answer.model);
+  return answer;
+}
+
+/** The text of an answer without any tool. */
+export function readTextReply(bytes: Uint8Array, receipt: ResponseReceipt<string>) {
+  const answer = completedResponse(bytes, receipt, outputItem);
   const text = answer.output
     .flatMap((item) => (item.type === 'message' ? item.content.map((part) => part.text) : []))
     .join('');
@@ -61,45 +70,39 @@ export function readTextReply(bytes: Uint8Array, receipt: ResponseReceipt<string
   return { text, model: answer.model, session_id: answer.id, receipt };
 }
 
-/** The exact proxy request, shared with the host's whole-panel token preflight. */
-export function textRequest(
+/** What a turn without any tool asks for: a host counts these fields, then sends them. */
+export function textFields(
   model: string,
   instructions: string,
   prompt: string,
   effort?: 'low' | 'medium' | 'high',
 ) {
-  return Buffer.from(
-    JSON.stringify({
-      model,
-      instructions,
-      // SIWC rejects max_output_tokens. The proxy checks terminal usage before releasing any text.
-      // https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
-      input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
-      store: false,
-      stream: true,
-      tools: [],
-      ...(effort === undefined ? {} : { reasoning: { effort } }),
-    }),
-  );
+  return {
+    model,
+    instructions,
+    // SIWC rejects max_output_tokens. The proxy checks terminal usage before releasing any text.
+    // https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
+    input: [{ role: 'user', content: [{ type: 'input_text', text: prompt }] }],
+    tools: [],
+    ...(effort === undefined ? {} : { reasoning: { effort } }),
+  };
 }
 
-/** A host-only, bounded, one-turn Responses call. No guest or model tool receives a credential. */
-export async function responsesText(
-  { model, instructions, budget, access, record, upstream }: TextResponseSettings,
-  prompt: string,
-  effort?: 'low' | 'medium' | 'high',
-) {
+/** The body the proxy admits: a streamed answer the provider does not store. */
+export const responsesBody = (fields: object) =>
+  Buffer.from(JSON.stringify({ ...fields, store: false, stream: true }));
+
+/** One host-only, bounded call of the API, its answer buffered. No guest or model tool receives a credential. */
+export async function responsesCall<Answer>(
+  { model, budget, access, record, upstream }: Omit<TextResponseSettings, 'instructions'>,
+  body: Buffer,
+  read: (bytes: Uint8Array, receipt: ResponseReceipt<string>) => Answer,
+): Promise<Answer> {
   const proxy = new ResponsesProxy(model, { ...budget, requests: 1 }, access, record, upstream);
   const chunks: Buffer[] = [];
   try {
     const receipt = await proxy.relay(
-      {
-        method: 'POST',
-        path: '/v1/responses',
-        token: proxy.token,
-        headers: {},
-        body: textRequest(model, instructions, prompt, effort),
-      },
+      { method: 'POST', path: '/v1/responses', token: proxy.token, headers: {}, body },
       {
         start: async () => {},
         write: async (bytes) => {
@@ -108,8 +111,20 @@ export async function responsesText(
       },
     );
     // Interpret the bounded bytes only after the proxy has recorded the provider's usage, even on a refusal.
-    return readTextReply(Buffer.concat(chunks), receipt);
+    return read(Buffer.concat(chunks), receipt);
   } finally {
     proxy.revoke();
   }
 }
+
+/** One turn without any tool: a prompt, and the text that answers it. */
+export const responsesText = (
+  settings: TextResponseSettings,
+  prompt: string,
+  effort?: 'low' | 'medium' | 'high',
+) =>
+  responsesCall(
+    settings,
+    responsesBody(textFields(settings.model, settings.instructions, prompt, effort)),
+    readTextReply,
+  );

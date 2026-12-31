@@ -6,13 +6,20 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { callModel } from '../packages/sandbox/dist/src/model-call.js';
+import { readTurn } from '../packages/sandbox/dist/src/responses-conversation.js';
 import { ModelMismatch } from '../packages/sandbox/dist/src/responses-proxy.js';
-import { responsesText, textRequest } from '../packages/sandbox/dist/src/responses-text.js';
+import {
+  readTextReply,
+  responsesBody,
+  responsesCall,
+  textFields,
+} from '../packages/sandbox/dist/src/responses-text.js';
 import { StateJournal } from '../packages/sandbox/dist/src/state-journal.js';
 import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
 import { acceptedJson, identifier, workloadIdentity } from './openai-wif.mjs';
 
 const api = 'https://api.openai.com/v1/responses';
+const refused = 'HOSTED_OPENAI_RESPONSE_REFUSED';
 const decide = provedIn('planning_route');
 const positive = z.int().positive();
 const id = z.custom(identifier);
@@ -28,7 +35,7 @@ const grantSchema = z.strictObject({
   serviceAccountId: id,
   expiresAt: positive,
 });
-// The two rows of the journal of a job.
+// The rows of the journal of a job.
 const reservationSchema = z.strictObject({ request: positive, counted: positive });
 const receiptSchema = z.strictObject({
   request: positive,
@@ -37,6 +44,8 @@ const receiptSchema = z.strictObject({
   inputTokens: positive,
   outputTokens: positive,
 });
+// A request that ended without an answer. Its usage is unknown, which is not none: the row says so.
+const unansweredSchema = z.strictObject({ request: positive, unanswered: z.literal('usage unknown') });
 
 // A dated owner decision, never inferred from an HTTP 200 or an unlocked model. See the runbook:
 // OpenAI does not return the source of funds in an inference receipt. No paid balance is admissible.
@@ -78,13 +87,16 @@ function jobBudget(env, grant, models, signal) {
   const ids = new Set();
   // One rule for the rows this process writes and for those an earlier one left. Reservations follow
   // each other. An answer has its own identifier and closes a reservation that is still open, within
-  // its count; the answers of a panel come in any order.
+  // its count; the answers of a panel come in any order. A request whose session ended before its answer
+  // is closed without a usage.
   function admit(row) {
     if ('counted' in row) {
       const { request, counted } = reservationSchema.parse(row);
       if (request !== requests + 1) throw Error();
       requests = request;
       unanswered.set(request, counted);
+    } else if ('unanswered' in row) {
+      if (!unanswered.delete(unansweredSchema.parse(row).request)) throw Error();
     } else {
       const { request, id, model, inputTokens } = receiptSchema.parse(row);
       if (ids.has(id) || !models.has(model) || !(inputTokens <= unanswered.get(request))) throw Error();
@@ -119,9 +131,11 @@ function jobBudget(env, grant, models, signal) {
       write(rows);
       return rows.map(({ request }) => request);
     },
-    complete(request, answer) {
-      const { model, inputTokens, outputTokens } = answer.receipt;
-      write([{ request, id: answer.session_id, model, inputTokens, outputTokens }]);
+    complete(request, id, { model, inputTokens, outputTokens }) {
+      write([{ request, id, model, inputTokens, outputTokens }]);
+    },
+    abandon(request) {
+      write([{ request, unanswered: 'usage unknown' }]);
     },
   };
 }
@@ -137,13 +151,10 @@ export function openaiHost(env, transport = hosted) {
   const access = workloadIdentity(env, transport);
   const grant = authorization(env);
   if (env.AOS_OPENAI_MODE === 'identity') throw Error('HOSTED_OPENAI_GRANT_REFUSED');
-  const { planning, execution } = loadHostedModelPreset('openai');
+  const { planning, execution, published } = loadHostedModelPreset('openai');
   const models = new Set([planning, execution].flatMap(Object.values).map(({ model }) => model));
   const spec = JSON.parse(launcherFile('packages/sandbox/spec.json'));
-  const instructions = [
-    launcherFile('packages/sandbox/' + spec.launcherPromptFile),
-    'When drafting or reviewing a Plan, list every relative source, test and journal path to edit in the proposal files field. Only those paths can change. Respect each response schema.',
-  ].join('\n\n');
+  const instructions = launcherFile('packages/sandbox/' + spec.launcherPromptFile);
   const bytes = spec.authProxy.policy.maxBodyBytes;
   const stop = new AbortController();
   const budget = jobBudget(env, grant, models, stop.signal);
@@ -193,17 +204,6 @@ export function openaiHost(env, transport = hosted) {
     return AbortSignal.timeout(Math.min(positive.parse(seconds) * 1000, untilExpiry));
   }
   const token = (expiry) => access(AbortSignal.any([stop.signal, expiry]));
-  function fieldsFor(body, json) {
-    const { model, input, instructions, tools, reasoning } = JSON.parse(new TextDecoder().decode(body));
-    return {
-      model,
-      input,
-      instructions,
-      tools,
-      reasoning,
-      ...(json && { text: { format: { type: 'json_object' } } }),
-    };
-  }
   async function countInput(fields, authorization, expiry) {
     const estimate = await acceptedJson(
       await send(
@@ -222,43 +222,34 @@ export function openaiHost(env, transport = hosted) {
     return positive.parse(estimate.input_tokens);
   }
 
-  async function turn(model, prompt, seconds, effort, system, json, record = () => {}, prepaid) {
-    let code = 'HOSTED_OPENAI_RESPONSE_REFUSED';
+  /** The bearer of a request and its size, once both are known. */
+  async function prepare(fields, expiry) {
+    if (responsesBody(fields).length > bytes) throw Error();
+    const bearer = await token(expiry);
+    return { fields, bearer, counted: await countInput(fields, 'Bearer ' + bearer, expiry) };
+  }
+
+  /** The one answer a reservation pays for. The proxy observes its usage before any interpretation. */
+  const submit = ({ fields, bearer }, seconds, expiry, read, record = () => {}) =>
+    responsesCall(
+      {
+        model: fields.model,
+        budget: { seconds, bytes },
+        access: async () => bearer,
+        record,
+        upstream: (url, options) => send(url, options, expiry),
+      },
+      responsesBody({ ...fields, service_tier: 'default' }),
+      read,
+    );
+
+  // What a request cannot finish ends the host, under one name for every caller. The end of its session alone
+  // does not: the host still serves the next one.
+  async function stage(code, work, session) {
     try {
-      // A reserved turn may be held for long: the declaration is read again before it is sent.
-      if (!available(model)) throw Error();
-      const expiry = prepaid?.expiry ?? deadline(seconds);
-      let request = prepaid?.request;
-      const answer = await responsesText(
-        {
-          model,
-          instructions: system,
-          budget: { seconds, bytes },
-          access: async () => (prepaid ? prepaid.token : token(expiry)),
-          record, // The proxy observes usage before any interpretation of the reply.
-          async upstream(_url, options) {
-            const fields = fieldsFor(options.body, json);
-            if (!prepaid) {
-              const counted = await countInput(fields, options.headers.authorization, expiry);
-              code = 'HOSTED_OPENAI_BUDGET';
-              [request] = budget.reserve([counted]);
-              code = 'HOSTED_OPENAI_RESPONSE_REFUSED';
-            }
-            const body = JSON.stringify({
-              ...fields,
-              store: false,
-              stream: true,
-              service_tier: 'default',
-            });
-            return send(api, { ...options, body }, expiry);
-          },
-        },
-        prompt,
-        effort,
-      );
-      budget.complete(request, answer);
-      return answer;
+      return await work();
     } catch (error) {
+      if (session?.aborted && !stop.signal.aborted) throw error;
       stop.abort();
       if (error instanceof ModelMismatch) {
         code = 'HOSTED_OPENAI_MODEL_MISMATCH';
@@ -268,39 +259,81 @@ export function openaiHost(env, transport = hosted) {
       throw Error((await limit) ?? code);
     }
   }
+  const reserve = (prepared) =>
+    stage('HOSTED_OPENAI_BUDGET', async () => budget.reserve(prepared.map(({ counted }) => counted)));
+
+  /** A prompt, and the text that answers it. A held turn reads the declaration again before it is sent. */
+  function text(prepared, request, seconds, expiry) {
+    return stage(refused, async () => {
+      if (!available(prepared.fields.model)) throw Error();
+      const answer = await submit(prepared, seconds, expiry, readTextReply);
+      budget.complete(request, answer.session_id, answer.receipt);
+      return answer;
+    });
+  }
+
+  async function answer(model, prompt, seconds, effort) {
+    const { prepared, expiry } = await stage(refused, async () => {
+      if (!available(model)) throw Error();
+      const expiry = deadline(seconds);
+      return { expiry, prepared: await prepare(textFields(model, instructions, prompt, effort), expiry) };
+    });
+    const [request] = await reserve([prepared]);
+    return text(prepared, request, seconds, expiry);
+  }
 
   // The trusted driver receives only one-shot turns. No prompt, token or callable enters either journal.
   async function reserveBatch(prompts, seconds) {
-    try {
+    const { pending, expiry } = await stage('HOSTED_OPENAI_BUDGET', async () => {
       if (!prompts.length || prompts.some(({ model }) => !available(model))) throw Error();
       const expiry = deadline(seconds);
       const pending = await Promise.all(
-        prompts.map(async ({ model, prompt, effort }) => {
-          const body = textRequest(model, instructions, prompt, effort);
-          if (body.length > bytes) throw Error();
-          const bearer = await token(expiry);
-          const counted = await countInput(fieldsFor(body, false), 'Bearer ' + bearer, expiry);
-          return { model, prompt, effort, token: bearer, counted };
-        }),
+        prompts.map(({ model, prompt, effort }) =>
+          prepare(textFields(model, instructions, prompt, effort), expiry),
+        ),
       );
-      const requests = budget.reserve(pending.map(({ counted }) => counted));
-      return pending.map((prepared, index) => {
-        let used = false;
-        return async () => {
-          if (used) throw Error('HOSTED_OPENAI_BUDGET');
-          used = true;
-          const { model, prompt, effort } = prepared;
-          return turn(model, prompt, seconds, effort, instructions, false, undefined, {
-            token: prepared.token,
-            request: requests[index],
-            expiry,
-          });
-        };
-      });
-    } catch {
-      stop.abort();
-      throw Error((await limit) ?? 'HOSTED_OPENAI_BUDGET');
-    }
+      return { pending, expiry };
+    });
+    const requests = await reserve(pending);
+    return pending.map((prepared, index) => {
+      let used = false;
+      return async () => {
+        if (used) throw Error('HOSTED_OPENAI_BUDGET');
+        used = true;
+        return text(prepared, requests[index], seconds, expiry);
+      };
+    });
+  }
+
+  /** One request of a session with tools (responses-conversation.ts). `session` ends with its time limit. */
+  function count(fields, seconds, session) {
+    return stage(
+      refused,
+      async () => {
+        if (!available(fields.model)) throw Error();
+        const expiry = AbortSignal.any([session, deadline(seconds)]);
+        const prepared = await prepare(fields, expiry);
+        async function send(record) {
+          const [request] = await reserve([prepared]);
+          return stage(
+            refused,
+            async () => {
+              try {
+                const answer = await submit(prepared, seconds, expiry, readTurn, record);
+                budget.complete(request, answer.id, answer.receipt);
+                return answer;
+              } catch (error) {
+                if (session.aborted) budget.abandon(request);
+                throw error;
+              }
+            },
+            session,
+          );
+        }
+        return { counted: prepared.counted, send };
+      },
+      session,
+    );
   }
 
   return {
@@ -310,8 +343,8 @@ export function openaiHost(env, transport = hosted) {
       await access(signal);
     },
     ready: async (model) => available(model),
-    answer: (model, prompt, seconds, effort) => turn(model, prompt, seconds, effort, instructions, false),
-    execute: (config, system, prompt, record) =>
-      turn(config.model, prompt, config.limitSeconds, config.effort, system, true, record),
+    answer,
+    count,
+    maxInputTokens: (model) => published[model].maxInputTokens,
   };
 }

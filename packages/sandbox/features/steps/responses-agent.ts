@@ -1,0 +1,358 @@
+import assert from 'node:assert/strict';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { codexModels } from '@architect-os/contracts';
+import type { BuildRequest } from '../../src/builder.js';
+import { SandboxError } from '../../src/port.js';
+import { offeredTools, responsesAgent, type TurnSeen } from '../../src/responses-agent.js';
+import type { TurnFields } from '../../src/responses-conversation.js';
+import { verdictJsonSchema } from '../../src/review-verdict.js';
+import type { SbxReviewRequest } from '../../src/sbx-builder.js';
+import { sessionIncident } from '../../src/specimen-tool.js';
+import { PKG, Then, type SandboxWorld } from './helpers.js';
+import { calls, InMemoryResponsesHost, says, silent, thinks, type Reply } from './responses-host.js';
+import { memoryPlace, sessionFolders } from './tool-fixture.js';
+
+const [ASTRA, SOL] = codexModels;
+const client = { version: 'responses-v1', sha256: 'a'.repeat(64) };
+const verdict = { verdict: 'accept', findings: [], not_checked: [], criteria: [], claims: [] };
+
+function stage(
+  world: SandboxWorld,
+  replies: Reply[],
+  { guest, size }: { guest?: Parameters<typeof memoryPlace>[1]; size?: (fields: TurnFields) => number } = {},
+) {
+  const { root, worktree } = sessionFolders();
+  world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(worktree, 'a.ts'), 'export const old = 1;\n');
+  const { place, started } = memoryPlace(root, guest);
+  const host = new InMemoryResponsesHost(replies, size);
+  const seen: TurnSeen[] = [];
+  const agent = responsesAgent(host, client, (turn) => seen.push(turn));
+  let stream = '';
+  const build = (change: Partial<BuildRequest> = {}, limitSeconds = 30): BuildRequest => ({
+    config: { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds },
+    worktree,
+    systemPrompt: 'Trusted prompt',
+    brief: 'The brief',
+    maxBytes: 1_000_000,
+    onOutput: (chunk) => (stream += String(chunk)),
+    ...change,
+  });
+  const review = (change: Partial<BuildRequest> = {}): SbxReviewRequest => ({
+    ...build(change),
+    config: { provider: 'openai', model: SOL, effort: 'high', limitSeconds: 30 },
+    reviewSchema: verdictJsonSchema(),
+  });
+  const lines = () =>
+    stream
+      .split('\n')
+      .slice(0, -1)
+      .map((line) => JSON.parse(line));
+  return { worktree, place, started, host, seen, agent, build, review, lines, stream: () => stream };
+}
+
+const edit = { path: 'a.ts', old_string: 'old', new_string: 'revised', replace_all: false };
+const identity = { provider: 'openai', backend: 'responses', billing: 'api-grant', client };
+const usage = (outputTokens: number) => ({ inputTokens: 10, outputTokens });
+
+Then('a Build session plays each call of the model and keeps its report', async function () {
+  const both = [
+    thinks('sealed'),
+    says('I change the constant.'),
+    calls('c1', 'edit', edit),
+    calls('c2', 'bash', { command: 'cat a.ts', wait_seconds: null }),
+  ];
+  const s = stage(this, [
+    () => both,
+    () => [calls('c3', 'read', { path: 'none', offset: null })],
+    () => [says('Done.')],
+  ]);
+  const outcome = await s.agent.play(s.build(), s.place);
+  const changed = 'export const revised = 1;\n';
+  assert.equal(readFileSync(join(s.worktree, 'a.ts'), 'utf8'), changed);
+  assert.deepEqual(
+    s.started.map(({ request, stops }) => [request.profile, request.cwd, stops]),
+    [['builder', s.worktree, 1]],
+  );
+  // The outputs come back in the order of the calls, each under its own identifier.
+  const news = (call_id: string, output: string) => ({ type: 'function_call_output', call_id, output });
+  const edited = `Replaced 1 in ${join(s.worktree, 'a.ts')}`;
+  const missing = (s.host.sent[2]!.input.at(-1) as { output: string }).output;
+  assert.match(missing, /^Error: ENOENT/);
+  const brief = { role: 'user', content: [{ type: 'input_text', text: 'The brief' }] };
+  assert.deepEqual(s.host.sent[2]!.input, [
+    brief,
+    ...both,
+    news('c1', edited),
+    news('c2', '[exit code 0]\n' + changed),
+    calls('c3', 'read', { path: 'none', offset: null }),
+    news('c3', missing),
+  ]);
+  const { input, tools, ...rest } = s.host.sent[0]!;
+  assert.deepEqual(input, [brief]);
+  assert.deepEqual(rest, { model: ASTRA, instructions: 'Trusted prompt', reasoning: { effort: 'high' } });
+  assert.deepEqual(tools, offeredTools(s.place.readLauncher('profiles/builder.json')));
+  assert.deepEqual(
+    s.host.asked.map(({ seconds }) => seconds),
+    [30, 30, 30],
+  );
+
+  const receipts = [1, 2, 3].map((request) => ({
+    model: ASTRA,
+    request,
+    terminal: 'completed',
+    ...usage(request),
+  }));
+  const { measure, ...said } = outcome;
+  assert.deepEqual(said, { ...identity, sessionId: 'resp_3', receipts, exitCode: 0, stopped: false });
+  assert.equal(measure.report, 'Done.');
+  assert.equal(measure.completed, true);
+  assert.equal(measure.structuredOutput, undefined);
+  assert.equal(measure.ignoredLines, 0);
+  assert.deepEqual([measure.answers, measure.turns, measure.models], [3, 3, [ASTRA]]);
+  assert.deepEqual([measure.inputTokens, measure.outputTokens], [30, 6]);
+  assert.ok(measure.durationSeconds >= 0 && measure.durationSeconds < 30);
+  assert.deepEqual(
+    s.seen,
+    receipts.map(({ request }) => ({ role: 'build', model: ASTRA, status: 'served', usage: usage(request) })),
+  );
+  // The stream has what a client writes: a person reads the session there, and the Step the class of an incident.
+  const message = (id: number, content: object[]) => ({
+    type: 'assistant',
+    message: { id: 'resp_' + id, model: ASTRA, content },
+    receipt: receipts[id - 1],
+    ...identity,
+  });
+  const answer = (call_id: string, output: string) => ({ type: 'user', call_id, output });
+  assert.deepEqual(s.lines(), [
+    message(1, both.slice(1)),
+    answer('c1', edited),
+    answer('c2', '[exit code 0]\n' + changed),
+    message(2, [calls('c3', 'read', { path: 'none', offset: null })]),
+    answer('c3', missing),
+    message(3, [says('Done.')]),
+  ]);
+  assert.equal(sessionIncident(s.stream()), undefined);
+});
+
+Then('a compaction is a request of the session like the others', async function () {
+  const summary: Reply = () => [{ type: 'compaction', encrypted_content: 'x' }];
+  const read: Reply = () => [calls('c1', 'read', { path: 'a.ts', offset: null })];
+  // Only the second input is past what the model accepts.
+  const s = stage(this, [read, summary, () => [says('Done.')]], {
+    size: ({ input }) => (input.length === 3 && s.host.sent.length === 1 ? 101 : 10),
+  });
+  const { receipts, sessionId, measure } = await s.agent.play(s.build(), s.place);
+  assert.deepEqual([sessionId, receipts.length, measure.turns], ['resp_3', 3, 3]);
+  assert.deepEqual(
+    s.seen.map((turn) => [turn.status, turn.usage]),
+    [1, 2, 3].map((n) => ['served', usage(n)]),
+  );
+  assert.deepEqual(
+    s.lines().map(({ type, receipt }) => [type, receipt?.request]),
+    [
+      ['assistant', 1],
+      ['user', undefined],
+      ['assistant', 2],
+      ['assistant', 3],
+    ],
+  );
+});
+
+Then('a session offers the tools its profile allows, described for a strict call', () => {
+  const offered = (profile: string) =>
+    offeredTools(readFileSync(join(PKG, 'profiles', profile + '.json'), 'utf8'));
+  assert.deepEqual(
+    offered('builder').map(({ name }) => name),
+    ['bash', 'read', 'edit', 'write'],
+  );
+  assert.deepEqual(
+    offered('reviewer').map(({ name }) => name),
+    ['bash', 'read'],
+  );
+  for (const { type, name, description, strict, parameters, ...rest } of offered('builder')) {
+    assert.deepEqual([type, strict, rest], ['function', true, {}]);
+    assert.ok(description.length > 20, name);
+    // Strict calls need every field required, and no other field.
+    const { type: shape, additionalProperties, properties, required, ...more } = parameters;
+    assert.deepEqual([shape, additionalProperties, more], ['object', false, {}]);
+    assert.deepEqual(required, Object.keys(properties!));
+    const path = properties!['path'] as { description?: string } | undefined;
+    if (path) assert.match(path.description!, /relative to the worktree/);
+  }
+});
+
+Then('a Review session gives the verdict of its last message', async function () {
+  const text = JSON.stringify(verdict);
+  // Only a review has one, whatever a Build writes.
+  const other = stage(this, [() => [says(text)]]);
+  const built = await other.agent.play(other.build(), other.place);
+  assert.deepEqual([built.measure.report, built.measure.structuredOutput], [text, undefined]);
+  const s = stage(this, [
+    () => [calls('c1', 'bash', { command: 'cat a.ts', wait_seconds: null })],
+    () => [says(text)],
+  ]);
+  const outcome = await s.agent.play(s.review(), s.place);
+  assert.equal(s.started[0]!.request.profile, 'reviewer');
+  assert.equal(outcome.exitCode, 0);
+  assert.deepEqual(outcome.measure.structuredOutput, verdict);
+  assert.equal(outcome.measure.report, text);
+  assert.deepEqual(outcome.measure.models, [SOL]);
+  const { instructions, text: format, tools } = s.host.sent[0]!;
+  assert.equal(
+    instructions,
+    `Trusted prompt\n\nEnd with one JSON object, the verdict, matching this schema.\n${verdictJsonSchema()}`,
+  );
+  assert.deepEqual(format, { format: { type: 'json_object' } });
+  assert.deepEqual(tools, offeredTools(s.place.readLauncher('profiles/reviewer.json')));
+  assert.deepEqual(
+    s.seen.map(({ role, status }) => [role, status]),
+    [
+      ['review', 'served'],
+      ['review', 'served'],
+    ],
+  );
+});
+
+Then('a session without a report or a valid verdict ends with exit code 1', async function () {
+  for (const [role, text] of [
+    ['build', ' \n'],
+    ['review', 'not JSON'],
+    ['review', JSON.stringify({ ...verdict, extra: 1 })],
+  ] as const) {
+    const s = stage(this, [() => [says(text)]]);
+    const { exitCode, stopped, sessionId, measure } = await s.agent.play(s[role](), s.place);
+    assert.deepEqual([exitCode, stopped, sessionId], [1, false, 'resp_1']);
+    assert.deepEqual([measure.completed, measure.report, measure.structuredOutput], [false, '', undefined]);
+    assert.deepEqual(
+      s.seen.map((turn) => [turn.status, turn.usage]),
+      [['invalid', usage(1)]],
+    );
+    assert.equal(s.lines().length, 1);
+  }
+});
+
+Then('a session past its time limit is stopped and keeps what it already used', async function () {
+  const s = stage(this, [() => [calls('c1', 'read', { path: 'a.ts', offset: null })], silent]);
+  const { exitCode, stopped, sessionId, receipts, measure } = await s.agent.play(s.build({}, 1), s.place);
+  assert.deepEqual([exitCode, stopped, sessionId], [1, true, 'resp_1']);
+  assert.deepEqual(
+    receipts.map(({ terminal, request, inputTokens }) => [terminal, request, inputTokens]),
+    [
+      ['completed', 1, 10],
+      ['interrupted', 2, null],
+    ],
+  );
+  // The usage of the request that was cut is unknown, so the total is too: each receipt keeps its own.
+  assert.deepEqual([measure.completed, measure.report, measure.answers], [false, '', 2]);
+  assert.deepEqual([measure.inputTokens, measure.outputTokens], [0, 0]);
+  assert.equal(measure.durationSeconds, 1);
+  assert.deepEqual(
+    s.seen.map((turn) => [turn.status, turn.usage]),
+    [
+      ['served', usage(1)],
+      ['stopped', null],
+    ],
+  );
+  assert.ok(s.started[0]!.stops > 0);
+  assert.equal(await s.agent.ready(s.review().config), true);
+
+  // Its sandbox took all of its time: nothing was asked.
+  const late = stage(this, []);
+  const runner: typeof late.place.runner = (variables) => ({
+    start: async (request) => {
+      await delay(1100);
+      return late.place.runner(variables).start(request);
+    },
+  });
+  const nothing = await late.agent.play(late.build({}, 1), { ...late.place, runner });
+  assert.deepEqual([nothing.stopped, nothing.receipts, nothing.measure.models], [true, [], []]);
+  assert.deepEqual(late.seen, []);
+
+  // Not one answer in its time: there is no model to name, and the Step says that nothing served the session.
+  const none = stage(this, [silent]);
+  const empty = await none.agent.play(none.build({}, 1), none.place);
+  assert.deepEqual([empty.sessionId, empty.stopped, empty.measure.answers], [undefined, true, 1]);
+  assert.equal(sessionIncident(none.stream()), 'no-model-message');
+});
+
+Then('a session whose sandbox is lost ends with exit code 1, whatever the model said', async function () {
+  const s = stage(this, [() => [says('All is done.'), calls('c1', 'bash', {})]], {
+    guest: (_stdin, stdout) => stdout.end(),
+  });
+  const { exitCode, stopped, receipts, measure } = await s.agent.play(s.build(), s.place);
+  assert.deepEqual([exitCode, stopped, receipts.length], [1, false, 1]);
+  assert.deepEqual([measure.completed, measure.report], [false, '']);
+  assert.deepEqual([measure.inputTokens, measure.outputTokens, measure.models], [10, 1, [ASTRA]]);
+  // No answer is made up for the call that was lost.
+  assert.deepEqual(
+    s.lines().map(({ type }) => type),
+    ['assistant'],
+  );
+  assert.equal(await s.agent.ready(s.review().config), true);
+});
+
+Then(
+  'a session the host ends with {string} is traced as {string}',
+  async function (refusal: string, status: string) {
+    for (const [role, message] of [
+      ['build', 'BUILD_RESPONSES_EDIT_REFUSED'],
+      ['review', 'BUILD_RESPONSES_REVIEW_REFUSED'],
+    ] as const) {
+      const s = stage(this, [
+        () => [calls('c1', 'read', { path: 'a.ts', offset: null })],
+        () => Promise.reject(Error(refusal)),
+      ]);
+      await assert.rejects(s.agent.play(s[role](), s.place), { message });
+      const model = role === 'build' ? ASTRA : SOL;
+      assert.deepEqual(s.seen, [
+        { role, model, status: 'served', usage: usage(1) },
+        { role, model, status, usage: null },
+      ]);
+      assert.ok(s.started[0]!.stops > 0);
+      assert.equal(await s.agent.ready(s.review().config), false);
+    }
+  },
+);
+
+Then('a session refuses a stream past its bound and a sandbox that does not start', async function () {
+  const reply: Reply = () => [says('Done.')];
+  const whole = stage(this, [reply]);
+  await whole.agent.play(whole.build(), whole.place);
+  const bytes = Buffer.byteLength(whole.stream());
+  const exact = stage(this, [reply]);
+  assert.equal((await exact.agent.play(exact.build({ maxBytes: bytes }), exact.place)).exitCode, 0);
+  const over = stage(this, [reply]);
+  await assert.rejects(over.agent.play(over.build({ maxBytes: bytes - 1 }), over.place), {
+    message: 'BUILD_RESPONSES_EDIT_REFUSED',
+  });
+  assert.equal(over.stream(), '');
+  // The bound is on the whole stream, not on each line of it.
+  const long = stage(this, [() => [calls('c1', 'read', { path: 'a.ts', offset: null })], reply]);
+  await assert.rejects(long.agent.play(long.build({ maxBytes: bytes + 20 }), long.place), {
+    message: 'BUILD_RESPONSES_EDIT_REFUSED',
+  });
+  const refusal = new SandboxError('ISOLATION_UNAVAILABLE', 'fixture');
+  const s = stage(this, []);
+  const runner = () => ({ start: () => Promise.reject(refusal) });
+  await assert.rejects(s.agent.play(s.build(), { ...s.place, runner }), refusal);
+  assert.deepEqual([s.seen, s.host.counted], [[], []]);
+});
+
+Then('the agent is ready for the OpenAI models its host still admits', async function () {
+  const s = stage(this, [() => [says('Done.')]]);
+  const { config } = s.review();
+  assert.equal(await s.agent.ready(config), true);
+  assert.equal(await s.agent.ready({ ...config, provider: 'anthropic' as 'openai' }), false);
+  assert.equal(await s.agent.ready({ ...config, model: 'gpt-other' as typeof SOL }), false);
+  assert.deepEqual(s.agent.client, client);
+  await assert.rejects(
+    s.agent.play(s.build({ config: { ...s.build().config, model: 'x' as typeof SOL } }), s.place),
+  );
+  assert.deepEqual(s.started, []);
+  // Who watches the requests is the choice of the launcher.
+  const quiet = responsesAgent(s.host, client);
+  assert.equal((await quiet.play(s.build(), s.place)).exitCode, 0);
+});

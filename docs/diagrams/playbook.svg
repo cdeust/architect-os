@@ -200,15 +200,15 @@ label = 19 mono
 </g>
 <g transform="translate(0 2448)">
 <!-- practice subagents -->
-<g id="practice-subagents" role="group" aria-label="Subagents, p. 27-29: covered, 5 of 8 ready · 3 next. Builder: Codex in a Docker SBX VM (builder-sbx) · ready; Builder: Claude Code in its sandbox (builder-srt) · ready; The settings of the Codex client in a file (codex-settings-file) · next; Disposable worktrees (disposable-worktrees) · next; Credential shapes before the pass commit (pass-credential-shapes) · ready; The subscription patch trial (patch-trial) · next; Scouts whose citations the host rereads (scouts) · ready; One worktree per Step (worktree-per-step) · ready">
-<title>Subagents, p. 27-29: covered, 5 of 8 ready · 3 next. Builder: Codex in a Docker SBX VM (builder-sbx) · ready; Builder: Claude Code in its sandbox (builder-srt) · ready; The settings of the Codex client in a file (codex-settings-file) · next; Disposable worktrees (disposable-worktrees) · next; Credential shapes before the pass commit (pass-credential-shapes) · ready; The subscription patch trial (patch-trial) · next; Scouts whose citations the host rereads (scouts) · ready; One worktree per Step (worktree-per-step) · ready</title>
+<g id="practice-subagents" role="group" aria-label="Subagents, p. 27-29: covered, 6 of 10 ready · 4 next. Builder: an OpenAI model with tools (builder-responses) · ready; Builder: Codex in a Docker SBX VM (builder-sbx) · ready; Builder: Claude Code in its sandbox (builder-srt) · ready; The settings of the Codex client in a file (codex-settings-file) · next; Disposable worktrees (disposable-worktrees) · next; Scouts and fresh inputs on the OpenAI route (openai-scouts) · next; Credential shapes before the pass commit (pass-credential-shapes) · ready; The subscription patch trial (patch-trial) · next; Scouts whose citations the host rereads (scouts) · ready; One worktree per Step (worktree-per-step) · ready">
+<title>Subagents, p. 27-29: covered, 6 of 10 ready · 4 next. Builder: an OpenAI model with tools (builder-responses) · ready; Builder: Codex in a Docker SBX VM (builder-sbx) · ready; Builder: Claude Code in its sandbox (builder-srt) · ready; The settings of the Codex client in a file (codex-settings-file) · next; Disposable worktrees (disposable-worktrees) · next; Scouts and fresh inputs on the OpenAI route (openai-scouts) · next; Credential shapes before the pass commit (pass-credential-shapes) · ready; The subscription patch trial (patch-trial) · next; Scouts whose citations the host rereads (scouts) · ready; One worktree per Step (worktree-per-step) · ready</title>
 <rect x="125" y="7" width="574" height="300" rx="22" fill="#e2ddd6"/>
 <rect x="122" y="0" width="574" height="300" rx="22" fill="#dce6dc" stroke="#dad5ce" stroke-width="1.5"/>
 <circle cx="58" cy="44" r="25" fill="#f8f7f2" stroke="#0a693c" stroke-width="3.5"/>
 <text x="58" y="52" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" text-anchor="middle" fill="#0a693c">7</text>
 <path d="M88 44L115 44" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M106 35L117 44L106 53" fill="none" stroke="#0a693c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">COVERED · 5 OF 8 READY</text>
+<text x="148" y="42" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">COVERED · 6 OF 10 READY</text>
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Subagents</text>
 <text x="672" y="42" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" text-anchor="end" fill="#61554e">p. 27-29</text>
 <text x="146" y="122" data-type-role="legend" font-size="20" font-weight="600" fill="#261d17">Needs</text>
@@ -220,10 +220,12 @@ label = 19 mono
 <rect x="205" y="170" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <rect x="234" y="170" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <rect x="263" y="170" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
-<rect x="292" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<rect x="292" y="170" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <rect x="321" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <rect x="350" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
-<text x="146" y="217" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">5 of 8 ready · 3 next</text>
+<rect x="379" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<rect x="408" y="170" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="146" y="217" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">6 of 10 ready · 4 next</text>
 <rect x="146" y="238" width="526" height="44" rx="10" fill="#ffffff"/>
 <text x="162" y="267" data-type-role="legend" font-size="20" font-weight="600" fill="#0a693c">No gap</text>
 </g>
