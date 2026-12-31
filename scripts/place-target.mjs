@@ -4,6 +4,7 @@
 // target are data: nothing of them runs here. In the launcher's own repository there is nothing to put anywhere.
 import './require-run.mjs';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { parse } from 'yaml';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { DECLARED_TARGET, LAUNCHER_REPOSITORY } from '@architect-os/sandbox/delivery-target';
 import { ERROR_BASE_PATH, readErrorBase } from '../packages/sandbox/dist/src/error-base.js';
@@ -13,6 +14,10 @@ import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git
 import { requireBuildTarget } from '../tools/deliver/dist/src/infrastructure/hosted-delivery.js';
 import { jobTarget, launcher, targetPlace } from './hosted-target.mjs';
 import { fetchRevision } from './stage-revision.mjs';
+
+const NOT_FROZEN = 'TARGET_LAUNCHER_NOT_FROZEN';
+/** Where GitHub reads the workflows of a repository. */
+const WORKFLOWS = '.github/workflows/';
 
 /** @param {string} cwd @param {string[]} args @param {string} code @param {Record<string, string>} [own] */
 function git(cwd, args, code, own = {}) {
@@ -27,17 +32,41 @@ function git(cwd, args, code, own = {}) {
 }
 
 /**
- * The commit this launcher was called at is frozen, by the caller the target holds: `uses: <launcher>/<path>@<commit>`,
- * the same in the input. A branch or a tag there would let another code than the accepted one receive the secrets.
- * @param {string} caller the workflow of the target that called this one @param {string} frozen
+ * Every job of a workflow that calls the launcher: the commit after the `@`, and the one it names in `launcher`. GitHub
+ * reads the name of a repository in any case.
+ * @param {string} text @returns {{ at: string | undefined, named: unknown }[]}
  */
-function requireFrozenCall(caller, frozen) {
-  const head = git(launcher, ['rev-parse', 'HEAD'], 'TARGET_LAUNCHER_NOT_FROZEN').toString().trim();
-  const calls = [...caller.matchAll(/^\s*uses:\s*([^\s@]+)@(\S+)/gm)].filter(([, called]) =>
-    called?.startsWith(LAUNCHER_REPOSITORY + '/'),
-  );
-  if (head !== frozen || calls.length === 0 || calls.some(([, , at]) => at !== frozen))
-    throw Error('TARGET_LAUNCHER_NOT_FROZEN');
+function launcherCalls(text) {
+  // A file that does not name the launcher is the project's own: what it holds is not judged.
+  if (!text.toLowerCase().includes(LAUNCHER_REPOSITORY)) return [];
+  /** @type {{ uses?: unknown, with?: { launcher?: unknown } }[]} */
+  const jobs = Object.values(parse(text, { logLevel: 'error' })?.jobs ?? {});
+  return jobs.flatMap(({ uses, with: given }) => {
+    const [called = '', at] = String(uses).toLowerCase().split('@');
+    return called.startsWith(LAUNCHER_REPOSITORY + '/') ? [{ at, named: given?.launcher }] : [];
+  });
+}
+
+/**
+ * The target calls this launcher at one commit, the one this checkout is at: `uses: <launcher>/<path>@<commit>`, the
+ * same in the input, in the workflow that started this job and in every other one. A branch or a tag there would let
+ * another code than the accepted one receive the secrets or write in the target; two commits would mix two loops.
+ * @param {ReadonlyMap<string, string>} workflows every workflow of the target, by its path
+ * @param {string} caller the path of the one that called this launcher @param {string} frozen
+ */
+function requireFrozenCalls(workflows, caller, frozen) {
+  const head = git(launcher, ['rev-parse', 'HEAD'], NOT_FROZEN).toString().trim();
+  const frozenIn = (/** @type {string} */ text) =>
+    launcherCalls(text).map(({ at, named }) => at === frozen && named === frozen);
+  let calls;
+  try {
+    calls = new Map([...workflows].map(([path, text]) => [path, frozenIn(text)]));
+  } catch {
+    // It names the launcher and is not a workflow: nothing says which commit it would call.
+    throw Error(NOT_FROZEN);
+  }
+  if (head !== frozen || !calls.get(caller)?.length || [...calls.values()].flat().includes(false))
+    throw Error(NOT_FROZEN);
 }
 
 /** @param {{ root: string, path: string }} place @param {NodeJS.ProcessEnv} env */
@@ -54,7 +83,13 @@ function placeForeign({ root, path }, env) {
   git(root, ['checkout', '-q', '--detach', GITHUB_SHA], 'TARGET_CHECKOUT_FAILED');
   /** @param {string} name */
   const committed = (name) => git(root, ['cat-file', 'blob', GITHUB_SHA + ':' + name], 'TARGET_FILE_ABSENT');
-  requireFrozenCall(committed(file).toString(), AOS_LAUNCHER);
+  const listed = git(root, ['ls-tree', '-z', '--name-only', GITHUB_SHA, WORKFLOWS], 'TARGET_FILE_ABSENT');
+  const paths = listed
+    .toString()
+    .split('\0')
+    .filter((name) => /\.ya?ml$/.test(name));
+  const workflows = new Map(paths.map((name) => [name, committed(name).toString()]));
+  requireFrozenCalls(workflows, file, AOS_LAUNCHER);
   writeFileSync(path, committed(DECLARED_TARGET), { flag: 'wx', mode: 0o400 });
   if (jobTarget(env).ref !== GITHUB_REF) throw Error('TARGET_DESTINATION_NOT_DEFAULT_BRANCH');
   const described = hostTarget(path);

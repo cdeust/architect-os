@@ -13,6 +13,9 @@ Feature: the workflow that prepares the branch for a maintainer keeps the code o
     Examples:
       | kind                                                       | refusal                                                   |
       | started by a push of this repository too                   | it is started by a call alone, and is given no secret     |
+      | that takes a call without its commit                       | it is started by a call alone, and is given no secret     |
+      | whose decision does not judge the call                     | a call that is not frozen stops the run before its decision |
+      | whose decision judges the call by its own commit           | a call that is not frozen stops the run before its decision |
       | that takes a secret                                        | it is started by a call alone, and is given no secret     |
       | whose job takes an environment                             | a job names an environment                                |
       | whose decision runs on any event                           | the decision is of a push of the default branch           |

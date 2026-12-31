@@ -20,6 +20,7 @@ import type { ArchitectWorld } from '../support/world.js';
 import { After } from '@cucumber/cucumber';
 import { Given, ROOT, Then, When } from './helpers.js';
 
+const WORKFLOWS = '.github/workflows/';
 const TARGET = '.aos/target.json';
 const LEDGER = 'reflection/errors.json';
 const OTHER = 'a'.repeat(40);
@@ -75,6 +76,9 @@ const BROKEN: Record<string, (scene: Scene) => void> = {
   'the job names no workflow': ({ env }) => (env['GITHUB_WORKFLOW_REF'] = undefined),
   'the commit of the event is not in the repository': ({ env }) => (env['GITHUB_SHA'] = OTHER),
   'the caller is not in the commit': ({ files }) => delete files[FOREIGN_WORKFLOW],
+  'no workflow is in the commit': ({ files }) => {
+    for (const path of Object.keys(files).filter((name) => name.startsWith(WORKFLOWS))) delete files[path];
+  },
   'the description is absent': ({ files }) => delete files[TARGET],
   'the description is not JSON': ({ files }) => (files[TARGET] = 'private text'),
   'the description names another repository': ({ files }) =>
@@ -110,6 +114,40 @@ Given(/^in this target, (.+)$/, function (kind: string) {
   assert.ok(change, kind);
   change(scene(this));
 });
+
+/** The way a file of the target calls the launcher, by the words of the feature. */
+const CALLS: Record<string, (head: string) => string> = {
+  'at a branch': (head) => call('main', head),
+  'at a tag': (head) => call('v1', head),
+  'at another commit': (head) => call(OTHER, head),
+  'at the commit, and names another one': (head) => call(head, OTHER),
+  'at the commit, and names none': (head) => call(head, head).replace(/ {4}with:\n.*\n/, ''),
+  'at no commit': (head) => call('main', head).replace('@main', ''),
+  'at a branch, between quotes': (head) => call('main', head).replace(/uses: (.*)/, 'uses: "$1"'),
+  'at a branch, its name in capitals': (head) =>
+    call('main', head).replace(LAUNCHER_REPOSITORY, 'Cdeust/Architect-OS'),
+  'at a branch, in the flow style of YAML': (head) =>
+    `jobs: { it: { uses: ${LAUNCHER_REPOSITORY}/a.yml@main, with: { launcher: ${head} } } }\n`,
+  'in a text that is not YAML': (head) => call(head, head) + '  : [\n',
+};
+const call = (at: string, named: string) =>
+  foreignCaller(at).replace(`launcher: ${at}`, `launcher: ${named}`);
+
+Given(/^its "([^"]*)" calls the launcher (.+)$/, function (file: string, way: string) {
+  const text = CALLS[way];
+  assert.ok(text, way);
+  scene(this).files[WORKFLOWS + file] = text(launcherCommit());
+});
+
+Given(
+  'the project has workflows of its own, one that calls another repository at a branch and one that is not YAML',
+  function () {
+    const { files } = scene(this);
+    files[WORKFLOWS + 'tests.yml'] =
+      'jobs: { tests: { uses: someone/shared/.github/workflows/a.yml@main } }\n';
+    files[WORKFLOWS + 'odd.yml'] = 'jobs: [\n';
+  },
+);
 
 When('a hosted job places its target', function () {
   const current = scene(this);

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { ROOT, stored, Then, When } from './helpers.js';
+import { placeTarget } from './loop-jobs.js';
 
 interface Step {
   id?: string;
@@ -41,7 +42,12 @@ const INSTALL = [
 
 /** What each job is made of, once its launcher is there; the last command is the one the feature plays. */
 const COMMANDS = {
-  decide: ['./aos -- npm exec --no -- tsc -b tools/loop', './aos -- npm run --silent loop -- merged-build'],
+  // scripts/place-target.mjs reads the build of both tools.
+  decide: [
+    './aos -- npm exec --no -- tsc -b tools/loop tools/deliver',
+    placeTarget.run,
+    './aos -- npm run --silent loop -- merged-build',
+  ],
   push: ['./aos -- npm exec --no -- tsc -b tools/deliver'],
 };
 
@@ -74,7 +80,17 @@ function tokenPlaces({ jobs }: Workflow): string[] {
 
 const RULES: Readonly<Record<string, (workflow: Workflow) => void>> = {
   'it is started by a call alone, and is given no secret': ({ on }) =>
-    assert.deepEqual(on, { workflow_call: null }),
+    assert.deepEqual(on, {
+      workflow_call: {
+        inputs: {
+          launcher: {
+            description: 'The commit of this repository the caller names after the @',
+            type: 'string',
+            required: true,
+          },
+        },
+      },
+    }),
   'a job names an environment': ({ jobs }) =>
     assert.ok(Object.values(jobs).every((job) => job.environment === undefined)),
   'the decision is of a push of the default branch': ({ jobs }) =>
@@ -94,11 +110,18 @@ const RULES: Readonly<Record<string, (workflow: Workflow) => void>> = {
     ),
   'the token is given to the decision and to the push alone': (workflow) =>
     assert.deepEqual(tokenPlaces(workflow), [
+      'decide: AOS_LAUNCHER of Place the repository of the job beside the launcher',
       'decide: GITHUB_TOKEN of merge',
       'push: GH_TOKEN of Create the branch at the tested commit and write its link',
     ]),
   'the launcher is this repository at the commit of the file': ({ jobs }) => {
     for (const job of Object.values(jobs)) assert.deepEqual(checkouts(job)[0], LAUNCHER);
+  },
+  'a call that is not frozen stops the run before its decision': ({ jobs }) => {
+    assert.deepEqual(
+      jobs.decide.steps.find(({ run }) => run === placeTarget.run),
+      placeTarget,
+    );
   },
   'the target is apart from the launcher, with its history': ({ jobs }) => {
     assert.equal(checkouts(jobs.decide).length, 1);
@@ -130,6 +153,14 @@ const TOKEN = '${{ github.token }}';
 /** One edit a person could make, by the words of the feature. */
 const BREAKS: Readonly<Record<string, (workflow: Workflow) => void>> = {
   'started by a push of this repository too': ({ on }) => void (on['push'] = { branches: ['main'] }),
+  'that takes a call without its commit': ({ on }) =>
+    void ((on['workflow_call'] as { inputs: { launcher: { required: boolean } } }).inputs.launcher.required =
+      false),
+  'whose decision does not judge the call': ({ jobs }) =>
+    void (jobs.decide.steps = jobs.decide.steps.filter(({ run }) => run !== placeTarget.run)),
+  'whose decision judges the call by its own commit': ({ jobs }) =>
+    void (jobs.decide.steps.find(({ run }) => run === placeTarget.run)!.env!['AOS_LAUNCHER'] =
+      '${{ job.workflow_sha }}'),
   'that takes a secret': ({ on }) => void (on['workflow_call'] = { secrets: { KEY: { required: true } } }),
   'whose job takes an environment': ({ jobs }) => void (jobs.push.environment = 'delivery'),
   'whose decision runs on any event': ({ jobs }) =>

@@ -45,7 +45,7 @@ export const foreignDescription = () => ({
   operators: [3167767],
 });
 
-/** How a target calls the stage workflow of the launcher at a commit. */
+/** How a file of a target calls a workflow of the launcher at a commit. */
 export const foreignCaller = (at: string) => `name: Loop stage
 on:
   workflow_run:
@@ -67,6 +67,8 @@ export const foreignTree = (
   description: object = foreignDescription(),
 ): Record<string, string> => ({
   [FOREIGN_WORKFLOW]: foreignCaller(at),
+  '.github/workflows/intent-delivery.yml': foreignCaller(at),
+  '.github/workflows/upstream-branch.yml': foreignCaller(at),
   '.aos/target.json': JSON.stringify(description),
   'reflection/errors.json': EMPTY_LEDGER,
   'snakes/__init__.py': 'def length(scales):\n    return 2 * scales\n',

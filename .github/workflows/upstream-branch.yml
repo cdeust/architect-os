@@ -8,8 +8,15 @@ name: Upstream branch
 # Three jobs, so that the code of the project never runs beside a token that can write: `check` runs it and holds
 # nothing, `push` writes and runs none of it. `push` takes two names from `check`, writes the same commit again from the
 # reviewed objects, and refuses another one.
+# `decide` compares the commit of this file with the one the target names in `launcher`, and reads every workflow of the
+# target that calls the launcher: a branch, a tag or two commits stop the run before a job that can write (journal 510).
 on:
   workflow_call:
+    inputs:
+      launcher:
+        description: The commit of this repository the caller names after the @
+        type: string
+        required: true
 
 permissions: {}
 
@@ -43,7 +50,12 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: ./aos -- npm ci --ignore-scripts
-      - run: ./aos -- npm exec --no -- tsc -b tools/loop
+      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver
+      - name: Place the repository of the job beside the launcher
+        env:
+          AOS_LAUNCHER: ${{ inputs.launcher }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- node --import tsx scripts/place-target.mjs
       - name: Judge whether this push is the merge of a Build by an operator
         id: merge
         env:

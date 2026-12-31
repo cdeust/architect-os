@@ -105,8 +105,7 @@ const RULES: Readonly<Record<string, (files: Files) => void>> = {
     );
   },
   'each call is frozen, and names its commit': (files) => {
-    for (const { job, at } of callsOf(files))
-      assert.deepEqual([at, job.with?.['launcher'] ?? PLACE], [PLACE, PLACE]);
+    for (const { job, at } of callsOf(files)) assert.deepEqual([at, job.with?.['launcher']], [PLACE, PLACE]);
   },
   'each call gives what the called file declares': (files) => {
     for (const { job, called } of callsOf(files)) {
@@ -187,7 +186,11 @@ const BREAKS: Readonly<Record<string, (files: Files) => void>> = {
   'whose form has no intent': at(INTENT, 'intent:\n', 'text:\n'),
   'whose form can be sent by anyone': at(INTENT, 'github.actor == github.repository_owner\n', 'true\n'),
   'that calls the last commit of a branch': at(STAGE, '@' + PLACE, '@main'),
+  'whose form calls the last commit of a branch': at(INTENT, '@' + PLACE, '@main'),
+  "whose maintainer's branch calls the last commit of a branch": at(UPSTREAM, '@' + PLACE, '@main'),
+  'whose stage names another commit than the one it calls': at(STAGE, 'launcher: ' + PLACE, 'launcher: main'),
   'that calls one commit and names another': at(INTENT, 'launcher: ' + PLACE, 'launcher: main'),
+  "whose maintainer's branch names no commit": at(UPSTREAM, 'launcher: ' + PLACE, 'other: ' + PLACE),
   'that calls a file the loop does not have': at(UPSTREAM, 'upstream-branch.yml@', 'upstream.yml@'),
   'that does not pass the subscription': at(
     STAGE,

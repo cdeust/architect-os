@@ -20,7 +20,11 @@ Feature: the files a repository commits to be worked by the loop (§510)
       | whose form has no intent                                    | the events are those of the loop                     |
       | whose form can be sent by anyone                            | the owner alone sends the form                       |
       | that calls the last commit of a branch                      | each call is frozen, and names its commit            |
+      | whose form calls the last commit of a branch                | each call is frozen, and names its commit            |
+      | whose maintainer's branch calls the last commit of a branch | each call is frozen, and names its commit            |
+      | whose stage names another commit than the one it calls      | each call is frozen, and names its commit            |
       | that calls one commit and names another                     | each call is frozen, and names its commit            |
+      | whose maintainer's branch names no commit                   | each call is frozen, and names its commit            |
       | that calls a file the loop does not have                    | each call gives what the called file declares        |
       | that does not pass the subscription                         | each call gives what the called file declares        |
       | that passes a secret nobody asked for                       | each call gives what the called file declares        |
