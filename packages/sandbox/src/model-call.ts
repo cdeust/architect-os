@@ -23,7 +23,8 @@ export class CutRequest extends Error {
 /**
  * Calls the model over TLS and waits for it as long as `signal` allows. A model may think in silence for longer than
  * the 300 s after which `fetch` gives up on an answer or on the rest of it (undici, docs/docs/api/Client.md,
- * `headersTimeout` and `bodyTimeout`). `node:https` sets no such limit and follows no redirection.
+ * `headersTimeout` and `bodyTimeout`). `node:https` sets no such limit and follows no redirection. A host that also wants
+ * to find out a connection lost without a word says so with `signal` (scripts/openai-retry.mjs).
  */
 export const callModel: ModelCall = async (url, { method, headers, signal, body }) => {
   const answer = await new Promise<IncomingMessage>((answered, failed) => {

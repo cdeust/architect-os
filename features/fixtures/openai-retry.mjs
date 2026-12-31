@@ -11,7 +11,7 @@ import { mock } from 'node:test';
 import { callModel, CutRequest } from '../../packages/sandbox/dist/src/model-call.js';
 import { openaiAgent } from '../../scripts/openai-agent.mjs';
 import { openaiHost } from '../../scripts/openai-host.mjs';
-import { attempt, patience } from '../../scripts/openai-retry.mjs';
+import { attempt, longestSilence, patience, SilentRequest } from '../../scripts/openai-retry.mjs';
 import { calls as asks, says } from '../../packages/sandbox/features/steps/responses-host.ts';
 import { memoryPlace } from '../../packages/sandbox/features/steps/tool-fixture.ts';
 import {
@@ -186,6 +186,68 @@ async function whole() {
     assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_1')]);
     assert.equal(await host.ready(build), true);
   });
+}
+
+/** A server that says nothing for five minutes is given up once, then waited for as long as the turn lasts. */
+async function mute() {
+  const { setTimeout: later } = globalThis;
+  const watched = [];
+  // What a real connection does: these are in memory, and no timer of the host keeps the process alive.
+  const connected = setInterval(() => {}, 1000);
+  // Five minutes pass in 50 ms.
+  globalThis.setTimeout = (play, wait, ...rest) => {
+    if (wait === longestSilence) watched.push(wait);
+    return later(play, wait === longestSilence ? 50 : wait, ...rest);
+  };
+  const ending = (signal, end) => signal.addEventListener('abort', () => end(signal.reason), { once: true });
+  const nothing = ({ signal }) => new Promise((_, end) => ending(signal, end));
+  const saying =
+    (text) =>
+    ({ signal }) => {
+      const start = (stream) => {
+        stream.enqueue(Buffer.from(text));
+        ending(signal, (reason) => stream.error(reason));
+      };
+      return new Response(new ReadableStream({ start }), {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    };
+  assert.equal(longestSilence, 300_000);
+  await each(
+    everyEntry([nothing, saying('event: response.created\ndata: {}\n\n')]),
+    async ([entry, silent]) => {
+      const env = environment('generate-openai', 'plan');
+      const { transport, tried } = failing(env, 3, [silent]);
+      const host = openaiHost(env, async (url, init) => {
+        // The second answer comes after a longer silence than the one the first request was given up for.
+        if (url === urls[3] && tried.length === 1) await new Promise((resolve) => later(resolve, 200));
+        return transport(url, init);
+      });
+      const { receipt } = await entries[entry](host);
+      assert.equal(receipt.terminal, 'completed');
+      assert.equal(tried.length, 2);
+      assert.deepEqual(journalOf(env), [reserved(1), closed(1), reserved(2), answered(2, 'resp_1')]);
+      assert.equal(await host.ready(build), true);
+    },
+  );
+  // The request that is sent again is not watched.
+  assert.equal(watched.length, 6);
+  // What was whole before the silence is kept.
+  const env = environment('generate-openai', 'plan');
+  const { transport, calls } = server(env);
+  const host = openaiHost(env, async (url, init) => {
+    const response = await transport(url, init);
+    return url === urls[3] ? saying(await response.text())(init) : response;
+  });
+  assert.equal((await host.answer(build, 'p', 30)).text, 'A message');
+  assert.deepEqual(calls, [0, 1, 2, 3]);
+  // The end of the turn is not a silence.
+  const short = environment('generate-openai', 'plan');
+  globalThis.setTimeout = later;
+  const over = failing(short, 3, [nothing]);
+  await assert.rejects(openaiHost(short, over.transport).answer(build, 'p', 1), refused);
+  assert.equal(over.tried.length, 1);
+  clearInterval(connected);
 }
 
 /** Any other reason in an open stream is final, whatever ends the stream. A limit that lasts stops the host. */
@@ -593,6 +655,21 @@ async function connections() {
         setTimeout(() => turn.abort(), 50);
       };
       await assert.rejects(ask(turn.signal), (error) => !(error instanceof CutRequest));
+      // A server that says nothing, before its answer or in it, is not one that says something from time to time.
+      const patient = async (silence) => (await attempt(client, url, options(), silence)).text();
+      play = () => {};
+      await assert.rejects(patient(100), SilentRequest);
+      play = (_request, response) => response.writeHead(200).write('the start');
+      await assert.rejects(patient(100), SilentRequest);
+      play = async (_request, response) => {
+        response.writeHead(200);
+        for (let i = 0; i < 8; i++) {
+          response.write('.');
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        response.end();
+      };
+      assert.equal(await patient(500), '........');
     }
   } finally {
     stand.closeAllConnections();
@@ -606,6 +683,7 @@ await {
   resent,
   announced,
   whole,
+  mute,
   final,
   rates,
   lasting,

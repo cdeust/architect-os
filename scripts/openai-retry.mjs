@@ -101,18 +101,41 @@ export function failureOf(reason) {
   return { name: lastingLimit(reason), cut: passes ? new CutRequest() : undefined };
 }
 
-async function* carried(body, signal) {
+/** A request whose server sent nothing for too long. */
+export class SilentRequest extends CutRequest {}
+
+/**
+ * How long an answer of the model may bring no byte, its headers included, before its connection is given up. It is the
+ * delay of Claude Code, which then sends the request again once:
+ * https://code.claude.com/docs/en/network-config#streaming-idle-watchdogs ("Body idle timeout", 5 minutes)
+ * https://code.claude.com/docs/en/errors#automatic-retries ("A stalled response stream", "at most once")
+ */
+export const longestSilence = 300_000;
+
+async function* carried(body, heard, named) {
   try {
-    yield* body;
+    for await (const chunk of body) {
+      heard();
+      yield chunk;
+    }
   } catch (error) {
-    throw cutBy(error, signal);
+    throw named(error);
   }
 }
 
-/** One attempt. A lost connection and a server error are a `CutRequest`, in the text of the reply too. */
-export async function attempt(transport, url, options) {
-  const response = await transport(url, options).catch((error) => {
-    throw cutBy(error, options.signal);
+/**
+ * One attempt. A lost connection and a server error are a `CutRequest`, in the text of the reply too. So is a connection
+ * without any byte for `silence` milliseconds, when that is given.
+ */
+export async function attempt(transport, url, options, silence) {
+  const { signal } = options;
+  const silent = new AbortController();
+  // Like `AbortSignal.timeout`, it does not keep the process alive: the connection does.
+  const watch = silence && setTimeout(() => silent.abort(), silence).unref();
+  const named = (error) => (silent.signal.aborted ? new SilentRequest() : cutBy(error, signal));
+  const watched = { ...options, signal: AbortSignal.any([signal, silent.signal]) };
+  const response = await transport(url, watched).catch((error) => {
+    throw named(error);
   });
   const { status, headers, body } = response;
   // Refused at its status, like any other: its text may never end.
@@ -121,7 +144,7 @@ export async function attempt(transport, url, options) {
     throw new CutRequest(askedWait(headers));
   }
   return status === 200
-    ? new Response(ReadableStream.from(carried(body, options.signal)), { status, headers })
+    ? new Response(ReadableStream.from(carried(body, () => watch?.refresh(), named)), { status, headers })
     : response;
 }
 

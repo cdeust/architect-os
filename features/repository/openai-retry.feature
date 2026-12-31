@@ -13,6 +13,9 @@ Feature: A passing failure costs the request it cut, not the session that asked 
   Scenario: An answer that came whole before its connection was lost is kept, and paid once
     Then a cut request on the OpenAI host passes the "whole" trial
 
+  Scenario: A server that says nothing for five minutes is given up once, then waited for until the turn ends
+    Then a cut request on the OpenAI host passes the "mute" trial
+
   Scenario: Any other reason given in an open stream is final, and a limit of the account there ends the host
     Then a cut request on the OpenAI host passes the "final" trial
 

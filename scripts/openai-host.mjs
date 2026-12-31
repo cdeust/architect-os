@@ -17,7 +17,16 @@ import {
 } from '../packages/sandbox/dist/src/responses-text.js';
 import { StateJournal } from '../packages/sandbox/dist/src/state-journal.js';
 import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
-import { attempt, failureOf, identityReply, limitOf, patience, untilServed } from './openai-retry.mjs';
+import {
+  attempt,
+  failureOf,
+  identityReply,
+  limitOf,
+  longestSilence,
+  patience,
+  SilentRequest,
+  untilServed,
+} from './openai-retry.mjs';
 import { acceptedJson, identifier, workloadIdentity } from './openai-wif.mjs';
 
 const api = 'https://api.openai.com/v1/responses';
@@ -165,7 +174,7 @@ function launcherFile(path) {
   return readFileSync(new URL('../' + path, import.meta.url)).toString();
 }
 
-/** The answer of the model may follow a silence on which `fetch` gives up; every other request is brief. */
+/** The answer of the model may follow a silence on which `fetch` always gives up; every other request is brief. */
 const hosted = (url, options) => (url === api ? callModel : fetch)(url, options);
 
 export function openaiHost(env, transport = hosted) {
@@ -187,10 +196,10 @@ export function openaiHost(env, transport = hosted) {
   // A 429 that gave no reason: nothing more goes to a model before the API has served a count.
   let unexplained = false;
   // Its text stays out of the log: only the documented codes are read from it, within the bytes of the relay.
-  async function send(url, options, expiry) {
+  async function send(url, options, expiry, silence) {
     const signal = going(expiry);
     signal.throwIfAborted();
-    const response = await attempt(transport, url, { ...options, signal });
+    const response = await attempt(transport, url, { ...options, signal }, silence);
     if (response.status !== 429) return response;
     const { name, cut, explained } = await limitOf(response, bytes);
     stopAt(name, signal);
@@ -243,7 +252,7 @@ export function openaiHost(env, transport = hosted) {
   }
 
   /** The one answer a reservation pays for. The proxy observes its usage before any interpretation. */
-  async function submit({ fields, bearer }, seconds, expiry, read, record) {
+  async function submit({ fields, bearer }, seconds, expiry, silence, read, record) {
     try {
       return await responsesCall(
         {
@@ -251,7 +260,7 @@ export function openaiHost(env, transport = hosted) {
           budget: { seconds, bytes },
           access: async () => bearer,
           record,
-          upstream: (url, options) => send(url, options, expiry),
+          upstream: (url, options) => send(url, options, expiry, silence),
         },
         responsesBody({ ...fields, service_tier: 'default' }),
         read,
@@ -292,6 +301,9 @@ export function openaiHost(env, transport = hosted) {
    */
   async function answered(prepared, request, { seconds, expiry, read, record = () => {}, session }) {
     const pause = patience(going(expiry));
+    // A connection can be lost without a word. A model can also think for that long, so a request is given up for its
+    // silence once: the next time, only the end of the turn ends the wait.
+    let silence = longestSilence;
     for (;;) {
       const answer = await stage(
         refused,
@@ -301,10 +313,13 @@ export function openaiHost(env, transport = hosted) {
           let receipt = unknown;
           try {
             if (unexplained) prepared = await prepare(prepared.fields, expiry);
-            answer = await submit(prepared, seconds, expiry, read, (seen) => record((receipt = seen)));
+            answer = await submit(prepared, seconds, expiry, silence, read, (seen) =>
+              record((receipt = seen)),
+            );
           } catch (error) {
             budget.abandon(request, receipt);
             if (!(error instanceof CutRequest)) throw error;
+            if (error instanceof SilentRequest) silence = undefined;
             await pause(error);
             prepared = unexplained
               ? await prepare(prepared.fields, expiry)
