@@ -113,3 +113,7 @@ Then('a session on the OpenAI host passes the {string} trial', (trial: string) =
 Then('a cut request on the OpenAI host passes the {string} trial', (trial: string) =>
   trialOf('openai-retry.mjs', trial),
 );
+
+Then('an open stream on the OpenAI host passes the {string} trial', (trial: string) =>
+  trialOf('openai-stream.mjs', trial),
+);
