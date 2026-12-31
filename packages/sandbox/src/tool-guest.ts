@@ -21,7 +21,6 @@ import {
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
-import { setTimeout as delay } from 'node:timers/promises';
 import { LONGEST_TIMER_MS } from '@architect-os/contracts';
 import { z } from 'zod';
 
@@ -183,14 +182,10 @@ export async function serveTools(input: Readable, output: Writable, place: Guest
     });
     closeSync(descriptor);
     const ended = once(child, 'exit').then(([code, signal]) => `[${signal ?? 'exit code ' + code}]`);
-    const late = new AbortController();
-    const end = await Promise.race([
-      ended,
-      // A longer timer of Node ends at once.
-      delay(Math.min((wait_seconds ?? WAIT) * 1000, LONGEST_TIMER_MS), undefined, { signal: late.signal }),
-    ]);
-    late.abort();
-    if (end !== undefined) return `${end}\n${page(file, 0)}`;
+    // A longer timer of Node ends at once. This one keeps no process alive once the command has ended.
+    const late = AbortSignal.timeout(Math.min((wait_seconds ?? WAIT) * 1000, LONGEST_TIMER_MS));
+    const end = await Promise.race([ended, once(late, 'abort')]);
+    if (typeof end === 'string') return `${end}\n${page(file, 0)}`;
     void ended.then((said) => appendFileSync(file, `\n${said}\n`));
     return `[Still running as process ${child.pid}. Its output, then its exit code, go to ${file}]\n${page(file, 0)}`;
   }
