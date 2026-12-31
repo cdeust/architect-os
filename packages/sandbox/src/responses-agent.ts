@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { BuildRequest } from './builder.js';
-import { srtOptions, type CodeProcess } from './code-tool.js';
+import { PKG, srtOptions, type CodeProcess } from './code-tool.js';
 import { measureSession } from './measure.js';
 import { SandboxError } from './port.js';
 import {
@@ -39,6 +39,7 @@ export interface SessionPlace extends ToolPlace {
 /** The place of a session of an admitted run, made from the launcher files frozen at `launcherRoot`. */
 export const sessionPlace = (proc: CodeProcess, launcherRoot: string): SessionPlace => ({
   node: proc.execPath,
+  guest: join(PKG, 'src', 'tool-guest-main.mjs'),
   lineBytes: admittedOutputBound(proc.env),
   runner: (variables) => new SrtSandboxRunner(srtOptions(proc, variables, launcherRoot)),
   readLauncher: (file) => readFileSync(join(launcherRoot, file), 'utf8'),

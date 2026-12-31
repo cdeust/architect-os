@@ -1,9 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer, type AddressInfo } from 'node:net';
-import { join } from 'node:path';
 import { z } from 'zod';
-import { PKG } from './code-tool.js';
 import { frames } from './frames.js';
 import type { SandboxRunner } from './port.js';
 
@@ -12,6 +10,8 @@ export interface ToolPlace {
   readonly runner: (variables: Readonly<Record<string, string>>) => SandboxRunner;
   /** The Node of the launcher, which runs the tools in the sandbox. */
   readonly node: string;
+  /** The program of the tools (`tool-guest-main.mjs`), which the sandbox has to be able to read. */
+  readonly guest: string;
   /** The bytes a line of the sandbox can hold: the bound of an output channel of the admitted run. */
   readonly lineBytes: number;
 }
@@ -47,7 +47,7 @@ export async function withTools<T>(
     const sandbox = await place.runner({ authProxyPort, sessionToken: '' }).start({
       profile,
       cwd,
-      command: [place.node, join(PKG, 'src', 'tool-guest-main.mjs')],
+      command: [place.node, place.guest],
     });
     const stop = () => void sandbox.stop();
     signal.addEventListener('abort', stop);

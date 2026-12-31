@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { codexModels } from '@architect-os/contracts';
 import type { BuildRequest } from '../../src/builder.js';
 import { SandboxError } from '../../src/port.js';
-import { offeredTools, responsesAgent, type TurnSeen } from '../../src/responses-agent.js';
+import { offeredTools, responsesAgent, sessionPlace, type TurnSeen } from '../../src/responses-agent.js';
 import type { AnswerItem, TurnFields } from '../../src/responses-conversation.js';
 import { verdictJsonSchema } from '../../src/review-verdict.js';
+import { admittedOutputBound } from '../../src/runtime-context.js';
 import type { SbxReviewRequest } from '../../src/sbx-builder.js';
 import { sessionIncident } from '../../src/specimen-tool.js';
 import { PKG, Then, type SandboxWorld } from './helpers.js';
@@ -170,6 +171,21 @@ Then('a compaction is a request of the session like the others', async function 
       ['assistant', 3],
     ],
   );
+});
+
+Then('the place of a real session is made from the files of its launcher', async function () {
+  const { root, worktree } = sessionFolders();
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'profiles'));
+  writeFileSync(join(root, 'code.json'), 'the frozen file é');
+  writeFileSync(join(root, 'profiles', 'builder.json'), 'not a profile');
+  const place = sessionPlace(process, root);
+  assert.deepEqual([place.node, place.guest], [process.execPath, join(PKG, 'src/tool-guest-main.mjs')]);
+  assert.equal(place.lineBytes, admittedOutputBound(process.env));
+  assert.equal(place.readLauncher('code.json'), 'the frozen file é');
+  // The adapter reads the profile there too: this one is refused before anything starts.
+  const started = place.runner({}).start({ profile: 'builder', cwd: worktree, command: ['node'] });
+  await assert.rejects(started, /^SandboxError: PROFILE_INVALID: builder\.json n'est pas du JSON$/);
 });
 
 Then('a session offers the tools its profile allows, described for a strict call', () => {

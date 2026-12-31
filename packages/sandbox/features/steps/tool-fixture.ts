@@ -60,6 +60,7 @@ export function memoryPlace(root: string, guest?: Guest) {
     serveTools(stdin, stdout, guestPlace(root, profile, cwd));
   const place: SessionPlace = {
     node: '/fixture/node',
+    guest: '/fixture/tool-guest-main.mjs',
     lineBytes: 1024 * 1024,
     readLauncher: (file) => readFileSync(join(PKG, file), 'utf8'),
     runner: (variables) => ({

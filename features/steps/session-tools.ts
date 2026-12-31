@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import type { DataTable } from '@cucumber/cucumber';
 import { codexModels } from '@architect-os/contracts';
-import { PKG } from '../../packages/sandbox/src/code-tool.js';
+import { PKG, srtOptions } from '../../packages/sandbox/src/code-tool.js';
 import {
   responsesAgent,
   sessionPlace,
   type ResponsesOutcome,
+  type SessionPlace,
 } from '../../packages/sandbox/src/responses-agent.js';
+import { SrtSandboxRunner } from '../../packages/sandbox/src/srt-runner.js';
 import { verdictJsonSchema } from '../../packages/sandbox/src/review-verdict.js';
 import {
   calls,
@@ -14,6 +17,7 @@ import {
   says,
   type Reply,
 } from '../../packages/sandbox/features/steps/responses-host.js';
+import { INSTALLED_PKG } from '../../packages/sandbox/features/steps/helpers.js';
 import { repoOf } from '../../packages/sandbox/features/steps/runner.js';
 import { Then, When, stored } from './helpers.js';
 
@@ -28,6 +32,21 @@ const verdict = JSON.stringify({
   not_checked: [],
   criteria: [],
   claims: [],
+});
+
+/**
+ * The place of a real session. What the sandbox reads comes from the installed checkout: the mutation tool plays the
+ * scenarios from a copy in the folder of the run, which no profile lets a session read, and whose sources are
+ * instrumented (as features/steps/change-check-sandbox.ts).
+ */
+const realPlace = (): SessionPlace => ({
+  ...sessionPlace(process, PKG),
+  guest: join(INSTALLED_PKG, 'src', 'tool-guest-main.mjs'),
+  runner: (variables) =>
+    new SrtSandboxRunner({
+      ...srtOptions(process, variables),
+      canaryProbe: join(INSTALLED_PKG, 'src', 'canary-probe.mjs'),
+    }),
 });
 
 function play(role: string, worktree: string, replies: Reply[]) {
@@ -49,7 +68,7 @@ function play(role: string, worktree: string, replies: Reply[]) {
     onOutput: () => {},
     ...(review && { reviewSchema: verdictJsonSchema() }),
   };
-  return { host, ended: agent.play(request, sessionPlace(process, PKG)) };
+  return { host, ended: agent.play(request, realPlace()) };
 }
 
 When(

@@ -9,6 +9,9 @@ Feature: A Build or a Review played with a model of the Responses API
   Scenario: A long session is compacted, and pays for it like for any request
     Then a compaction is a request of the session like the others
 
+  Scenario: The sandbox of a session comes from the frozen files of its launcher
+    Then the place of a real session is made from the files of its launcher
+
   Scenario: The profile alone says which tools a session has
     Then a session offers the tools its profile allows, described for a strict call
 

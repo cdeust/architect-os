@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline';
 import type { PassThrough } from 'node:stream';
 import { SandboxError } from '../../src/port.js';
 import { ToolsLost, withTools } from '../../src/tool-session.js';
-import { PKG, Then, type SandboxWorld } from './helpers.js';
+import { Then, type SandboxWorld } from './helpers.js';
 import { memoryPlace, sessionFolders } from './tool-fixture.js';
 
 const going = () => new AbortController().signal;
@@ -54,7 +54,7 @@ Then(
       },
     );
     assert.equal(answer, 'the answer');
-    const command = [place.node, join(PKG, 'src/tool-guest-main.mjs')];
+    const command = [place.node, place.guest];
     assert.deepEqual(started, [
       {
         request: { profile: 'reviewer', cwd: worktree, command },
