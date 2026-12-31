@@ -76,8 +76,13 @@ Feature: The ports of the branch proposed to a maintainer, and their adapters (t
         | git       | one line                      | a b c     | a B c     | a X c     | refused   |
         | in-memory | two lines that touch          | a b c d   | a B c d   | a b C d   | refused   |
         | git       | two lines that touch          | a b c d   | a B c d   | a b C d   | refused   |
+        | in-memory | two lines that touch, theirs first | a b c d | a b C d | a B c d | refused |
+        | git       | two lines that touch, theirs first | a b c d | a b C d | a B c d | refused |
+        | in-memory | the two ends of one line      | abc d e   | Abc d e   | abC d e   | refused   |
+        | git       | the two ends of one line      | abc d e   | Abc d e   | abC d e   | refused   |
         | git       | several lines at once         | a b c d e | A b C d E | X b Y d Z | refused   |
         | git       | line ends of Windows          | a% b% c%  | A% b% c%  | a% b% C%  | A% b% C%  |
+        | in-memory | bytes that are no UTF-8       | ÿ b c     | A b c     | ÿ b é     | A b é     |
         | git       | bytes that are no UTF-8       | ÿ b c     | A b c     | ÿ b é     | A b é     |
         | git       | no line end at the end        | a b c~    | A b c~    | a b c d   | A b c d   |
         | git       | a zero byte before            | 0 b c     | A b c     | 0 b C     | refused   |

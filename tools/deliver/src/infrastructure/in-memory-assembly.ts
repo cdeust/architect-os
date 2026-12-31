@@ -31,20 +31,15 @@ export class InMemoryAssembly implements Assembly {
     return [...this.tree(commit).keys()].sort();
   }
 
-  /** Each side changed one run of lines: two runs apart, by a line at least, are both kept. */
+  /** Line by line, over sides as long as `before`: lines that touch are a conflict. Git alone merges what adds or removes. */
   merge(before: string, after: string, theirs: string): string | undefined {
     if (this.merging !== undefined) return this.hold(Buffer.from(this.merging)).object;
-    const [base, ours, other] = [before, after, theirs].map((object) => linesOf(this.text(object)));
-    const [one, two] = [changedRun(base!, ours!), changedRun(base!, other!)];
-    const [first, last] = one.from < two.from ? [one, two] : [two, one];
-    if (last.from <= first.to) return undefined;
-    const lines = [
-      ...base!.slice(0, first.from),
-      ...first.lines,
-      ...base!.slice(first.to, last.from),
-      ...last.lines,
-      ...base!.slice(last.to),
-    ];
+    const linesOf = (object: string): readonly string[] => this.text(object).split(/(?<=\n)/);
+    const [base, ours, other] = [linesOf(before), linesOf(after), linesOf(theirs)];
+    const changed = (side: readonly string[], at: number): boolean => side[at] !== base[at];
+    const touched = (at: number): boolean => [at - 1, at, at + 1].some((near) => changed(other, near));
+    if (base.some((_, at) => changed(ours, at) && touched(at))) return undefined;
+    const lines = base.map((_, at) => (changed(ours, at) ? ours[at] : other[at]));
     return this.hold(Buffer.from(lines.join(''), 'latin1')).object;
   }
 
@@ -78,16 +73,4 @@ export class InMemoryAssembly implements Assembly {
         .map(([key, bytes]) => [key.slice(prefix.length), this.hold(bytes)]),
     );
   }
-}
-
-const linesOf = (text: string): readonly string[] => text.split(/(?<=\n)/);
-
-/** The lines `[from, to[` of `base` that `side` replaces, by `lines`. */
-function changedRun(base: readonly string[], side: readonly string[]) {
-  const shorter = Math.min(base.length, side.length);
-  let from = 0;
-  while (from < shorter && base[from] === side[from]) from += 1;
-  let kept = 0;
-  while (kept < shorter - from && base.at(-1 - kept) === side.at(-1 - kept)) kept += 1;
-  return { from, to: base.length - kept, lines: side.slice(from, side.length - kept) };
 }

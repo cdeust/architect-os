@@ -19,9 +19,7 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
         | git       | they changed other lines                    | a b c d e   | a B c d e     | a b c d E       | a B c d E         |
         | in-memory | they changed the lines before               | a b c d e   | a b c d E     | A b c d e       | A b c d E         |
         | git       | they changed the lines before               | a b c d e   | a b c d E     | A b c d e       | A b c d E         |
-        | in-memory | each side adds a line, apart                | a b c d e   | a b n c d e   | t a b c d e     | t a b n c d e     |
         | git       | each side adds a line, apart                | a b c d e   | a b n c d e   | t a b c d e     | t a b n c d e     |
-        | in-memory | each side removes a line, apart             | a b c d e   | a c d e       | a b c d         | a c d             |
         | git       | each side removes a line, apart             | a b c d e   | a c d e       | a b c d         | a c d             |
         | in-memory | a step before this one is not theirs yet    | a b c d ONE | a B c d ONE   | a b c d e       | a B c d e         |
         | git       | a step before this one is not theirs yet    | a b c d ONE | a B c d ONE   | a b c d e       | a B c d e         |
@@ -169,10 +167,10 @@ Feature: The reviewed change on the version of the maintainer (tools/deliver/src
   Rule: a run played again starts from the branch of the maintainer as it is then
 
     Scenario Outline: a conflict the maintainer took back (<adapter>)
-      Given a <adapter> target whose merged Build changes a file from "a b c" to "a B c", at the maintainer's "a X c"
+      Given a <adapter> target whose merged Build changes a file from "a b c d e" to "a B c d e", at the maintainer's "a X c d e"
       When the commit is tested
       Then the proposal is refused for the file, which the maintainer changed too
-      When the maintainer now has "a b c d e" in the file
+      When the maintainer now has "a b c d E" in the file
       And the commit is tested
       And the branch is created
       Then the branch "fix-step" is at the tested commit
