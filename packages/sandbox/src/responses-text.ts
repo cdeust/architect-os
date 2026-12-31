@@ -127,7 +127,12 @@ export function textFields(
   };
 }
 
-/** The body the proxy admits: a streamed answer the provider does not store. */
+/**
+ * The body the proxy admits: a streamed answer the provider does not store. Its reasoning items then hold their
+ * `encrypted_content` by default, for the next request to give back: "The API still accepts the legacy
+ * `reasoning.encrypted_content` value in `include` for compatibility, but doesn't require it."
+ * https://developers.openai.com/api/docs/guides/reasoning
+ */
 export const responsesBody = (fields: object) =>
   Buffer.from(JSON.stringify({ ...fields, store: false, stream: true }));
 
