@@ -1,0 +1,309 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { BuildPull, CommitRequest, TreeChange } from '../../src/domain/upstream-ports.js';
+import { GhPull } from '../../src/infrastructure/gh-pull.js';
+import { GitAssembly } from '../../src/infrastructure/git-assembly.js';
+import { runToEndBytes } from '../../src/infrastructure/host-process.js';
+import { Journal } from '../../src/infrastructure/in-memory-journal.js';
+import { InMemoryPull } from '../../src/infrastructure/in-memory-upstream.js';
+import { hostOf, temporaryDirectory } from './fixtures.js';
+import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
+import { history, list, real, startHistory, UNKNOWN_COMMIT, writeExecutable } from './upstream-history.js';
+
+// The adapters of a proposed branch over git and the client of the forge, and their in-memory doubles.
+
+Given(
+  /^the (in-memory|git) history of a commit "([^"]*)" that holds "([^"]*)"$/,
+  function (this: DeliverWorld, adapter: string, label: string, files: string) {
+    startHistory(this, adapter);
+    history(this).commit(label, [], list(files));
+  },
+);
+
+Given(
+  'a commit {string} over {string} that changes {string}',
+  function (label: string, parents: string, edits: string) {
+    history(this).commit(label, list(parents), list(edits));
+  },
+);
+
+Given(
+  'a commit {string} over {string} with an executable {string}, a link {string} and a file whose name git quotes',
+  function (label: string, _parent: string, executable: string, link: string) {
+    const { writer, record } = real(this);
+    writeExecutable(join(writer, executable));
+    symlinkSync(executable, join(writer, link));
+    writeFileSync(join(writer, 'é "x"\t\n'), 'odd\n');
+    record(label);
+  },
+);
+
+Given(
+  'a commit {string} over {string} whose tree holds a name that is not UTF-8',
+  function (label: string, _parent: string) {
+    const { writer, git, share } = real(this);
+    // This file system refuses such a name: the index of git does not, and `git add` would remove it.
+    const blob = git(writer, 'rev-parse', 'HEAD:README.md').trim();
+    const tree = `printf '100644 blob ${blob}\\tbad-\\377\\000' | git mktree -z`;
+    const written = runToEndBytes('sh', ['-c', tree], writer, { PATH: process.env['PATH'] ?? '' });
+    const commit = git(writer, 'commit-tree', '-m', 'odd', written!.out.toString().trim()).trim();
+    share(label, commit);
+  },
+);
+
+const described = (changes: readonly TreeChange[]): string =>
+  changes
+    .map(({ path, before, after }) => {
+      if (before === undefined) return `added ${path}`;
+      return `${after === undefined ? 'removed' : 'changed'} ${path}`;
+    })
+    .join(', ');
+
+const between = (world: DeliverWorld, from: string, to: string): readonly TreeChange[] => {
+  const { assembly, hashOf } = history(world);
+  return assembly.changes(hashOf(from), hashOf(to));
+};
+
+const committed = (world: DeliverWorld): string => world.state['committed'] as string;
+
+Then(
+  'the difference from {string} to {string} is {string}',
+  function (from: string, to: string, expected: string) {
+    assert.equal(described(between(this, from, to)), expected);
+  },
+);
+
+Then('the paths of {string} are {string}', function (label: string, expected: string) {
+  const { assembly, hashOf } = history(this);
+  assert.deepEqual(assembly.paths(hashOf(label)), list(expected));
+});
+
+When(
+  'the difference from {string} to {string} is committed on {string}',
+  function (from: string, to: string, parent: string) {
+    const { assembly, hashOf } = history(this);
+    const request: CommitRequest = {
+      parent: hashOf(parent),
+      changes: between(this, from, to),
+      message: 'Fix the parser',
+      author: { name: 'Ada Lovelace', email: 'ada@example.invalid' },
+      datedAs: hashOf(to),
+    };
+    this.state['left'] = this.state['signs'] === true ? checkoutState(this) : undefined;
+    this.state['request'] = request;
+    this.state['committed'] = assembly.commit(request);
+  },
+);
+
+Then('the commit follows {string} alone', function (label: string) {
+  const { target, hashOf } = history(this);
+  assert.deepEqual(target.parents(committed(this)), [hashOf(label)]);
+});
+
+Then('the paths of the commit are {string}', function (expected: string) {
+  assert.deepEqual(history(this).assembly.paths(committed(this)), list(expected));
+});
+
+Then(
+  'the difference from {string} to the commit is the one from {string} to {string}',
+  function (parent: string, from: string, to: string) {
+    const { assembly, hashOf } = history(this);
+    const expected = between(this, from, to);
+    assert.ok(expected.length > 0);
+    assert.deepEqual(assembly.changes(hashOf(parent), committed(this)), expected);
+  },
+);
+
+Then('the same request writes the same commit', function () {
+  assert.equal(history(this).assembly.commit(this.state['request'] as CommitRequest), committed(this));
+});
+
+Given('the configuration of the checkout names another identity and signs every commit', function () {
+  const { work, git } = real(this);
+  git(work, 'config', 'user.name', 'Somebody');
+  git(work, 'config', 'user.email', 'somebody@example.invalid');
+  git(work, 'config', 'commit.gpgSign', 'true');
+  git(work, 'config', 'gpg.program', '/usr/bin/false');
+  this.state['signs'] = true;
+});
+
+/** Everything the adapters must leave as it is: the position, the index and the worktree, and every reference. */
+const checkoutState = (world: DeliverWorld): string => {
+  const { work, git } = real(world);
+  return [
+    git(work, 'symbolic-ref', 'HEAD'),
+    git(work, 'status', '--porcelain'),
+    git(work, 'ls-files', '--stage'),
+    git(work, 'for-each-ref'),
+  ].join('\n');
+};
+
+Then('the worktree of the checkout, its index and its references are as they were', function () {
+  assert.equal(checkoutState(this), this.state['left']);
+});
+
+Then(
+  'git reads the commit as written and committed by {string} at the date of {string}, saying {string}',
+  function (author: string, dated: string, message: string) {
+    const { work, git, hashOf } = real(this);
+    const date = git(work, 'show', '--no-patch', '--format=%cd', '--date=raw', hashOf(dated)).trim();
+    const format = '--format=%an <%ae>|%ad|%cn <%ce>|%cd|%G?|%B';
+    assert.equal(
+      git(work, 'show', '--no-patch', '--date=raw', format, committed(this)),
+      `${author}|${date}|${author}|${date}|N|${message}\n\n`,
+    );
+  },
+);
+
+Then('git reads the modes of the commit as {string}', function (modes: string) {
+  const { work, git } = real(this);
+  const shown = git(work, 'ls-tree', '-z', committed(this))
+    .split('\0')
+    .map((entry) => entry.replace(/ \w+ \w+\t/, ' '))
+    .filter((entry) => list(modes).some((mode) => mode.split(' ')[1] === entry.split(' ')[1]));
+  assert.deepEqual(shown, list(modes));
+});
+
+Then(
+  'the difference from {string} to {string} throws {string}',
+  function (from: string, to: string, message: string) {
+    assert.throws(() => between(this, from, to), { message });
+  },
+);
+
+Then('the paths of an unknown commit throw {string}', function (message: string) {
+  assert.throws(() => history(this).assembly.paths(UNKNOWN_COMMIT), { message });
+});
+
+Then('the paths read by a program that does not exist throw {string}', function (message: string) {
+  const assembly = new GitAssembly(temporaryDirectory(this), '/no/such/git');
+  assert.throws(() => assembly.paths(UNKNOWN_COMMIT), { message });
+});
+
+// The branch of the maintainer.
+
+Given('the branch of the maintainer is at {string}', function (label: string) {
+  history(this).setUpstream(label);
+});
+
+Then('the tip of the maintainer is {string}', function (label: string) {
+  const { upstream, hashOf } = history(this);
+  assert.equal(upstream.tip(), hashOf(label));
+});
+
+Given('the maintainer alone holds a commit {string} with a tag', function (label: string) {
+  const { writer, maintainer, git, record, setUpstream } = real(this);
+  writeFileSync(join(writer, `${label}.md`), 'theirs\n');
+  record(label, 'alone');
+  setUpstream(label);
+  git(writer, 'push', '--quiet', maintainer, 'HEAD:refs/tags/their-tag');
+});
+
+Then(
+  'the tip of the maintainer is {string}, which changes no reference of the checkout',
+  function (label: string) {
+    const before = checkoutState(this);
+    const { upstream, hashOf } = history(this);
+    assert.equal(upstream.tip(), hashOf(label));
+    assert.equal(checkoutState(this), before);
+  },
+);
+
+Then('the tip of the maintainer throws {string}', function (message: string) {
+  assert.throws(() => history(this).upstream.tip(), { message });
+});
+
+// The conversation of the merged pull request.
+
+const FAKE_GH = `${REPOSITORY}tools/deliver/fixtures/fake-gh.mjs`;
+const NUMBER = 7;
+const COMMENTS = `repos/operator/project/issues/${NUMBER}/comments`;
+
+interface Conversation {
+  pull: BuildPull;
+  /** The answers file of the scripted client. */
+  file: string;
+  /** What the client answers when it reads, once `text` was written. */
+  holds(texts: readonly string[]): void;
+}
+
+const pages = (texts: readonly string[]): string =>
+  JSON.stringify(texts.map((body) => [{ id: 1, body }])).slice(1, -1);
+
+function ghConversation(
+  world: DeliverWorld,
+  texts: readonly string[],
+  refused?: 'read' | 'write',
+): Conversation {
+  const file = join(temporaryDirectory(world), 'answers.json');
+  const answer = (act: 'read' | 'write', stdout: string) =>
+    refused === act ? { exit: 1, stdout: 'secret' } : { stdout };
+  const holds = (held: readonly string[]): void =>
+    writeFileSync(
+      file,
+      JSON.stringify({
+        [COMMENTS]: answer('read', pages(held)),
+        [`--method POST ${COMMENTS}`]: answer('write', '{}'),
+      }),
+    );
+  holds(texts);
+  const gh = { program: process.execPath, prefix: [FAKE_GH, file] };
+  return { pull: new GhPull('operator/project', NUMBER, gh, process.cwd(), hostOf(world)), file, holds };
+}
+
+function inMemoryConversation(texts: readonly string[]): Conversation {
+  const pull = new InMemoryPull(new Journal());
+  pull.said.push(...texts);
+  return { pull, file: '', holds: () => undefined };
+}
+
+const conversation = (world: DeliverWorld): Conversation => world.state['conversation'] as Conversation;
+
+Given(
+  /^the (in-memory|gh) conversation of the pull request 7, which says "([^"]*)"$/,
+  function (this: DeliverWorld, adapter: string, said: string) {
+    this.state['said'] = list(said);
+    this.state['conversation'] =
+      adapter === 'gh' ? ghConversation(this, list(said)) : inMemoryConversation(list(said));
+  },
+);
+
+Given(
+  /^the gh conversation of the pull request 7, whose client refuses to (read|write)$/,
+  function (this: DeliverWorld, act: 'read' | 'write') {
+    this.state['conversation'] = ghConversation(this, [], act);
+  },
+);
+
+When('{string} is written in it', function (text: string) {
+  const { pull, holds, file } = conversation(this);
+  pull.comment(text);
+  // The forge then holds the body the client was given.
+  if (existsSync(`${file}.argv`)) {
+    const argv = JSON.parse(readFileSync(`${file}.argv`, 'utf8')) as string[];
+    holds([...(this.state['said'] as string[]), argv.at(-1)!.replace(/^body=/, '')]);
+  }
+});
+
+Then('the conversation is {string}', function (expected: string) {
+  assert.deepEqual(conversation(this).pull.comments(), list(expected));
+});
+
+Then('the client of the conversation received:', function (expected: string) {
+  const calls = readFileSync(`${conversation(this).file}.argv`, 'utf8')
+    .trimEnd()
+    .split('\n');
+  assert.deepEqual(
+    calls.map((line) => (JSON.parse(line) as string[]).join(' ')),
+    expected.split('\n'),
+  );
+});
+
+Then(
+  /^to (read|write) the conversation throws "([^"]*)"$/,
+  function (this: DeliverWorld, act: string, message: string) {
+    const { pull } = conversation(this);
+    assert.throws(() => (act === 'read' ? pull.comments() : pull.comment('text')), { message });
+  },
+);
