@@ -23,7 +23,7 @@ label = 19 mono
 <text x="32" y="180" data-type-role="brick-text" font-size="20" fill="#4b4038">One sheet per brick: its mark says how far it is built, its last line which</text>
 <text x="32" y="208" data-type-role="brick-text" font-size="20" fill="#4b4038">practice of the playbook it realises. The mark beyond is on a brick that</text>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">holds more than that practice asks.</text>
-<!-- last row of build: codex-settings-file -->
+<!-- last row of build: codex-settings-file builder-responses openai-scouts -->
 <!-- place build 0 -->
 <rect x="32" y="264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-scouts" role="group" aria-label="Scouts whose citations the host rereads · ready" data-status="ready">
@@ -205,5 +205,31 @@ label = 19 mono
 <text x="56" y="4120" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Subagents, p. 27-29</text>
 </g>
 <!-- place build 13 -->
+<rect x="32" y="4164" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-builder-responses" role="group" aria-label="Builder: an OpenAI model with tools · ready" data-status="ready">
+<title>Builder: an OpenAI model with tools · ready</title>
+<desc>The host asks the Responses API and keeps the credential; the tools of the session run in the srt profile of a Claude Build. No real model has played it yet.</desc>
+<rect x="35" y="4170" width="656" height="280" rx="18" fill="#e2ddd6"/>
+<rect x="32" y="4164" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="4187" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="4204" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
+<text x="56" y="4242" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Builder: an OpenAI model with tools</text>
+<text x="56" y="4274" data-type-role="brick-text" font-size="20" fill="#4b4038">The host asks the Responses API and keeps the credential; the</text>
+<text x="56" y="4302" data-type-role="brick-text" font-size="20" fill="#4b4038">tools of the session run in the srt profile of a Claude Build. No real</text>
+<text x="56" y="4330" data-type-role="brick-text" font-size="20" fill="#4b4038">model has played it yet.</text>
+<text x="56" y="4420" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Subagents, p. 27-29</text>
+</g>
 <!-- place build 14 -->
+<rect x="32" y="4464" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-openai-scouts" role="group" aria-label="Scouts and fresh inputs on the OpenAI route · next" data-status="next">
+<title>Scouts and fresh inputs on the OpenAI route · next</title>
+<desc>A hosted OpenAI Step refuses a policy that asks for a scout or for invented inputs: no session of the host plays them.</desc>
+<rect x="32" y="4464" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
+<rect x="56" y="4487" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="88" y="4504" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<text x="56" y="4542" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Scouts and fresh inputs on the OpenAI route</text>
+<text x="56" y="4574" data-type-role="brick-text" font-size="20" fill="#4b4038">A hosted OpenAI Step refuses a policy that asks for a scout or for</text>
+<text x="56" y="4602" data-type-role="brick-text" font-size="20" fill="#4b4038">invented inputs: no session of the host plays them.</text>
+<text x="56" y="4720" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Subagents, p. 27-29</text>
+</g>
 </svg>

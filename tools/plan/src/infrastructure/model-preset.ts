@@ -43,5 +43,11 @@ export function loadHostedModelPreset(
     }) !== 'selected'
   )
     throw Error('HOSTED_PROVIDER_PRESET_MISMATCH');
+  // A model never changes without the figure its sessions are compacted by: refused here, not in the middle of one.
+  if (
+    provider === 'openai' &&
+    Object.values(preset.execution).some(({ model }) => preset.published?.[model] === undefined)
+  )
+    throw Error('HOSTED_PROVIDER_PRESET_UNAVAILABLE');
   return preset;
 }

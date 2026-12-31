@@ -1,0 +1,12 @@
+{
+  "anchor": "build",
+  "slot": 14,
+  "title": "Scouts and fresh inputs on the OpenAI route",
+  "status": "next",
+  "text": "A hosted OpenAI Step refuses a policy that asks for a scout or for invented inputs: no session of the host plays them.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
+  "roadmap": ["Scouts and fresh inputs on the OpenAI route"]
+}

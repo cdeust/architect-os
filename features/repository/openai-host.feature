@@ -41,13 +41,13 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Send a reserved turn once, whether it is in flight, served or refused
     Then the direct OpenAI host passes the "singleUse" contract
 
-  Scenario: Send no reserved review once the declaration has expired, and hold its answer to its own count
+  Scenario: Send no reserved review once the declaration has expired, and use an answer billed for more than its count
     Then the direct OpenAI host passes the "heldPanel" contract
 
   Scenario: Interrupt a request at its time limit, when the declaration ends or when another is refused
     Then the direct OpenAI host passes the "deadlines" contract
 
-  Scenario: Stop every turn at the status of a limit, before its text has come, and still name its reason
+  Scenario: Read the reason of a limit before it stops every turn, within the time and the bytes of the relay
     Then the direct OpenAI host passes the "limits" contract
 
   Scenario: Refuse a reply at its status, without waiting for its text
@@ -58,21 +58,3 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
 
   Scenario: Refuse an oversized panel before any identity is requested
     Then the direct OpenAI host passes the "oversizedPanel" contract
-
-  Scenario: Bind a build and an independent review to the actual Git tree and their receipts
-    Then the direct OpenAI host passes the "edits" contract
-
-  Scenario: Reject an out of scope or ambiguous edit and undo a failed publication
-    Then the direct OpenAI host passes the "isolation" contract
-
-  Scenario: Compare a retry with the approved starting tree and keep earlier edits in review
-    Then the direct OpenAI host passes the "relaunch" contract
-
-  Scenario: A served malformed Build refuses a real Step with no source edit and known usage
-    Then the direct OpenAI host passes the "invalidBuild" contract
-
-  Scenario: A served invalid Review keeps the checked Build and both receipts through pass_end
-    Then the direct OpenAI host passes the "invalidReview" contract
-
-  Scenario: A transport failure or limit leaves a safe first-stop receipt and never retries
-    Then the direct OpenAI host passes the "interruptions" contract

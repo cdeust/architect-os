@@ -13,8 +13,11 @@ on:
       - scripts/qualify-openai.mjs
       - packages/sandbox/src/native-specimen*.ts
       - packages/sandbox/src/openai-qualification.ts
+      - packages/sandbox/src/frames.ts
+      - packages/sandbox/src/responses-*.ts
       - packages/sandbox/src/sbx-builder.ts
       - packages/sandbox/src/specimen-tool.ts
+      - packages/sandbox/src/tool-*
       - packages/sandbox/specimens/specimens.json
       - tools/plan/models-openai.json
       - tools/runtime/check-openai-sandbox.sh
@@ -49,7 +52,7 @@ jobs:
         run: |
           ./aos -- sh tools/runtime/install-host-packages.sh codebase
           ./aos -- sh tools/runtime/check-openai-sandbox.sh
-      - name: Check Build and Review packets without any model
+      - name: Play a Build and a Review in the sandbox without any model
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           /usr/bin/env -i PATH="$PATH" HOME="$HOME" USER="$USER" \

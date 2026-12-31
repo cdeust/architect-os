@@ -26,7 +26,8 @@ const { verifyHostedCommit } = await import('../../scripts/hosted-build-result.m
 const { directClient } = await import('../../scripts/openai-agent.mjs');
 function directSession(config, role) {
   const { model, effort, name } = config;
-  const usage = { inputTokens: 25, outputTokens: 11 };
+  // A session asks its model as often as its work needs.
+  const response = { model, terminal: 'completed', inputTokens: 25, outputTokens: 11 };
   return {
     role,
     ...(name && { name }),
@@ -37,8 +38,8 @@ function directSession(config, role) {
     billing: 'api-grant',
     client: directClient(),
     sessionId: 'resp_' + role,
-    usage,
-    responses: [{ model, request: 1, terminal: 'completed', ...usage }],
+    usage: { inputTokens: 50, outputTokens: 22 },
+    responses: [1, 2].map((request) => ({ ...response, request })),
     completed: true,
     stopped: false,
     exitCode: 0,
@@ -47,6 +48,26 @@ function directSession(config, role) {
     costByModel: {},
   };
 }
+function claudeSession({ model, effort, name }, role) {
+  return {
+    role,
+    ...(name && { name }),
+    model,
+    effort,
+    completed: true,
+    stopped: false,
+    exitCode: 0,
+    durationSeconds: 1,
+    costUsd: 1,
+    costByModel: {},
+  };
+}
+// How a session of either route can miss its end.
+const unfinished = {
+  interrupted: { stopped: true },
+  failed: { exitCode: 1 },
+  incomplete: { completed: false },
+};
 async function trial(change) {
   // A later pass has its own name; the branch keeps the one of the first.
   const later = change === 'a later pass' || change === 'branch of its own pass';
@@ -138,23 +159,23 @@ async function trial(change) {
     if (change === 'OpenAI missing reviewer') record.sessions.pop();
     if (change === 'OpenAI wrong order') record.sessions.reverse();
     if (change === 'OpenAI reused response') review.sessionId = build.sessionId;
-    if (change === 'OpenAI wrong client') review.client.sha256 = 'f'.repeat(64);
-    if (change === 'OpenAI wrong model') review.model = review.responses[0].model = build.model;
+    if (change === 'OpenAI wrong client') review.client = { ...build.client, sha256: 'f'.repeat(64) };
+    if (change === 'OpenAI wrong model') {
+      review.model = build.model;
+      for (const response of review.responses) response.model = build.model;
+    }
     if (change === 'OpenAI wrong effort') build.effort = 'low';
     if (change === 'OpenAI wrong review name') review.name = 'other';
-    if (change === 'OpenAI interrupted build') build.stopped = true;
-    if (change === 'OpenAI failed reviewer') review.exitCode = 1;
-    if (change.startsWith('OpenAI bad edit')) {
-      build.exitCode = 1;
+    // A pass its session refused keeps what it wrote for the next one, as on the Claude route.
+    if (change === 'OpenAI refused build') {
+      Object.assign(build, { exitCode: 1, completed: false });
       record.sessions = [build];
       record.reviews = [];
-      if (change !== 'OpenAI bad edit checked') record.checks = [];
+      record.checks = [];
     }
-    if (change.startsWith('OpenAI bad verdict')) {
-      review.exitCode = 1;
-      if (change === 'OpenAI bad verdict no test') record.checks = [];
-      if (change !== 'OpenAI bad verdict accepts')
-        record.reviews = [{ name: review.name, verdict: 'invalid', findings: 0 }];
+    if (change === 'OpenAI refused verdict') {
+      Object.assign(review, { exitCode: 1, completed: false });
+      record.reviews = [{ name: review.name, verdict: 'invalid', findings: 0 }];
     }
     if (change === 'OpenAI SBX reviewer') {
       delete review.billing;
@@ -162,13 +183,26 @@ async function trial(change) {
     }
     if (change === 'OpenAI missing grant') delete build.billing;
     if (change === 'OpenAI empty receipt') review.responses = [];
-    if (change === 'OpenAI no billable input') review.usage.inputTokens = review.responses[0].inputTokens = 0;
+    if (change === 'OpenAI no billable input')
+      review.usage.inputTokens = review.responses[0].inputTokens = review.responses[1].inputTokens = 0;
   }
+  if (change.startsWith('Claude ') && change !== 'Claude on OpenAI')
+    record.sessions = [
+      claudeSession({ ...policy.build, name: 'scout' }, 'scout'),
+      claudeSession(policy.build, 'build'),
+      claudeSession(policy.reviews[0], 'review'),
+    ];
+  const [, end, role] = /^(?:OpenAI|Claude) (interrupted|failed|incomplete) (\w+)$/.exec(change) ?? [];
+  if (end)
+    Object.assign(
+      record.sessions.find((session) => session.role === role),
+      unfinished[end],
+    );
   if (change === 'other initial tree') record.tree.tree = '2'.repeat(40);
   if (change === 'other recorded receipt') record.admission_sha256 = sha256('another receipt');
   if (change === 'other recorded inputs') record.inputs['brief.md'] = sha256('another brief');
   const refusal =
-    ['a refused pass', 'a pass its check refused'].includes(change) || change.startsWith('OpenAI bad ');
+    ['a refused pass', 'a pass its check refused'].includes(change) || change.startsWith('OpenAI refused ');
   if (change === 'refused record' || refusal) record.outcome = 'refused';
   // What refused it is all it owes: the reviews after a red check never play.
   if (change === 'a pass its check refused') {
@@ -190,21 +224,12 @@ async function trial(change) {
   if (change !== 'missing report')
     writeFileSync(join(folder, 'report.md'), change === 'changed report' ? 'other' : report);
   if (change === 'extra commit') git('commit', '--allow-empty', '-qm', 'Intervening commit');
-  const source = 'packages/example.ts';
-  if (
-    direct &&
-    !['OpenAI no edit', 'OpenAI bad edit', 'OpenAI bad edit checked', 'OpenAI bad verdict no edit'].includes(
-      change,
-    )
-  ) {
-    mkdirSync(join(worktree, 'packages'));
-    writeFileSync(join(worktree, source), 'export {};\n');
+  // Its checks and its reviews judge a change, in any folder, with any mode, or none.
+  if (direct && change !== 'OpenAI no edit') {
+    const source = 'any/folder.txt';
+    mkdirSync(join(worktree, 'any'));
+    writeFileSync(join(worktree, source), 'text\n', { mode: 0o755 });
     git('add', source);
-    if (change === 'OpenAI executable') git('update-index', '--chmod=+x', source);
-    if (change === 'OpenAI unrelated Step') {
-      mkdirSync(join(worktree, 'steps/unrelated'));
-      writeFileSync(join(worktree, 'steps/unrelated/record.json'), '{}');
-    }
   }
   git('add', 'steps');
   git('commit', '-qm', 'Step');
@@ -223,8 +248,6 @@ async function trial(change) {
   const admitted = { step, base, pass: later ? 2 : 1, parent: start, worktree, path, approved_sha256 };
   if ((direct && change !== 'OpenAI on Claude') || change === 'Claude on OpenAI')
     admitted.provider = 'openai';
-  if (direct && change !== 'OpenAI no scope')
-    admitted.approvedPaths = [change === 'OpenAI outside scope' ? 'packages/approved.ts' : source];
   if (change === 'a base that is no name') admitted.base = '../change';
   if (change === 'a step that is no name') admitted.step = '../change';
   if (change === 'other admission') admitted.approved_sha256 = sha256('different');

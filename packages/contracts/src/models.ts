@@ -48,6 +48,14 @@ const modelPresetSchema = () =>
       build_fast: executionRoleSchema(),
       review: executionRoleSchema(),
     }),
+    // What the provider publishes of a model, and the page that says it. The host of the Responses API compacts a
+    // conversation by it: the preset of that host names each model it builds and reviews with (model-preset.ts).
+    published: z
+      .record(
+        z.string(),
+        z.strictObject({ maxInputTokens: z.int().positive(), source: z.url({ protocol: /^https$/ }) }),
+      )
+      .optional(),
   });
 
 export type ModelPreset = z.infer<ReturnType<typeof modelPresetSchema>>;

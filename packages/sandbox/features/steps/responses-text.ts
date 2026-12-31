@@ -1,14 +1,15 @@
 import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
-import { readTextReply, responsesText, textRequest } from '../../src/responses-text.js';
+import { CutRequest } from '../../src/model-call.js';
+import { FailedAnswer, readTextReply, responsesText, textFields } from '../../src/responses-text.js';
 import { ZodError } from 'zod';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 
 const [, SOL] = codexModels;
 
 Then('the input counter drops the reasoning field when planning specifies no effort', () => {
-  const request = JSON.parse(textRequest(SOL, 'trusted', 'counted').toString('utf8'));
+  const request = textFields(SOL, 'trusted', 'counted');
   assert.equal(Object.hasOwn(request, 'reasoning'), false);
   assert.deepEqual(request.input, [{ role: 'user', content: [{ type: 'input_text', text: 'counted' }] }]);
 });
@@ -143,7 +144,10 @@ Then('the text reader accepts only one complete UTF-8 reply for the metered mode
   assert.throws(() => read(event + 'data: {\n\n' + data), refused);
   assert.throws(() => read(event + data + data), refused);
   assert.throws(() => read('data: opaque\n\n'), refused);
-  assert.throws(() => read(data, { ...receipt, model: 'another' }), refused);
+  assert.throws(() => read(data, { ...receipt, model: 'another' }), {
+    message: 'RESPONSES_MODEL',
+    received: SOL,
+  });
   assert.throws(() => read(data, { ...receipt, terminal: 'incomplete' }), refused);
   const invalid = Buffer.concat([Buffer.from([0xff]), Buffer.from(data)]);
   assert.throws(() => readTextReply(invalid, receipt), { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
@@ -177,7 +181,14 @@ Then('the OpenAI text turn refuses {string} without a second request', async (ki
     ['refusal', 'tool output', 'missing id', 'id prefix', 'id suffix', 'empty content'].includes(kind)
   ) {
     await assert.rejects(f.answer(), ZodError);
-  } else await assert.rejects(f.answer(), { message: 'RESPONSES_STREAM' });
+  } else {
+    const messages: Record<string, string> = {
+      'wrong model': 'RESPONSES_MODEL',
+      'truncated stream': 'MODEL_REQUEST_CUT',
+    };
+    const message = messages[kind] ?? 'RESPONSES_STREAM';
+    await assert.rejects(f.answer(), { message });
+  }
   assert.equal(f.calls(), 1);
   assert.equal(f.revoked(), true);
   assert.equal(f.receipts.length, 1);
@@ -186,4 +197,67 @@ Then('the OpenAI text turn refuses {string} without a second request', async (ki
     assert.equal(f.receipts[0]?.inputTokens, 3);
     assert.equal(f.receipts[0]?.outputTokens, 2);
   }
+});
+
+/** A text turn whose stream holds these bytes, then closes or loses its connection. */
+function streaming(text: string, { lost = false, end = [] as number[] } = {}) {
+  const body = new ReadableStream<Uint8Array>({
+    start(s) {
+      s.enqueue(Buffer.concat([Buffer.from(text), Buffer.from(end)]));
+      if (!lost) s.close();
+    },
+    pull: (s) => s.error(new CutRequest()),
+  });
+  return responsesText(
+    {
+      model: SOL,
+      instructions: 'Trusted planning instructions',
+      budget: { bytes: 8192, seconds: 5 },
+      access: async () => 'fixture-host-only',
+      record: () => {},
+      upstream: async () => new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
+    },
+    'Draft a plan.',
+  );
+}
+const event = (data: unknown, label?: string) =>
+  (label ? `event: ${label}\n` : '') + `data: ${JSON.stringify(data)}\n\n`;
+const failed = (error: unknown) =>
+  event({ type: 'response.failed', response: { model: SOL, status: 'failed', error } });
+const named = event({ type: 'error', code: 'server_error', message: 'private', param: null });
+const reason = { code: 'server_error', type: 'api_error' };
+
+Then(
+  'a stream that says {string} fails with the reason {string} of the type {string}',
+  async (said: string, code: string, type: string) => {
+    const streams: Record<string, () => Promise<unknown>> = {
+      failed: () => streaming(failed({ code: 'server_error', message: 'private' })),
+      'failed with a type': () => streaming(failed(reason)),
+      'failed without a reason': () => streaming(failed(null)),
+      'failed with a reason of no form': () => streaming(failed({ code: 7 })),
+      error: () => streaming(named),
+      'error one level down': () => streaming(event({ type: 'error', error: reason })),
+      'error without a code': () => streaming(event({ type: 'error', code: null })),
+      'error named by its label': () => streaming(event({ error: reason }, 'error')),
+      'error that cannot be read': () => streaming('event: error\ndata: {\n\n'),
+      'error, then a lost connection': () => streaming(named, { lost: true }),
+      'error, then half a character': () => streaming(named, { end: [0xc3] }),
+      'error between two opaque events': () => streaming('data: opaque\n\n' + named + 'data: null\n\n'),
+    };
+    await assert.rejects(streams[said]!(), (error) => {
+      assert.ok(error instanceof FailedAnswer);
+      assert.equal(error.message, 'OPENAI_TEXT_REPLY');
+      assert.deepEqual([error.reason.code ?? 'none', error.reason.type ?? 'none'], [code, type]);
+      return true;
+    });
+  },
+);
+
+Then('a stream that says {string} was cut', async (said: string) => {
+  const streams: Record<string, string> = {
+    nothing: '',
+    'an opaque event': event({ type: 'response.created' }),
+    'half an event': named.trimEnd(),
+  };
+  await assert.rejects(streaming(streams[said]!), CutRequest);
 });

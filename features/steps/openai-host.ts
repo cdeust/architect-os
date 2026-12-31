@@ -14,6 +14,8 @@ Then('the OpenAI host check has only read access and probes the scoped sandbox',
   assert.deepEqual(Object.keys(doc.on.pull_request), ['paths']);
   assert.ok(doc.on.pull_request.paths.includes('tools/runtime/check-openai-sandbox.sh'));
   assert.ok(doc.on.pull_request.paths.includes('packages/sandbox/src/openai-qualification.ts'));
+  assert.ok(doc.on.pull_request.paths.includes('packages/sandbox/src/responses-*.ts'));
+  assert.ok(doc.on.pull_request.paths.includes('packages/sandbox/src/tool-*'));
   assert.deepEqual(doc.permissions, { contents: 'read' });
   assert.doesNotMatch(
     source,
@@ -33,7 +35,7 @@ Then('the OpenAI host check has only read access and probes the scoped sandbox',
           run: ['./aos -- sh tools/runtime/install-host-packages.sh codebase', openaiSandbox, ''].join('\n'),
         },
         {
-          name: 'Check Build and Review packets without any model',
+          name: 'Play a Build and a Review in the sandbox without any model',
           run: [
             'test "$(git rev-parse HEAD)" = "$GITHUB_SHA"',
             '/usr/bin/env -i PATH="$PATH" HOME="$HOME" USER="$USER" \\',
@@ -79,12 +81,13 @@ Then('the OpenAI launchers refuse a direct tsx invocation before loading their p
   }
 });
 
-Then('the direct OpenAI host passes the {string} contract', (trial: string) => {
+/** One trial, in its own process: its log is empty but for the names the trial expects. */
+function trialOf(fixture: string, trial: string) {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'openai-host-')));
   try {
     const run = spawnSync(
       process.execPath,
-      ['--import', 'tsx', 'features/fixtures/openai-host.mjs', trial, temp],
+      ['--import', 'tsx', `features/fixtures/${fixture}`, trial, temp],
       {
         cwd: ROOT,
         encoding: 'utf8',
@@ -97,4 +100,20 @@ Then('the direct OpenAI host passes the {string} contract', (trial: string) => {
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-});
+}
+
+Then('the direct OpenAI host passes the {string} contract', (trial: string) =>
+  trialOf('openai-host.mjs', trial),
+);
+
+Then('a session on the OpenAI host passes the {string} trial', (trial: string) =>
+  trialOf('openai-session.mjs', trial),
+);
+
+Then('a cut request on the OpenAI host passes the {string} trial', (trial: string) =>
+  trialOf('openai-retry.mjs', trial),
+);
+
+Then('an open stream on the OpenAI host passes the {string} trial', (trial: string) =>
+  trialOf('openai-stream.mjs', trial),
+);

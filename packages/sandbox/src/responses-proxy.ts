@@ -1,9 +1,9 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import { LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
+import { LONGEST_TIMER_SECONDS, MODEL_NAME } from '@architect-os/contracts';
 import { z } from 'zod';
 import { createParser, type EventSourceMessage } from 'eventsource-parser';
 
-import { callModel, type ModelCall } from './model-call.js';
+import { callModel, CutRequest, type ModelCall } from './model-call.js';
 import type { CodexModel } from './step-file.js';
 export interface ProxyBudget {
   requests: number;
@@ -47,6 +47,14 @@ const responseHeaders = [
   'retry-after',
 ] as const;
 const tokenLimit = Symbol();
+/** The provider answered for another model than the one asked for. Its name is kept only if it has the form of one. */
+export class ModelMismatch extends Error {
+  readonly received: string | undefined;
+  constructor(received: string) {
+    super('RESPONSES_MODEL');
+    this.received = MODEL_NAME.test(received) ? received : undefined;
+  }
+}
 const requestHeaders = ['x-codex-turn-state'] as const;
 function select(headers: Headers, names: readonly string[]) {
   const selected: Record<string, string> = {};
@@ -133,19 +141,24 @@ class TerminalObserver {
       this.terminal ||
       (label && label !== type) ||
       type !== 'response.' + response.status ||
-      response.model !== this.model ||
       (!response.usage && response.status === 'completed')
     )
       throw Error();
+    if (response.model !== this.model) throw new ModelMismatch(response.model);
     this.terminal = {
       terminal: response.status,
       inputTokens: response.usage?.input_tokens ?? null,
       outputTokens: response.usage?.output_tokens ?? null,
     };
   }
+  /** Whether the final event has come: nothing after it changes the answer. */
+  get ended() {
+    return this.terminal !== undefined;
+  }
   finish() {
-    this.parser.feed(this.decoder.decode());
-    if (!this.terminal) throw Error();
+    // A stream that closes before its final event was cut, even in the middle of a character.
+    if (!this.terminal) throw new CutRequest();
+    this.decoder.decode();
     return this.terminal;
   }
 }
@@ -228,12 +241,17 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       }
       await downstream.start(response.status, select(response.headers, responseHeaders));
       const observer = new TerminalObserver(this.model);
-      for await (const chunk of response.body) {
-        this.signal.throwIfAborted();
-        this.bytes += chunk.length;
-        if (this.bytes > this.budget.bytes) throw Error();
-        await downstream.write(chunk);
-        observer.feed(chunk);
+      try {
+        for await (const chunk of response.body) {
+          this.signal.throwIfAborted();
+          this.bytes += chunk.length;
+          if (this.bytes > this.budget.bytes) throw Error();
+          await downstream.write(chunk);
+          observer.feed(chunk);
+        }
+      } catch (error) {
+        // An answer that is whole is kept when its connection is lost after it. Asked again, it would be paid twice.
+        if (!(error instanceof CutRequest && observer.ended)) throw error;
       }
       this.signal.throwIfAborted();
       Object.assign(receipt, observer.finish());
@@ -243,6 +261,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       return receipt;
     } catch (error) {
       this.revoke();
+      if (error instanceof ModelMismatch || error instanceof CutRequest) throw error;
       throw Error(error === tokenLimit ? 'RESPONSES_BUDGET' : 'RESPONSES_STREAM');
     } finally {
       this.busy = false;

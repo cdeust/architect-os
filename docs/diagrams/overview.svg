@@ -233,7 +233,7 @@ label = 19 mono
 <text x="148" y="84" data-type-role="section-title" font-family="Georgia, Times New Roman, serif" font-size="32" font-weight="600" fill="#261d17">Build</text>
 <text x="148" y="118" data-type-role="brick-text" font-size="20" fill="#4b4038">Sessions that cannot write read the code first, then one</text>
 <text x="148" y="146" data-type-role="brick-text" font-size="20" fill="#4b4038">builder changes it. The host makes the commit.</text>
-<g id="places_build_codex-settings-file">
+<g id="places_build_codex-settings-file_builder-responses_openai-scouts">
 <g id="place-build-0">
 <g id="chip-scouts" role="group" aria-label="Scouts whose citations the host rereads · ready">
 <title>Scouts whose citations the host rereads · ready</title>
@@ -313,8 +313,16 @@ label = 19 mono
 </g>
 </g>
 <g id="place-build-13">
+<g id="chip-builder-responses" role="group" aria-label="Builder: an OpenAI model with tools · ready">
+<title>Builder: an OpenAI model with tools · ready</title>
+<rect x="526" y="188" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+</g>
 </g>
 <g id="place-build-14">
+<g id="chip-openai-scouts" role="group" aria-label="Scouts and fresh inputs on the OpenAI route · next">
+<title>Scouts and fresh inputs on the OpenAI route · next</title>
+<rect x="555" y="188" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+</g>
 </g>
 </g>
 <g id="gaps-build" role="group" aria-label="No gap">

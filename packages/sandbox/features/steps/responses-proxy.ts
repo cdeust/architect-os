@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { codexModels, LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { Then } from '@cucumber/cucumber';
+import { CutRequest } from '../../src/model-call.js';
 import { ResponsesProxy, type RelayRequest, type ResponseReceipt } from '../../src/responses-proxy.js';
 
 const [, SOL] = codexModels;
@@ -18,7 +19,7 @@ const terminal = (status: string, which: string = model, total = 5) =>
     type: 'response.' + status,
     response: { model: which, status, usage: { input_tokens: 3, output_tokens: 2, total_tokens: total } },
   });
-function fixture(kind = 'completed') {
+function fixture(kind = 'completed', other = 'other') {
   let sent = 0;
   const log: ResponseReceipt[] = [];
   const requests: Uint8Array[] = [];
@@ -45,6 +46,7 @@ function fixture(kind = 'completed') {
       },
     );
     sent++;
+    if (kind === 'cut before the answer') throw new CutRequest(7);
     requests.push(init!.body as Uint8Array);
     const bytes = Buffer.from(
       message +
@@ -52,7 +54,7 @@ function fixture(kind = 'completed') {
           ? 'data: {'
           : terminal(
               ['incomplete', 'failed'].includes(kind) ? kind : 'completed',
-              kind === 'wrong model' ? 'other' : model,
+              kind === 'wrong model' ? other : model,
               kind === 'invalid usage' ? 99 : 5,
             )),
     );
@@ -60,6 +62,7 @@ function fixture(kind = 'completed') {
     return new Response(
       new ReadableStream({
         start(s) {
+          if (kind === 'cut in the answer') return s.error(new CutRequest(7));
           for (const byte of bytes) s.enqueue(Uint8Array.of(byte));
           s.close();
         },
@@ -198,27 +201,94 @@ Then(
   async function (kind: string, result: string) {
     const f = fixture(kind);
     const run = () => f.proxy.relay(f.request, f.downstream);
-    if (result.startsWith('RESPONSES_')) await assert.rejects(run(), { message: result });
+    const refused = /^[A-Z]/.test(result);
+    if (refused) await assert.rejects(run(), { message: result });
     else assert.equal((await run()).terminal, result);
     assert.equal(f.log.length, 1);
     assert.equal(
       f.log[0]!.terminal,
-      kind === 'token excess' ? 'completed' : result.startsWith('RESPONSES_') ? 'interrupted' : result,
+      kind === 'token excess' ? 'completed' : refused ? 'interrupted' : result,
     );
     await assert.rejects(run(), { message: 'RESPONSES_TOKEN' });
     assert.equal(f.sent(), 1);
   },
 );
 
+Then(
+  'an answer for the model {string} is refused and shows {string}',
+  async function (received: string, shown: string) {
+    const f = fixture('wrong model', received);
+    await assert.rejects(f.proxy.relay(f.request, f.downstream), {
+      message: 'RESPONSES_MODEL',
+      received: shown || undefined,
+    });
+  },
+);
+
+Then(
+  'a request {string} keeps its own name, and its receipt says that nothing was observed',
+  async (kind) => {
+    const f = fixture(kind);
+    await assert.rejects(f.proxy.relay(f.request, f.downstream), (error) => {
+      assert.ok(error instanceof CutRequest);
+      assert.equal(error.message, 'MODEL_REQUEST_CUT');
+      assert.equal(error.wait, 7);
+      return true;
+    });
+    assert.deepEqual(f.log, [
+      { model, request: 1, terminal: 'interrupted', inputTokens: null, outputTokens: null },
+    ]);
+    // The proxy never sends it again: the host does, with another proxy.
+    await assert.rejects(f.proxy.relay(f.request, f.downstream), { message: 'RESPONSES_TOKEN' });
+    assert.equal(f.sent(), 1);
+  },
+);
+
+Then('an answer followed by {string} is {string}', async (what: string, result: string) => {
+  const receipts: ResponseReceipt[] = [];
+  const f = fixture();
+  f.proxy.revoke();
+  const body = new ReadableStream<Uint8Array>({
+    start: (s) => s.enqueue(Buffer.from(terminal('completed'))),
+    pull(s) {
+      if (what === 'the end of the session') proxy.revoke();
+      s.error(what === 'an unknown failure' ? Error('other') : new CutRequest());
+    },
+  });
+  const proxy = new ResponsesProxy(
+    model,
+    { bytes: 65536, requests: 1, seconds: 5 },
+    async () => 'fixture',
+    (r) => receipts.push(r),
+    async () => new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
+  );
+  const relayed = proxy.relay({ ...f.request, token: proxy.token }, f.downstream);
+  const whole = { model, request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 };
+  if (result === 'completed') {
+    assert.deepEqual(await relayed, whole);
+    assert.deepEqual(receipts, [whole]);
+  } else {
+    await assert.rejects(relayed, { message: result });
+    assert.equal(receipts[0]!.terminal, 'interrupted');
+  }
+  proxy.revoke();
+});
+
 Then('the proxy observes the {string} fixture as {string}', async function (kind: string, expected: string) {
-  const event = (type: string, status: string, usage: unknown, label = type) =>
-    'event: ' + label + '\ndata: ' + JSON.stringify({ type, response: { model, status, usage } }) + '\n\n';
+  const event = (type: string, status: string, usage: unknown, label = type, which: string = model) =>
+    'event: ' +
+    label +
+    '\ndata: ' +
+    JSON.stringify({ type, response: { model: which, status, usage } }) +
+    '\n\n';
   const usage = { input_tokens: 3, output_tokens: 2, total_tokens: 5 };
   const ok = event('response.completed', 'completed', usage);
   const cases: Record<string, string | Buffer> = {
     'named completed': ok,
     'both terminal events': ok + ok,
     'label mismatch': event('response.failed', 'failed', usage, 'response.completed'),
+    // What is not a terminal of this protocol says nothing of a model.
+    'other model without usage': event('response.completed', 'completed', undefined, undefined, 'other'),
     'payload mismatch': event('response.completed', 'failed', usage),
     'named malformed': 'event: response.completed\ndata: malformed\n\n' + ok,
     'failed without usage': event('response.failed', 'failed', null),
@@ -228,6 +298,7 @@ Then('the proxy observes the {string} fixture as {string}', async function (kind
     'trailing invalid UTF8': Buffer.concat([Buffer.from(ok), Buffer.from([0xc3])]),
     'interrupted body': '',
     'orphan terminal bytes': ok.trimEnd(),
+    'end in a character': Buffer.from([0x64, 0xc3]),
     'unknown extension':
       'event: vendor.future\ndata: opaque signature\n\ndata: [DONE]\n\ndata: null\n\n' + ok,
   };
@@ -251,18 +322,20 @@ Then('the proxy observes the {string} fixture as {string}', async function (kind
   const f = fixture();
   f.proxy.revoke();
   const attempt = proxy.relay({ ...f.request, token: proxy.token }, f.downstream);
-  if (expected === 'interrupted') await assert.rejects(attempt, { message: 'RESPONSES_STREAM' });
+  // A stream that closes before its final event was cut. Anything wrong in what came is refused.
+  const refusal = { interrupted: 'RESPONSES_STREAM', cut: 'MODEL_REQUEST_CUT' }[expected];
+  if (refusal) await assert.rejects(attempt, { message: refusal });
   else assert.equal((await attempt).terminal, expected);
   assert.deepEqual(receipts, [
     {
       model,
       request: 1,
-      terminal: expected,
+      terminal: refusal ? 'interrupted' : expected,
       inputTokens: expected === 'completed' ? 3 : null,
       outputTokens: expected === 'completed' ? 2 : null,
     },
   ]);
-  if (expected !== 'interrupted') assert.deepEqual(Buffer.concat(f.observed), raw);
+  if (!refusal) assert.deepEqual(Buffer.concat(f.observed), raw);
   proxy.revoke();
 });
 

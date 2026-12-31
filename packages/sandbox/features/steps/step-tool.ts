@@ -42,6 +42,7 @@ import {
   stepAdmissionAuthority,
   parseStepAdmissionPayload,
 } from '../../src/step-admission.js';
+import { create as boundRun } from './bound-run.js';
 import { admittedFixture } from './admission-fixture.js';
 import { factsJsonSchema } from '../../src/scout-facts.js';
 import { stepRecordSchema } from '../../src/step-record.js';
@@ -50,6 +51,9 @@ import { inMemoryFreshStage } from '../../src/fresh-stage.js';
 import { repoOf } from './runner.js';
 import { parseStepFile, readsChange } from '../../src/step-file.js';
 import { FileStepStore } from '../../src/step-store-file.js';
+import { SrtSandboxRunner } from '../../src/srt-runner.js';
+import type { SessionPlace } from '../../src/responses-agent.js';
+import type { ResponseReceipt } from '../../src/responses-proxy.js';
 import type { ChangedFile, TreeChange, TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import {
@@ -1622,6 +1626,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         ...process.env,
         INIT_CWD: worktree,
         ARCHITECT_OS_STEP_EVIDENCE: receipt,
+        ...boundRun(join(home, 'runtime'), 'rHost01').env,
         ARCHITECT_OS_RUNTIME_ROOT: join(home, 'runtime'),
       },
       cwd: () => worktree,
@@ -1800,16 +1805,16 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       }
     }
     // Neither a private Docker selection nor a Claude credential authorizes the direct API host.
-    const checked = deps.change(nativeSubject.tree.commit);
     const direct = {
       client: { version: 'responses-v1' as const, sha256: '6'.repeat(64) },
       ready: async () => true,
-      build: async () => {
-        throw Error('direct build');
-      },
-      review: async (_request: unknown, observed: TreeChange) => {
-        assert.deepEqual(observed, checked);
-        throw Error('direct review');
+      play: async (request: object, place: SessionPlace) => {
+        // The sandbox of a session is made from the frozen launcher of the admitted run, whatever its role.
+        assert.equal(place.node, proc.execPath);
+        assert.equal(place.lineBytes, 67108864);
+        assert.ok(place.runner({}) instanceof SrtSandboxRunner);
+        assert.equal(place.readLauncher('code.json'), nativeSubject.launcher['code.json']);
+        throw Error('reviewSchema' in request ? 'direct review' : 'direct build');
       },
     };
     const wrongBackend = { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' };
@@ -1848,10 +1853,9 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       assert.equal(api.admit(nativeSubject), native.approved_sha256);
       assert.equal(await api.reviewNativeReady!(input.config), true);
       assert.throws(() => api.builder.build({ ...input, worktree: home }), wrongBackend);
-      assert.throws(() => api.reviewNative!(review), wrongBackend);
-      assert.throws(() => api.reviewNative!({ ...review, worktree: home }, checked), wrongBackend);
+      assert.throws(() => api.reviewNative!({ ...review, worktree: home }), wrongBackend);
       await assert.rejects(api.builder.build(input), { message: 'direct build' });
-      await assert.rejects(api.reviewNative!(review, checked), { message: 'direct review' });
+      await assert.rejects(api.reviewNative!(review), { message: 'direct review' });
     } finally {
       api.dispose!();
     }
@@ -2010,6 +2014,12 @@ Then('the production Step orchestrates the subscription fixture {string}', async
   );
 });
 
+const lostRequest = <Receipt extends object>(receipt: Receipt) => ({
+  ...receipt,
+  terminal: 'interrupted' as const,
+  inputTokens: null,
+  outputTokens: null,
+});
 Then('the Step admits native review fixture {string}', async function (kind: string) {
   newStepFolder(this, 'native-review');
   const s = step(this);
@@ -2040,8 +2050,8 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       if (kind === 'lost review port') s.fixtureReviewer = undefined;
       return kind !== 'account unavailable';
     };
-  const docker = kind === 'docker sessions' ? { backend: 'docker' as const } : {};
-  const responses = kind === 'responses sessions';
+  const docker = kind.startsWith('docker ') ? { backend: 'docker' as const } : {};
+  const responses = kind.startsWith('responses ');
   const route = {
     backend: 'responses' as const,
     billing: 'api-grant' as const,
@@ -2065,9 +2075,8 @@ Then('the Step admits native review fixture {string}', async function (kind: str
     },
   };
   if (kind !== 'missing port')
-    s.fixtureReviewer = async (request, change) => {
+    s.fixtureReviewer = async (request) => {
       reviews++;
-      assert.ok(change);
       assert.deepEqual(request.config, reviewer);
       assert.equal(request.systemPrompt, 'fixed:prompts/review.md');
       assert.equal(request.worktree, '/the/worktree');
@@ -2085,7 +2094,10 @@ Then('the Step admits native review fixture {string}', async function (kind: str
         inputTokens: 8,
         outputTokens: 2,
       };
-      const receipts = kind === 'empty receipts' ? [] : [first];
+      const receipts: ResponseReceipt[] = kind === 'empty receipts' ? [] : [first];
+      if (kind.endsWith(' cut and resent'))
+        receipts.splice(0, 1, lostRequest(first), { ...first, request: 2 });
+      if (kind === 'responses cut at the end') receipts.push(lostRequest({ ...first, request: 2 }));
       if (kind === 'bad sequence') receipts.push({ ...first, request: 3 });
       const result = {
         provider: (kind === 'wrong provider' ? 'anthropic' : 'openai') as 'openai',
@@ -2148,6 +2160,8 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       'empty receipts',
       'bad sequence',
       'interrupted second',
+      'responses cut at the end',
+      'docker cut and resent',
     ].includes(kind)
   ) {
     assert.notEqual(s.code, 0);
@@ -2168,6 +2182,17 @@ Then('the Step admits native review fixture {string}', async function (kind: str
     );
   assert.equal(record.sessions[1]!.provider, 'openai');
   assert.equal(record.sessions[1]!.sessionId, responses ? 'resp_review' : 'thread-distinct');
+  if (kind === 'responses cut and resent') {
+    const { responses: sent, usage } = record.sessions[1]!;
+    assert.deepEqual(
+      sent!.map(({ terminal }) => terminal),
+      ['interrupted', 'completed'],
+    );
+    // What a cut request used is unknown, so the total is.
+    assert.deepEqual(usage, { inputTokens: null, outputTokens: null });
+    assert.equal(record.outcome, 'passed');
+    return;
+  }
   if (responses) {
     for (const [index, session] of record.sessions.entries()) {
       assert.equal(session.backend, 'responses');
@@ -2176,6 +2201,45 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       assert.equal(session.sessionId, index === 0 ? 'resp_build' : 'resp_review');
       assert.equal(session.responses?.length, 1);
       const first = session.responses![0]!;
+      const doubled = { inputTokens: first.inputTokens! * 2, outputTokens: first.outputTokens! * 2 };
+      // As many answers as the session needed, and one that stopped before its end, even before any answer.
+      for (const change of [
+        { responses: [first, { ...first, request: 2 }], usage: doubled },
+        { completed: false },
+        {
+          responses: [lostRequest(first), { ...first, request: 2 }],
+          usage: { inputTokens: null, outputTokens: null },
+        },
+        // An answer that failed on the side of the provider was asked again, metered or not.
+        {
+          responses: [
+            { ...lostRequest(first), terminal: 'failed' },
+            { ...first, request: 2 },
+          ],
+          usage: { inputTokens: null, outputTokens: null },
+        },
+        {
+          responses: [
+            { ...first, terminal: 'failed' },
+            { ...first, request: 2 },
+          ],
+          usage: doubled,
+        },
+        {
+          completed: false,
+          sessionId: undefined,
+          responses: [],
+          usage: { inputTokens: 0, outputTokens: 0 },
+        },
+        {
+          completed: false,
+          responses: [{ ...first, terminal: 'interrupted', inputTokens: null, outputTokens: null }],
+          usage: { inputTokens: null, outputTokens: null },
+        },
+      ]) {
+        const sessions = record.sessions.with(index, Object.assign({}, session, change));
+        stepRecordSchema().parse({ ...record, sessions });
+      }
       for (const change of [
         { role: 'scout' },
         { client: undefined },
@@ -2189,12 +2253,37 @@ Then('the Step admits native review fixture {string}', async function (kind: str
         { sessionId: 'other' },
         { sessionId: 'resp_' },
         { sessionId: 'xresp_a' },
-        { completed: false },
+        { completed: false, sessionId: 'xresp_a' },
+        { completed: false, sessionId: 'resp_' },
         { responses: [] },
-        {
-          responses: [first, { ...first, request: 2 }],
-          usage: { inputTokens: first.inputTokens! * 2, outputTokens: first.outputTokens! * 2 },
-        },
+        { responses: [first, { ...first, request: 3 }], usage: doubled },
+        ...[
+          [first, lostRequest({ ...first, request: 2 })],
+          [
+            { ...lostRequest(first), terminal: 'incomplete' },
+            { ...first, request: 2 },
+          ],
+        ].map((sent) => ({ responses: sent, usage: { inputTokens: null, outputTokens: null } })),
+        // A request that was cut has no usage: half of one is no observation.
+        ...(['inputTokens', 'outputTokens'] as const).flatMap((tokens) =>
+          (['interrupted', 'failed'] as const).map((terminal) => ({
+            responses: [
+              { ...lostRequest(first), terminal, [tokens]: first[tokens] },
+              { ...first, request: 2 },
+            ],
+            usage: { inputTokens: null, outputTokens: null, [tokens]: doubled[tokens] },
+          })),
+        ),
+        // Every answer of a session that ended is metered, not the last one alone.
+        ...(['inputTokens', 'outputTokens'] as const).flatMap((tokens) => [
+          {
+            responses: [
+              { ...first, [tokens]: null },
+              { ...first, request: 2 },
+            ],
+            usage: { ...doubled, [tokens]: null },
+          },
+        ]),
         { responses: [{ ...first, inputTokens: 0 }], usage: { ...session.usage, inputTokens: 0 } },
         { responses: [{ ...first, outputTokens: 0 }], usage: { ...session.usage, outputTokens: 0 } },
       ]) {

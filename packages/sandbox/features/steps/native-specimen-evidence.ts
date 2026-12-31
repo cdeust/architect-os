@@ -121,7 +121,13 @@ function nativeSeries(kind: string, source = specimenSources(), backend: Engine 
       if (kind === 'wrong binding') row.binding_sha256 = '0'.repeat(64);
       if (kind === 'wrong receipt model') row.receipts[0]!.model = SOL;
       if (kind === 'receipt interrupted') row.receipts[0]!.terminal = 'interrupted';
+      if (kind === 'receipt cut, resent')
+        row.receipts = [
+          { ...row.receipts[0]!, terminal: 'interrupted', inputTokens: null, outputTokens: null },
+          { ...row.receipts[0]!, request: 2 },
+        ];
       if (kind === 'receipt sequence') row.receipts[0]!.request = 2;
+      if (kind === 'second sequence') row.receipts.push({ ...row.receipts[0]!, request: 3 });
       if (kind === 'unknown input usage')
         row.receipts.push({ ...row.receipts[0]!, request: 2, inputTokens: null });
       if (kind === 'unknown output usage') row.receipts[0]!.outputTokens = null;
@@ -425,7 +431,6 @@ function judged(kind: string, engine: Engine) {
 
 // Independent expectations shared by the subscription and direct qualification cases.
 export const localBackends = ['docker', 'sbx'] as const;
-export const worktreeAsset = 'src/docker-worktree.ts';
 
 Then('a native specimen binds every host and guest asset to the subscription client', () => {
   const source = specimenSources();
@@ -466,7 +471,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
             'docker/delta.py',
             'src/docker-contract.ts',
             'src/docker-runtime.ts',
-            worktreeAsset,
+            'src/docker-worktree.ts',
           ]
         : ['sbx/codex-guest.py', 'src/sbx-vm.ts']),
       'src/native-specimens.ts',
@@ -474,6 +479,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
       'src/native-specimen-slots.ts',
       'src/specimen-tool.ts',
       'src/sbx-builder.ts',
+      'src/frames.ts',
       'src/sbx-step.ts',
       'src/host-settings.ts',
       'src/codex-client.ts',
@@ -831,6 +837,7 @@ Then(
       },
     };
     const ports: NativeSpecimenPorts = {
+      place: () => assert.fail('direct route'),
       whileReplaysHold: async (runtime, operation) => {
         assert.equal(runtime, base);
         alone = true;

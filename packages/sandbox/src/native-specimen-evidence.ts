@@ -3,7 +3,7 @@
  */
 import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
-import { sha256 } from './step-record.js';
+import { answeredInFull, sha256 } from './step-record.js';
 import { provedIn } from './proved-decisions.js';
 import { dockerPolicySchema } from './docker-contract.js';
 import { sbxPolicySchema } from './sbx-vm.js';
@@ -67,22 +67,19 @@ const subscriptionEvidence = () =>
     commands: z.record(z.string(), z.strictObject({ exitCode: z.int().nullable(), stopped: z.boolean() })),
     changed: z.array(z.string()).nullable(),
   });
-// Each direct replay is one turn. A subscription thread, an unmetered response or an
-// additional turn cannot establish that the independently funded API route worked.
+// A subscription thread cannot establish that the independently funded API route worked.
 const evidenceSchema = () => {
   const local = subscriptionEvidence();
   const direct = local.omit({ host: true }).extend({
     backend: z.literal('responses'),
     billing: z.literal('api-grant'),
     cohort: cohortSchema(),
-    // The complete session ID must fit the Step record, including the provider prefix.
+    // The complete ID of the last answer must fit the Step record, including the provider prefix.
     sessionId: z
       .string()
       .max(200)
-      .regex(/^resp_[a-zA-Z0-9_-]+$/),
-    receipts: z.tuple([
-      nativeReceipt().extend({ inputTokens: z.int().positive(), outputTokens: z.int().positive() }),
-    ]),
+      .regex(/^resp_[a-zA-Z0-9_-]+$/)
+      .optional(),
   });
   return z.union([local, direct]);
 };
@@ -102,6 +99,7 @@ const hostFiles = [
   'src/native-specimen-slots.ts',
   'src/specimen-tool.ts',
   'src/sbx-builder.ts',
+  'src/frames.ts',
   'src/sbx-step.ts',
   'src/host-settings.ts',
   'src/codex-client.ts',
@@ -126,6 +124,7 @@ const responsesFiles = () => [
   'repository/.github/workflows/openai-qualification.yml',
   'repository/scripts/openai-host.mjs',
   'repository/scripts/openai-agent.mjs',
+  'repository/scripts/openai-retry.mjs',
   'repository/scripts/openai-wif.mjs',
   'repository/scripts/qualify-openai.mjs',
   'repository/scripts/hosted-launcher.mjs',
@@ -136,14 +135,20 @@ const responsesFiles = () => [
   'src/native-specimen-slots.ts',
   'src/openai-qualification.ts',
   'src/specimen-tool.ts',
+  'src/responses-agent.ts',
+  'src/responses-conversation.ts',
   'src/responses-text.ts',
   'src/responses-proxy.ts',
   'src/model-call.ts',
+  'src/tool-session.ts',
+  'src/tool-guest.ts',
+  'src/tool-guest-main.mjs',
+  'src/frames.ts',
+  'src/srt-runner.ts',
+  'src/profile.ts',
+  'src/session-shell.ts',
   'src/state-journal.ts',
-  'src/docker-worktree.ts',
-  'src/sbx-builder.ts',
   'src/step-record.ts',
-  'src/tree-fingerprint.ts',
   'src/review-verdict.ts',
   'src/step-tool.ts',
   'src/proved-decisions.ts',
@@ -305,23 +310,23 @@ export function verifiedNativeSlots(
       e.attempt === attempt &&
       e.client.version === bound.client.version &&
       e.client.sha256 === bound.client.sha256;
-    const receipts = e.receipts.every(
-      (receipt, i) =>
-        receipt.model === route.model && receipt.request === i + 1 && receipt.terminal === 'completed',
-    );
+    const receipts =
+      e.receipts.every((receipt, i) => receipt.model === route.model && receipt.request === i + 1) &&
+      answeredInFull(e.receipts) &&
+      // Only the host of the API sends a cut request again.
+      (e.backend === 'responses' || e.receipts.every(({ terminal }) => terminal === 'completed'));
     let provenance = true;
     if (e.backend !== 'responses') {
       context ??= e.host;
       provenance =
         context.launcher_commit === e.host.launcher_commit &&
         context.host_policy_sha256 === e.host.host_policy_sha256 &&
-        e.receipts.every((receipt) => receipt.inputTokens !== null && receipt.outputTokens !== null) &&
         (!history.witness || history.witness(context, file, e.run, raw));
     }
     const role =
       specimen.tool === 'review.json'
         ? Boolean(e.sessionId) && e.changed === null && Object.keys(e.commands).length === 0
-        : e.changed !== null && (e.backend === 'responses' || e.sessionId === undefined);
+        : e.changed !== null && (e.backend === 'responses') === (e.sessionId !== undefined);
     const distinct = !runs.has(e.run) && (e.sessionId === undefined || !sessions.has(e.sessionId));
     // The producer can check the prefix of its own job before paying for the next turn. Admission
     // never supplies a recording identity. It requires the complete, successful GitHub artifact.

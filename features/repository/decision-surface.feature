@@ -110,12 +110,14 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/src/cited-trees.ts                         |
       | packages/sandbox/src/code-tool.ts                           |
       | packages/sandbox/src/error-base.ts                          |
+      | packages/sandbox/src/frames.ts                              |
       | packages/sandbox/src/git-closed.ts                          |
       | packages/sandbox/src/git-worktree.ts                        |
       | packages/sandbox/src/measure.ts                             |
       | packages/sandbox/src/pass-commit.ts                         |
       | packages/sandbox/src/pass-end.ts                            |
       | packages/sandbox/src/proved-decisions.ts                    |
+      | packages/sandbox/src/responses-agent.ts                     |
       | packages/sandbox/src/review-policy.ts                       |
       | packages/sandbox/src/review-verdict.ts                      |
       | packages/sandbox/src/step-change.ts                         |
@@ -126,6 +128,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/src/step-report.ts                         |
       | packages/sandbox/src/step-tool.ts                           |
       | packages/sandbox/src/target-skills.ts                       |
+      | packages/sandbox/src/tool-guest-main.mjs                    |
       | packages/sandbox/src/tool.ts                                |
       | packages/sandbox/src/tree-fingerprint.ts                    |
       | rattle                                                      |

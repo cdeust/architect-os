@@ -168,7 +168,6 @@ export function relaunch(admission, refused, temp) {
     folder,
     ...(direct && {
       provider: /** @type {const} */ ('openai'),
-      approvedPaths: admission.approvedPaths,
       next: issueNext,
     }),
     ...receipt,
