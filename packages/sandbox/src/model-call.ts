@@ -13,6 +13,13 @@ export interface ModelRequest {
 /** `fetch`, as far as a call to the model needs it. */
 export type ModelCall = (url: string, call: ModelRequest) => Promise<Response>;
 
+/** A call cut by the network or a server error before its answer was whole. `wait`: the delay the server asks for. */
+export class CutRequest extends Error {
+  constructor(readonly wait?: number) {
+    super('MODEL_REQUEST_CUT');
+  }
+}
+
 /**
  * Calls the model over TLS and waits for it as long as `signal` allows. A model may think in silence for longer than
  * the 300 s after which `fetch` gives up on an answer or on the rest of it (undici, docs/docs/api/Client.md,

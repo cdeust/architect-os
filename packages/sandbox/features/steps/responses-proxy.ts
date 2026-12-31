@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { codexModels, LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { Then } from '@cucumber/cucumber';
+import { CutRequest } from '../../src/model-call.js';
 import { ResponsesProxy, type RelayRequest, type ResponseReceipt } from '../../src/responses-proxy.js';
 
 const [, SOL] = codexModels;
@@ -45,6 +46,7 @@ function fixture(kind = 'completed', other = 'other') {
       },
     );
     sent++;
+    if (kind === 'cut before the answer') throw new CutRequest(7);
     requests.push(init!.body as Uint8Array);
     const bytes = Buffer.from(
       message +
@@ -60,6 +62,7 @@ function fixture(kind = 'completed', other = 'other') {
     return new Response(
       new ReadableStream({
         start(s) {
+          if (kind === 'cut in the answer') return s.error(new CutRequest(7));
           for (const byte of bytes) s.enqueue(Uint8Array.of(byte));
           s.close();
         },
@@ -218,6 +221,25 @@ Then(
       message: 'RESPONSES_MODEL',
       received: shown || undefined,
     });
+  },
+);
+
+Then(
+  'a request {string} keeps its own name, and its receipt says that nothing was observed',
+  async (kind) => {
+    const f = fixture(kind);
+    await assert.rejects(f.proxy.relay(f.request, f.downstream), (error) => {
+      assert.ok(error instanceof CutRequest);
+      assert.equal(error.message, 'MODEL_REQUEST_CUT');
+      assert.equal(error.wait, 7);
+      return true;
+    });
+    assert.deepEqual(f.log, [
+      { model, request: 1, terminal: 'interrupted', inputTokens: null, outputTokens: null },
+    ]);
+    // The proxy never sends it again: the host does, with another proxy.
+    await assert.rejects(f.proxy.relay(f.request, f.downstream), { message: 'RESPONSES_TOKEN' });
+    assert.equal(f.sent(), 1);
   },
 );
 

@@ -1620,6 +1620,9 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         | interrupted second        |
         | docker sessions           |
         | responses sessions        |
+        | responses cut and resent  |
+        | responses cut at the end  |
+        | docker cut and resent     |
         | native reviewer only      |
         | wrong model               |
         | invalid verdict           |

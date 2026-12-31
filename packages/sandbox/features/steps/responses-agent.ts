@@ -11,7 +11,7 @@ import { verdictJsonSchema } from '../../src/review-verdict.js';
 import type { SbxReviewRequest } from '../../src/sbx-builder.js';
 import { sessionIncident } from '../../src/specimen-tool.js';
 import { PKG, Then, type SandboxWorld } from './helpers.js';
-import { calls, InMemoryResponsesHost, says, silent, thinks, type Reply } from './responses-host.js';
+import { calls, cut, InMemoryResponsesHost, says, silent, thinks, type Reply } from './responses-host.js';
 import { memoryPlace, sessionFolders } from './tool-fixture.js';
 
 const [ASTRA, SOL] = codexModels;
@@ -245,9 +245,9 @@ Then('a session past its time limit is stopped and keeps what it already used', 
       ['interrupted', 2, null],
     ],
   );
-  // The usage of the request that was cut is unknown, so the total is too: each receipt keeps its own.
+  // The usage of the request that was cut is unknown: its receipt says so, and the measure holds what was observed.
   assert.deepEqual([measure.completed, measure.report, measure.answers], [false, '', 2]);
-  assert.deepEqual([measure.inputTokens, measure.outputTokens], [0, 0]);
+  assert.deepEqual([measure.inputTokens, measure.outputTokens], [10, 1]);
   assert.equal(measure.durationSeconds, 1);
   assert.deepEqual(
     s.seen.map((turn) => [turn.status, turn.usage]),
@@ -276,6 +276,40 @@ Then('a session past its time limit is stopped and keeps what it already used', 
   const empty = await none.agent.play(none.build({}, 1), none.place);
   assert.deepEqual([empty.sessionId, empty.stopped, empty.measure.answers], [undefined, true, 1]);
   assert.equal(sessionIncident(none.stream()), 'no-model-message');
+});
+
+Then('a session whose requests are cut goes on, and counts each of them as unanswered', async function () {
+  const read = calls('c1', 'read', { path: 'a.ts', offset: null });
+  const s = stage(this, [cut, cut, () => [read], cut, () => [says('Done.')]]);
+  const { exitCode, stopped, sessionId, receipts, measure } = await s.agent.play(s.build(), s.place);
+  assert.deepEqual([exitCode, stopped, sessionId, measure.report], [0, false, 'resp_5', 'Done.']);
+  const lost = (request: number) => ({
+    model: ASTRA,
+    request,
+    terminal: 'interrupted',
+    inputTokens: null,
+    outputTokens: null,
+  });
+  const whole = (request: number) => ({
+    model: ASTRA,
+    request,
+    terminal: 'completed',
+    ...usage(request),
+  });
+  assert.deepEqual(receipts, [lost(1), lost(2), whole(3), lost(4), whole(5)]);
+  // The measure holds what the answers used.
+  assert.deepEqual([measure.answers, measure.inputTokens, measure.outputTokens], [5, 20, 8]);
+  assert.deepEqual(
+    s.seen.map((turn) => [turn.status, turn.usage]),
+    [
+      ['unanswered', null],
+      ['unanswered', null],
+      ['served', usage(3)],
+      ['unanswered', null],
+      ['served', usage(5)],
+    ],
+  );
+  assert.equal(s.started.length, 1);
 });
 
 Then('a session whose sandbox is lost ends with exit code 1, whatever the model said', async function () {

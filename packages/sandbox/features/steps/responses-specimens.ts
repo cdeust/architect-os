@@ -72,6 +72,7 @@ Then('each direct Responses client asset changes the admitted replay binding', (
     'repository/.github/workflows/openai-qualification.yml',
     'repository/scripts/openai-host.mjs',
     'repository/scripts/openai-agent.mjs',
+    'repository/scripts/openai-retry.mjs',
     'repository/scripts/openai-wif.mjs',
     'repository/scripts/qualify-openai.mjs',
     'repository/scripts/hosted-launcher.mjs',
@@ -493,10 +494,11 @@ Then(
     for (const sessionId of ['resp_0', 'resp_-'.padEnd(199, 'A') + '_']) {
       assert.equal(parseNativeSpecimenEvidence({ ...first, sessionId }).sessionId, sessionId);
     }
+    // Rebind the manifest and source too. Refusal must still depend on the independent replay checks.
+    const verified = (override: object) =>
+      qualificationFixture(new Map(records).set(file, JSON.stringify({ ...first, ...override }))).verify();
     const refused = async (override: object) => {
-      const changed = new Map(records).set(file, JSON.stringify({ ...first, ...override }));
-      // Rebind the manifest and source too. Refusal must still depend on the independent replay checks.
-      const repacked = await qualificationFixture(changed).verify();
+      const repacked = await verified(override);
       assert.throws(() => checkProof(repacked), { message: 'ADMIT_SPECIMENS_NOT_HELD' });
     };
     for (const sessionId of [
@@ -519,6 +521,12 @@ Then(
     await refused({ receipts: [...first.receipts, third] });
     await refused({ receipts: [] });
     await refused({ receipts: [{ ...first.receipts[0], terminal: 'interrupted' }] });
+    // A request that was cut and sent again does not lose the replay, when an answer comes after it.
+    const lost = { ...first.receipts[0], terminal: 'interrupted', inputTokens: null, outputTokens: null };
+    const whole = { ...first.receipts[0], request: 2 };
+    checkProof(await verified({ receipts: [lost, whole] }));
+    await refused({ receipts: [first.receipts[0], { ...lost, request: 2 }] });
+    await refused({ receipts: [{ ...lost, terminal: 'failed' }, whole] });
     await refused({ billing: 'subscription' });
     for (const backend of localBackends) {
       await refused({ backend });

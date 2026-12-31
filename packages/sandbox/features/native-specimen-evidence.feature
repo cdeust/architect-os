@@ -33,7 +33,9 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | wrong binding        |
       | wrong receipt model  |
       | receipt interrupted  |
+      | receipt cut, resent  |
       | receipt sequence     |
+      | second sequence      |
       | unknown input usage  |
       | unknown output usage |
       | missing context      |

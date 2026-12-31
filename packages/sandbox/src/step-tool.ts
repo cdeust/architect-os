@@ -108,6 +108,7 @@ import { renderChange, type ChangeFacts, type ReviewedChange } from './step-chan
 import { checkOutcome, exitOf, passOutcome, type PassOutcome } from './pass-end.js';
 import { stepOrigin } from './step-origin.js';
 import {
+  answeredInFull,
   observedTokens,
   buildRecord,
   isStepName,
@@ -553,8 +554,10 @@ async function playOpenAIReview(
     (result.measure.completed &&
       (!result.sessionId ||
         !/^[A-Za-z0-9_-]{1,200}$/.test(result.sessionId) ||
-        result.receipts.length === 0 ||
-        result.receipts.some((receipt) => receipt.terminal !== 'completed')))
+        (result.backend === 'responses'
+          ? !answeredInFull(result.receipts)
+          : result.receipts.length === 0 ||
+            result.receipts.some((receipt) => receipt.terminal !== 'completed'))))
   )
     throw Error('STEP_REVIEW_PROVIDER_EVIDENCE');
   const { report: _report, structuredOutput: _structured, ...metrics } = result.measure;

@@ -109,3 +109,7 @@ Then('the direct OpenAI host passes the {string} contract', (trial: string) =>
 Then('a session on the OpenAI host passes the {string} trial', (trial: string) =>
   trialOf('openai-session.mjs', trial),
 );
+
+Then('a cut request on the OpenAI host passes the {string} trial', (trial: string) =>
+  trialOf('openai-retry.mjs', trial),
+);

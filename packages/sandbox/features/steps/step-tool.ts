@@ -53,6 +53,7 @@ import { parseStepFile, readsChange } from '../../src/step-file.js';
 import { FileStepStore } from '../../src/step-store-file.js';
 import { SrtSandboxRunner } from '../../src/srt-runner.js';
 import type { SessionPlace } from '../../src/responses-agent.js';
+import type { ResponseReceipt } from '../../src/responses-proxy.js';
 import type { ChangedFile, TreeChange, TreeFingerprint } from '../../src/tree-fingerprint.js';
 import { InMemoryPassRepository } from '../../src/in-memory-pass-repository.js';
 import {
@@ -2013,6 +2014,12 @@ Then('the production Step orchestrates the subscription fixture {string}', async
   );
 });
 
+const lostRequest = <Receipt extends object>(receipt: Receipt) => ({
+  ...receipt,
+  terminal: 'interrupted' as const,
+  inputTokens: null,
+  outputTokens: null,
+});
 Then('the Step admits native review fixture {string}', async function (kind: string) {
   newStepFolder(this, 'native-review');
   const s = step(this);
@@ -2043,8 +2050,8 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       if (kind === 'lost review port') s.fixtureReviewer = undefined;
       return kind !== 'account unavailable';
     };
-  const docker = kind === 'docker sessions' ? { backend: 'docker' as const } : {};
-  const responses = kind === 'responses sessions';
+  const docker = kind.startsWith('docker ') ? { backend: 'docker' as const } : {};
+  const responses = kind.startsWith('responses ');
   const route = {
     backend: 'responses' as const,
     billing: 'api-grant' as const,
@@ -2087,7 +2094,10 @@ Then('the Step admits native review fixture {string}', async function (kind: str
         inputTokens: 8,
         outputTokens: 2,
       };
-      const receipts = kind === 'empty receipts' ? [] : [first];
+      const receipts: ResponseReceipt[] = kind === 'empty receipts' ? [] : [first];
+      if (kind.endsWith(' cut and resent'))
+        receipts.splice(0, 1, lostRequest(first), { ...first, request: 2 });
+      if (kind === 'responses cut at the end') receipts.push(lostRequest({ ...first, request: 2 }));
       if (kind === 'bad sequence') receipts.push({ ...first, request: 3 });
       const result = {
         provider: (kind === 'wrong provider' ? 'anthropic' : 'openai') as 'openai',
@@ -2150,6 +2160,8 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       'empty receipts',
       'bad sequence',
       'interrupted second',
+      'responses cut at the end',
+      'docker cut and resent',
     ].includes(kind)
   ) {
     assert.notEqual(s.code, 0);
@@ -2170,6 +2182,17 @@ Then('the Step admits native review fixture {string}', async function (kind: str
     );
   assert.equal(record.sessions[1]!.provider, 'openai');
   assert.equal(record.sessions[1]!.sessionId, responses ? 'resp_review' : 'thread-distinct');
+  if (kind === 'responses cut and resent') {
+    const { responses: sent, usage } = record.sessions[1]!;
+    assert.deepEqual(
+      sent!.map(({ terminal }) => terminal),
+      ['interrupted', 'completed'],
+    );
+    // What a cut request used is unknown, so the total is.
+    assert.deepEqual(usage, { inputTokens: null, outputTokens: null });
+    assert.equal(record.outcome, 'passed');
+    return;
+  }
   if (responses) {
     for (const [index, session] of record.sessions.entries()) {
       assert.equal(session.backend, 'responses');
@@ -2183,6 +2206,10 @@ Then('the Step admits native review fixture {string}', async function (kind: str
       for (const change of [
         { responses: [first, { ...first, request: 2 }], usage: doubled },
         { completed: false },
+        {
+          responses: [lostRequest(first), { ...first, request: 2 }],
+          usage: { inputTokens: null, outputTokens: null },
+        },
         {
           completed: false,
           sessionId: undefined,
@@ -2215,6 +2242,21 @@ Then('the Step admits native review fixture {string}', async function (kind: str
         { completed: false, sessionId: 'resp_' },
         { responses: [] },
         { responses: [first, { ...first, request: 3 }], usage: doubled },
+        ...[
+          [first, lostRequest({ ...first, request: 2 })],
+          [
+            { ...lostRequest(first), terminal: 'failed' },
+            { ...first, request: 2 },
+          ],
+        ].map((sent) => ({ responses: sent, usage: { inputTokens: null, outputTokens: null } })),
+        // A request that was cut has no usage: half of one is no observation.
+        ...(['inputTokens', 'outputTokens'] as const).map((tokens) => ({
+          responses: [
+            { ...lostRequest(first), [tokens]: first[tokens] },
+            { ...first, request: 2 },
+          ],
+          usage: { inputTokens: null, outputTokens: null, [tokens]: doubled[tokens] },
+        })),
         // Every answer of a session that ended is metered, not the last one alone.
         ...(['inputTokens', 'outputTokens'] as const).flatMap((tokens) => [
           {

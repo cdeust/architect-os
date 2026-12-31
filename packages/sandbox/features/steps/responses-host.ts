@@ -2,7 +2,7 @@
 // this one, and the one that holds the credential (scripts/openai-host.mjs, played by features/fixtures/openai-session.mjs).
 import assert from 'node:assert/strict';
 import { codexModels } from '@architect-os/contracts';
-import type { AnswerItem, ResponsesHost, TurnFields } from '../../src/responses-conversation.js';
+import type { AnswerItem, ModelAnswer, ResponsesHost, TurnFields } from '../../src/responses-conversation.js';
 import type { ResponseReceipt } from '../../src/responses-proxy.js';
 
 const [ASTRA] = codexModels;
@@ -21,7 +21,7 @@ export const calls = (call_id: string, name: string, given: object): AnswerItem 
 });
 export const thinks = (encrypted_content: string): AnswerItem => ({ type: 'reasoning', encrypted_content });
 
-/** What the model answers to a request, or the refusal of the host. */
+/** What the model answers to a request, or the refusal of the host. One that lost its connection (`cut`) is asked again. */
 export type Reply = (fields: TurnFields, signal: AbortSignal) => readonly AnswerItem[] | Promise<never>;
 
 /** A host that answers what a test wrote. An input counts for the figure `size` gives, 10 by default. */
@@ -45,7 +45,7 @@ export class InMemoryResponsesHost implements ResponsesHost {
     const counted = this.size(fields);
     return {
       counted,
-      send: async (record: (receipt: ResponseReceipt<string>) => void) => {
+      send: async (record: (receipt: ResponseReceipt<string>) => void): Promise<ModelAnswer> => {
         const number = this.sent.push(fields);
         const receipt = {
           model: fields.model,
@@ -60,6 +60,8 @@ export class InMemoryResponsesHost implements ResponsesHost {
           return { id: 'resp_' + number, output, receipt };
         } catch (error) {
           record({ ...receipt, terminal: 'interrupted', inputTokens: null, outputTokens: null });
+          if ((error as NodeJS.ErrnoException).code === 'ECONNRESET')
+            return (await this.count(fields, seconds, signal)).send(record);
           if (!signal.aborted) this.stopped = true;
           throw error;
         }
@@ -71,6 +73,9 @@ export class InMemoryResponsesHost implements ResponsesHost {
 /** A request the model never answers: it ends with its session. */
 export const silent: Reply = (_fields, signal) =>
   new Promise((_, refuse) => signal.addEventListener('abort', () => refuse(signal.reason), { once: true }));
+
+/** A request whose connection is lost before its answer. */
+export const cut: Reply = () => Promise.reject(Object.assign(Error('lost'), { code: 'ECONNRESET' }));
 
 /** What a session can rely on, whichever adapter the host is. `make` gives one whose answers are these. */
 export async function responsesHostContract(
@@ -116,6 +121,20 @@ export async function responsesHostContract(
   assert.equal(await host.ready(ASTRA), true);
   const next = await (await host.count(fields, 30, going())).send(record);
   assert.deepEqual(next.output, [says('three')]);
+
+  // A request that is cut is sent again: the caller has one answer, and a receipt for each of the two.
+  const passing = make([cut, () => [says('again')]]);
+  receipts.length = 0;
+  const again = await (await passing.host.count(fields, 30, going())).send(record);
+  assert.deepEqual(again.output, [says('again')]);
+  assert.deepEqual(
+    receipts.map(({ terminal, inputTokens }) => [terminal, inputTokens === null]),
+    [
+      ['interrupted', true],
+      ['completed', false],
+    ],
+  );
+  assert.equal(await passing.host.ready(ASTRA), true);
 
   // What a request cannot finish ends the host, for every session.
   const failing = make([() => Promise.reject(Error('HOSTED_OPENAI_LIMIT_REACHED'))]);

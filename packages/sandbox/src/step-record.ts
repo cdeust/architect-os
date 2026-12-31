@@ -56,6 +56,18 @@ export function observedTokens(
   return total;
 }
 
+/**
+ * What a session of the API that reached its end can hold: answers, all metered, and requests cut before theirs, whose
+ * usage is unknown. Each of those was sent again (scripts/openai-host.mjs), so the last one is an answer.
+ */
+export const answeredInFull = (receipts: readonly import('./responses-proxy.js').ResponseReceipt[]) =>
+  receipts.at(-1)?.terminal === 'completed' &&
+  receipts.every(({ terminal, inputTokens, outputTokens }) =>
+    terminal === 'completed'
+      ? Boolean(inputTokens && outputTokens)
+      : terminal === 'interrupted' && inputTokens === null && outputTokens === null,
+  );
+
 export function stepRecordSchema() {
   const commit = () => z.string().regex(/^[0-9a-f]{40}$/);
   const digest = () => z.string().regex(/^[0-9a-f]{64}$/);
@@ -187,11 +199,9 @@ export function stepRecordSchema() {
             return false;
           if (
             direct &&
-            // The last answer names the session; a completed one has an answer to each request, all metered.
+            // The last answer names the session.
             ((session.sessionId !== undefined && !/^resp_./.test(session.sessionId)) ||
-              (session.completed &&
-                (session.sessionId === undefined ||
-                  !session.responses.every((r) => r.inputTokens && r.outputTokens))))
+              (session.completed && (session.sessionId === undefined || !answeredInFull(session.responses))))
           )
             return false;
           return (
@@ -200,6 +210,7 @@ export function stepRecordSchema() {
             session.usage.inputTokens === observedTokens(session.responses, 'inputTokens') &&
             session.usage.outputTokens === observedTokens(session.responses, 'outputTokens') &&
             (!session.completed ||
+              direct ||
               (session.responses.length > 0 && session.responses.every((r) => r.terminal === 'completed')))
           );
         }),

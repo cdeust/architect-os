@@ -3,7 +3,7 @@ import { LONGEST_TIMER_SECONDS, MODEL_NAME } from '@architect-os/contracts';
 import { z } from 'zod';
 import { createParser, type EventSourceMessage } from 'eventsource-parser';
 
-import { callModel, type ModelCall } from './model-call.js';
+import { callModel, CutRequest, type ModelCall } from './model-call.js';
 import type { CodexModel } from './step-file.js';
 export interface ProxyBudget {
   requests: number;
@@ -251,7 +251,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       return receipt;
     } catch (error) {
       this.revoke();
-      if (error instanceof ModelMismatch) throw error;
+      if (error instanceof ModelMismatch || error instanceof CutRequest) throw error;
       throw Error(error === tokenLimit ? 'RESPONSES_BUDGET' : 'RESPONSES_STREAM');
     } finally {
       this.busy = false;

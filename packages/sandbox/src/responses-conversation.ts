@@ -12,7 +12,10 @@ export interface TurnFields {
   readonly text?: { readonly format: { readonly type: 'json_object' } };
 }
 
-/** An input the host counted. `send` reserves that count, then asks for the one answer it pays for. */
+/**
+ * An input the host counted. `send` reserves that count, then asks for the answer it pays for. A request that is cut
+ * before its answer is sent again on a new reservation: `record` receives the receipt of each.
+ */
 export interface CountedTurn {
   readonly counted: number;
   send(record: (receipt: ResponseReceipt<string>) => void): Promise<ModelAnswer>;

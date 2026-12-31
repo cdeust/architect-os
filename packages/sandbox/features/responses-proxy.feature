@@ -45,6 +45,14 @@ Feature: The host relays the native Responses protocol
       | gpt-6.9-other     | gpt-6.9-other |
       | Bearer of a token |               |
 
+  Scenario Outline: The host learns that a request was cut, and how long to wait
+    Then a request "<kind>" keeps its own name, and its receipt says that nothing was observed
+
+    Examples:
+      | kind                  |
+      | cut before the answer |
+      | cut in the answer     |
+
   Scenario Outline: The observer meters only the documented terminal
     Then the proxy observes the "<stream>" fixture as "<status>"
 

@@ -21,6 +21,9 @@ Feature: A Build or a Review played with a model of the Responses API
   Scenario: The time limit ends a session, not the host
     Then a session past its time limit is stopped and keeps what it already used
 
+  Scenario: A request the network cuts is one more receipt, not the end of the session
+    Then a session whose requests are cut goes on, and counts each of them as unanswered
+
   Scenario: The loss of the tools ends a session
     Then a session whose sandbox is lost ends with exit code 1, whatever the model said
 

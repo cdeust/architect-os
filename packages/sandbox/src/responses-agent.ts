@@ -12,7 +12,6 @@ import { admittedOutputBound } from './runtime-context.js';
 import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import { codexModelSchema } from './step-file.js';
-import { observedTokens } from './step-record.js';
 import { guestTools } from './tool-guest.js';
 import { ToolsLost, withTools, type ToolPlace } from './tool-session.js';
 
@@ -138,6 +137,8 @@ async function playResponses(
   /** The receipt of a request whose answer is not read yet. */
   let pending: ResponseReceipt | undefined;
   function record(receipt: ResponseReceipt<string>) {
+    // The host sent again a request that was cut before its answer.
+    if (pending) said('unanswered');
     pending = { ...receipt, model, request: receipts.length + 1 };
     receipts.push(pending);
   }
@@ -214,8 +215,9 @@ async function playResponses(
       answers: receipts.length,
       turns: receipts.length,
       models: receipts.length > 0 ? [model] : [],
-      inputTokens: observedTokens(receipts, 'inputTokens') ?? 0,
-      outputTokens: observedTokens(receipts, 'outputTokens') ?? 0,
+      // What the answers used. The record says beside it that a request without one has an unknown usage.
+      inputTokens: receipts.reduce((sum, { inputTokens }) => sum + (inputTokens ?? 0), 0),
+      outputTokens: receipts.reduce((sum, { outputTokens }) => sum + (outputTokens ?? 0), 0),
     },
   };
 }

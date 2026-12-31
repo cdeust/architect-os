@@ -841,7 +841,7 @@ async function refusedReplies() {
   for (const [index, status] of [
     [0, 429],
     [1, 429],
-    [2, 503],
+    [2, 400],
   ]) {
     const env = environment('generate-openai', 'plan');
     const { transport, calls } = server(env);

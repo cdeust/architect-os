@@ -108,6 +108,7 @@ const turn = z.strictObject({
     'budget_refused',
     'model_mismatch',
     'stopped',
+    'unanswered',
     'interrupted',
   ]),
   usage: z

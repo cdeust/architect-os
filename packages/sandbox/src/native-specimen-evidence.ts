@@ -3,7 +3,7 @@
  */
 import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
-import { sha256 } from './step-record.js';
+import { answeredInFull, sha256 } from './step-record.js';
 import { provedIn } from './proved-decisions.js';
 import { dockerPolicySchema } from './docker-contract.js';
 import { sbxPolicySchema } from './sbx-vm.js';
@@ -124,6 +124,7 @@ const responsesFiles = () => [
   'repository/.github/workflows/openai-qualification.yml',
   'repository/scripts/openai-host.mjs',
   'repository/scripts/openai-agent.mjs',
+  'repository/scripts/openai-retry.mjs',
   'repository/scripts/openai-wif.mjs',
   'repository/scripts/qualify-openai.mjs',
   'repository/scripts/hosted-launcher.mjs',
@@ -309,14 +310,11 @@ export function verifiedNativeSlots(
       e.attempt === attempt &&
       e.client.version === bound.client.version &&
       e.client.sha256 === bound.client.sha256;
-    const receipts = e.receipts.every(
-      (receipt, i) =>
-        receipt.model === route.model &&
-        receipt.request === i + 1 &&
-        receipt.terminal === 'completed' &&
-        // Every route meters its answers: one without tokens is not evidence of a served turn.
-        Boolean(receipt.inputTokens && receipt.outputTokens),
-    );
+    const receipts =
+      e.receipts.every((receipt, i) => receipt.model === route.model && receipt.request === i + 1) &&
+      answeredInFull(e.receipts) &&
+      // Only the host of the API sends a cut request again.
+      (e.backend === 'responses' || e.receipts.every(({ terminal }) => terminal === 'completed'));
     let provenance = true;
     if (e.backend !== 'responses') {
       context ??= e.host;

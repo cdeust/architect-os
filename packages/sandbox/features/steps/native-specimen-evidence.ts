@@ -121,7 +121,13 @@ function nativeSeries(kind: string, source = specimenSources(), backend: Engine 
       if (kind === 'wrong binding') row.binding_sha256 = '0'.repeat(64);
       if (kind === 'wrong receipt model') row.receipts[0]!.model = SOL;
       if (kind === 'receipt interrupted') row.receipts[0]!.terminal = 'interrupted';
+      if (kind === 'receipt cut, resent')
+        row.receipts = [
+          { ...row.receipts[0]!, terminal: 'interrupted', inputTokens: null, outputTokens: null },
+          { ...row.receipts[0]!, request: 2 },
+        ];
       if (kind === 'receipt sequence') row.receipts[0]!.request = 2;
+      if (kind === 'second sequence') row.receipts.push({ ...row.receipts[0]!, request: 3 });
       if (kind === 'unknown input usage')
         row.receipts.push({ ...row.receipts[0]!, request: 2, inputTokens: null });
       if (kind === 'unknown output usage') row.receipts[0]!.outputTokens = null;
