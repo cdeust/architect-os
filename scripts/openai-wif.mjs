@@ -46,14 +46,15 @@ function receivedScope(scope, token) {
   return (withheld ? [...names, '(' + withheld + ' withheld)'] : names).join(' ');
 }
 
-// The JSON of an accepted answer. A refused one is read whole too: an unread body would hold its
-// connection. Each caller names its own refusal. Neither OAuth error descriptions nor a provider's
-// non-JSON response are safe diagnostics for a public workflow.
+// The JSON of an accepted answer. A refused one is refused at its status: its text may never end, so
+// its connection is given up and nothing waits for it. Each caller names its own refusal. Neither OAuth
+// error descriptions nor a provider's non-JSON response are safe diagnostics for a public workflow.
 export async function acceptedJson(response) {
-  const answer = await response.json();
-  if (response.status !== 200 || !/^application\/json\s*(;|$)/.test(response.headers.get('content-type')))
+  if (response.status !== 200 || !/^application\/json\s*(;|$)/.test(response.headers.get('content-type'))) {
+    response.body.cancel().catch(() => {});
     throw Error();
-  return answer;
+  }
+  return response.json();
 }
 
 function trustedJob(env) {

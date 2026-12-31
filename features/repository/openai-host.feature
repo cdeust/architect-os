@@ -47,6 +47,15 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Interrupt a request at its time limit, when the declaration ends or when another is refused
     Then the direct OpenAI host passes the "deadlines" contract
 
+  Scenario: Stop every turn at the status of a limit, before its text has come, and still name its reason
+    Then the direct OpenAI host passes the "limits" contract
+
+  Scenario: Refuse a reply at its status, without waiting for its text
+    Then the direct OpenAI host passes the "refusedReplies" contract
+
+  Scenario: Ask for nothing when the journal of the job does not hold one answer for each reservation
+    Then the direct OpenAI host passes the "journals" contract
+
   Scenario: Refuse an oversized panel before any identity is requested
     Then the direct OpenAI host passes the "oversizedPanel" contract
 

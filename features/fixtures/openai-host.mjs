@@ -153,7 +153,7 @@ function server(env, options = {}) {
     if (index === 2) {
       assert.equal(headers.get('accept'), 'application/json');
       counted.push(body);
-      if (options.countLimit) return options.countLimit();
+      if (options.countLimit) return options.countLimit(init);
       return Response.json({ object: 'response.input_tokens', input_tokens: options.count ?? 3 });
     }
     assert.equal(index, 3);
@@ -164,7 +164,7 @@ function server(env, options = {}) {
     );
     // What was counted is all that is sent: no ceiling is added, the capacity of the model is the only one.
     assert.ok(counted.some((earlier) => isDeepStrictEqual(earlier, input)));
-    if (options.limit) return options.limit();
+    if (options.limit) return options.limit(init);
     answers.push(body);
     const text = options.answer?.(body) ?? 'A message';
     const response = {
@@ -190,7 +190,8 @@ function scrubbed(env) {
 /** The host on its own clients: only the call to the model leaves by the one that waits for it in silence. */
 async function silence() {
   const env = environment('generate-openai', 'plan');
-  const { transport, calls } = server(env);
+  const options = {};
+  const { transport, calls } = server(env, options);
   const model = api + '/responses';
   mock.method(globalThis, 'fetch', async (url, init) => {
     if (url === model) throw Error('fetch gives up on a model that thinks in silence');
@@ -208,7 +209,10 @@ async function silence() {
       redirect: 'error',
       cache: 'no-store',
     });
-    response.writeHead(answer.status, Object.fromEntries(answer.headers)).end(await answer.text());
+    const text = await answer.text();
+    // The rest comes after the status, as it can from a network.
+    response.writeHead(answer.status, Object.fromEntries(answer.headers)).write(text.slice(0, 9));
+    setTimeout(() => response.end(text.slice(9)), 50);
   }).listen(0, '127.0.0.1');
   await once(stand, 'listening');
   mock.method(https, 'request', (url, { agent: _agent, ...options }, answered) => {
@@ -217,11 +221,15 @@ async function silence() {
   });
   syncBuiltinESMExports();
   try {
-    assert.equal((await openaiHost(env).answer(build, 'p', 30, 'high')).text, 'A message');
+    const host = openaiHost(env);
+    assert.equal((await host.answer(build, 'p', 30, 'high')).text, 'A message');
+    // The stop that follows a 429 leaves this client the time to read the reason of that 429.
+    options.limit = exhausted;
+    await assert.rejects(host.answer(build, 'q', 30), { message: 'HOSTED_OPENAI_CREDIT_EXHAUSTED' });
   } finally {
     stand.close();
   }
-  assert.deepEqual(calls, [0, 1, 2, 3]);
+  assert.deepEqual(calls, [0, 1, 2, 3, 0, 1, 2, 3]);
 }
 async function identity() {
   const env = environment('qualify', 'identity');
@@ -845,6 +853,227 @@ async function deadlines() {
   await assert.rejects(pair.host.answer(review, 'p', 30), limited);
   await first;
   assert.ok(pair.interrupted(), 'the refusal of another request');
+}
+/** A reply as the network gives it: its status first, then its text, which ends with the signal of its request. */
+function slowReply(status, text, onRead = () => {}) {
+  const started = Promise.withResolvers();
+  const cancelled = Promise.withResolvers();
+  let body;
+  const reply = ({ signal }) => {
+    let read = false;
+    const source = {
+      start(controller) {
+        body = controller;
+        signal.addEventListener('abort', () => controller.error(signal.reason));
+      },
+      pull(controller) {
+        if (read) return;
+        read = true;
+        onRead();
+        controller.enqueue(Buffer.from(text.slice(0, 9)));
+      },
+      cancel() {
+        cancelled.resolve();
+        throw Error('a connection that is already lost');
+      },
+    };
+    // Nothing is prepared ahead: the first `pull` is the first read.
+    const stream = new ReadableStream(source, { highWaterMark: 0 });
+    setImmediate(started.resolve);
+    return new Response(stream, { status, headers: { 'content-type': 'application/json' } });
+  };
+  const finish = () => {
+    body.enqueue(Buffer.from(text.slice(9)));
+    body.close();
+  };
+  return { reply, finish, lose: () => body.error(Error()), started: started.promise, cancelled };
+}
+const limitText = (code) => JSON.stringify({ error: { message: accessToken, code } });
+const named = {
+  credit_balance_exhausted: 'HOSTED_OPENAI_CREDIT_EXHAUSTED',
+  rate_limit_exceeded: 'HOSTED_OPENAI_LIMIT_REACHED',
+};
+/** Fails, instead of waiting for ever, when nothing else would end the wait. */
+async function inTime(promise, what) {
+  let patience;
+  const late = new Promise((_, failed) => (patience = setTimeout(() => failed(Error(what)), 10_000)));
+  try {
+    return await Promise.race([promise, late]);
+  } finally {
+    clearTimeout(patience);
+  }
+}
+// The status of a 429 is enough to stop the host. Its text only names the reason, whenever it comes.
+async function limits() {
+  // A turn waits for its model, another for its token, while a third meets the limit, at either request.
+  const met = async (index, code, end, seconds = 30) => {
+    logged.length = 0;
+    const env = environment('generate-openai', 'plan');
+    let interrupted = false;
+    let exchanging;
+    const slow = slowReply(429, limitText(code), () => {
+      assert.ok(interrupted, 'the turn that waits for its model, before the text is read');
+      assert.ok(exchanging.aborted, 'the turn that waits for its token, before the text is read');
+    });
+    const { transport, calls } = server(env, { [index === 2 ? 'countLimit' : 'limit']: slow.reply });
+    const waiting = Promise.withResolvers();
+    const token = Promise.withResolvers();
+    const asked = Promise.withResolvers();
+    let tokens = 0;
+    const host = openaiHost(env, async (url, init) => {
+      const { model } = url.startsWith(api) ? JSON.parse(init.body) : {};
+      if (model === build && url === urls[2])
+        return Response.json({ object: 'response.input_tokens', input_tokens: 3 });
+      if (model === build) {
+        waiting.resolve();
+        return new Promise((_, failed) =>
+          init.signal.addEventListener('abort', () => {
+            interrupted = true;
+            failed(init.signal.reason);
+          }),
+        );
+      }
+      const response = await transport(url, init);
+      if (url === exchange && ++tokens === 2) {
+        exchanging = init.signal;
+        asked.resolve();
+        await token.promise;
+      }
+      return response;
+    });
+    const message = end === 'finish' ? named[code] : 'HOSTED_OPENAI_LIMIT_REACHED';
+    const refused = (turn) => assert.rejects(turn, { message });
+    const served = refused(host.answer(build, 'waits for its model', 30));
+    await waiting.promise;
+    const late = refused(host.answer(review, 'waits for its token', 30));
+    await asked.promise;
+    const first = refused(host.answer(review, 'meets the limit', seconds));
+    await slow.started;
+    assert.equal(await host.ready(review), false);
+    const before = [...calls];
+    token.resolve();
+    const next = refused(host.answer(review, 'comes after', 30));
+    const panel = refused(host.reserveBatch([{ model: review, prompt: 'comes after' }], 30));
+    await new Promise(setImmediate);
+    if (end) slow[end]();
+    await inTime(Promise.all([served, late, first, next, panel]), 'the end of a limited turn');
+    assert.deepEqual(calls, before);
+    assert.deepEqual(logged, [message]);
+  };
+  for (const index of [2, 3]) {
+    for (const code of Object.keys(named)) await met(index, code, 'finish');
+    await met(index, 'credit_balance_exhausted', 'lose');
+    // Nothing more ever comes: the time limit of the turn that met the limit ends the wait.
+    await met(index, 'credit_balance_exhausted', undefined, 1);
+  }
+  // The reason is read under the byte bound of the relay.
+  const { maxBodyBytes } = JSON.parse(readFileSync('packages/sandbox/spec.json', 'utf8')).authProxy.policy;
+  const text = Buffer.from(limitText('credit_balance_exhausted'));
+  const space = Buffer.alloc(maxBodyBytes / 2, ' ');
+  for (const [more, message] of [
+    [0, 'HOSTED_OPENAI_CREDIT_EXHAUSTED'],
+    [1, 'HOSTED_OPENAI_LIMIT_REACHED'],
+  ]) {
+    const chunks = [text, space, space.subarray(text.length), space.subarray(0, more)];
+    const limit = () => new Response(ReadableStream.from(chunks), { status: 429 });
+    const env = environment();
+    await assert.rejects(openaiHost(env, server(env, { limit }).transport).answer(build, 'p', 30), {
+      message,
+    });
+  }
+}
+// Any other refused reply is judged at its status as well, those of the two identity endpoints included.
+async function refusedReplies() {
+  for (const [index, status] of [
+    [0, 429],
+    [1, 429],
+    [2, 503],
+  ]) {
+    const env = environment('generate-openai', 'plan');
+    const { transport, calls } = server(env);
+    const slow = slowReply(status, limitText('credit_balance_exhausted'));
+    const host = openaiHost(env, async (url, init) => {
+      const response = await transport(url, init);
+      return url === urls[index] ? slow.reply(init) : response;
+    });
+    const refused = { message: 'HOSTED_OPENAI_RESPONSE_REFUSED' };
+    await inTime(assert.rejects(host.answer(build, 'p', 30), refused), 'the refusal of ' + index);
+    await inTime(slow.cancelled.promise, 'the end of the connection of ' + index);
+    assert.equal(await host.ready(build), false);
+    assert.deepEqual(calls, [0, 1, 2].slice(0, index + 1));
+  }
+}
+// What an earlier process of the job left is read again in full before the host asks for anything.
+async function journals() {
+  const reserved = (request, change) => ({ request, counted: 3, ...change });
+  const answered = (request, id, change) => ({
+    request,
+    id,
+    model: review,
+    inputTokens: 3,
+    outputTokens: 2,
+    ...change,
+  });
+  mkdirSync(join(root, 'state', 'openai'), { mode: 0o700 });
+  const reopen = (content) => {
+    const env = environment('qualify', 'specimens');
+    const name = env.GITHUB_RUN_ID + '-1-qualify.jsonl';
+    const text = Array.isArray(content) ? content.map((row) => JSON.stringify(row) + '\n').join('') : content;
+    writeFileSync(join(root, 'state', 'openai', name), text, { mode: 0o600 });
+    const { transport, calls } = server(env, { id: 'resp_b' });
+    return { calls, open: () => openaiHost(env, transport) };
+  };
+  // The answers of a panel come in any order.
+  const panel = [reserved(1), reserved(2), answered(2, 'resp_b'), answered(1, 'resp_a')];
+  for (const rows of [[], [reserved(1), answered(1, 'resp_a', { inputTokens: 1 })], panel]) {
+    const { open } = reopen(rows);
+    assert.equal(await open().ready(review), true);
+  }
+  // An answer already in the journal is refused in the next process too.
+  await assert.rejects(reopen(panel).open().answer(review, 'p', 30), {
+    message: 'HOSTED_OPENAI_RESPONSE_REFUSED',
+  });
+  const whole = panel.map((row) => JSON.stringify(row)).join('\n');
+  const wrongReservations = [
+    ...[0, -1, 1.5, '3', null].map((counted) => reserved(1, { counted })),
+    ...[0, 2, '1', null, undefined].map((request) => reserved(request)),
+    reserved(1, { note: 'x' }),
+    { ...reserved(1), ...answered(1, 'resp_a') },
+  ];
+  const wrongAnswers = [
+    ...[undefined, '', null, 7].map((id) => answered(1, id)),
+    ...[2, 0, '1', undefined].map((request) => answered(request, 'resp_a')),
+    ...[4, 0, null, undefined].map((inputTokens) => answered(1, 'resp_a', { inputTokens })),
+    ...[0, null, undefined].map((outputTokens) => answered(1, 'resp_a', { outputTokens })),
+    ...['other', undefined].map((model) => answered(1, 'resp_a', { model })),
+    answered(1, 'resp_a', { note: 'x' }),
+  ];
+  for (const content of [
+    ...wrongReservations.map((row) => [row, answered(1, 'resp_a')]),
+    ...wrongAnswers.map((row) => [reserved(1), row]),
+    [reserved(1)],
+    [answered(1, 'resp_a')],
+    [answered(1, 'resp_a'), reserved(1)],
+    [reserved(1), answered(1, 'resp_a'), answered(1, 'resp_a')],
+    [reserved(1), answered(1, 'resp_a'), answered(1, 'resp_b')],
+    [reserved(1), reserved(1), answered(1, 'resp_a'), answered(1, 'resp_b')],
+    [reserved(1), reserved(3), answered(1, 'resp_a'), answered(3, 'resp_b')],
+    [reserved(1), reserved(2), answered(1, 'resp_a'), answered(2, 'resp_a')],
+    [reserved(1), reserved(2), answered(1, 'resp_a'), answered(1, 'resp_b')],
+    [...panel, null],
+    [...panel, []],
+    [...panel, 'text'],
+    // Cut while it was written, even just before the end of its last line.
+    whole,
+    whole + '\n{"request":3,"cou',
+    whole + '\n{"request":3,"cou\n',
+    whole + '\n\n',
+    '\n',
+  ]) {
+    const { calls, open } = reopen(content);
+    assert.throws(open, { message: 'HOSTED_OPENAI_USAGE_INVALID' }, JSON.stringify(content));
+    assert.deepEqual(calls, []);
+  }
 }
 // The relay refuses an oversized request too, but only once the panel is reserved and others are sent.
 async function oversizedPanel() {
@@ -1489,6 +1718,9 @@ await {
   singleUse,
   oversizedPanel,
   deadlines,
+  limits,
+  refusedReplies,
+  journals,
   edits,
   isolation,
   relaunch,
