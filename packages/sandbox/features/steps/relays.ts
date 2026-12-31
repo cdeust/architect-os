@@ -8,6 +8,7 @@ import {
   type ErrorBase,
 } from '../../src/error-base.js';
 import { renderFreshOutcomes } from '../../src/fresh-inputs.js';
+import { quoted } from '../../src/quoted.js';
 import { renderReviewPolicy } from '../../src/review-policy.js';
 import { renderFacts, verifyFacts } from '../../src/scout-facts.js';
 import { renderChecks } from '../../src/step-checks.js';
@@ -137,4 +138,10 @@ Then('the host reads the file back into the same rule', function (this: SandboxW
   const base = readErrorBase(block);
   assert.equal(typeof base, 'object', String(base));
   assert.equal((base as ErrorBase).entries[0]!.rule, text);
+});
+
+Then('the text {string} is relayed as {}, which reads back into it', function (text: string, line: string) {
+  const relayed = quoted(text);
+  assert.equal(`'${relayed}'`, line);
+  assert.equal(JSON.parse(relayed), text);
 });
