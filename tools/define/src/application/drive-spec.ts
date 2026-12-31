@@ -308,8 +308,8 @@ async function dispatchBatch(
     !(await Promise.all(checked.map((account) => host.authorize(account).catch(() => undefined)))).every(
       Boolean,
     );
-  // The account allowance is a separate bound. A grant must also cover every counted prompt and
-  // its entire output cap. Neither a missing port nor a rejected reservation can fall back to invoke.
+  // The account allowance is a separate bound. A grant must also reserve every counted
+  // prompt before the first one leaves. Neither a missing port nor a rejected reservation can fall back to invoke.
   const grant = checked.some((account) => account.billing === 'api-grant');
   const reserved =
     !refused && grant
