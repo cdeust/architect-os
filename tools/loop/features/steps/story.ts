@@ -55,6 +55,8 @@ export interface PullShape {
     'head' | 'earlier' | 'none' | 'withdrawn' | 'stranger' | 'commented' | 'dismissed' | 'contested';
   readonly base?: string;
   readonly headRepository?: string | null;
+  /** The branch the pull request comes from. */
+  readonly headRef?: string;
   /** Merged by a squash: one commit on the branch, no second parent. */
   readonly squash?: boolean;
   /** Paths per proposal commit, replayed in order on the branch unless squash combines them. */
@@ -175,18 +177,18 @@ export class Story {
   }
 
   /** A pull request that stays open, from a head cut at `from`. */
-  open(base: string, from: string, shape: PullShape & { readonly headRef?: string }): number {
+  open(base: string, from: string, shape: PullShape): number {
     const head = this.change(from, shape.paths, shape.remove);
-    return this.addPull(shape, head, { open: true, mergeCommit: null, branch: base, headRef: shape.headRef });
+    return this.addPull(shape, head, { open: true, mergeCommit: null, branch: base });
   }
 
   private addPull(
     shape: PullShape,
     head: string,
-    state: { open: boolean; mergeCommit: string | null; branch: string; headRef?: string | undefined },
+    state: { open: boolean; mergeCommit: string | null; branch: string },
   ): number {
     const number = this.pulls.length + 1;
-    const headRef = state.headRef ?? `artifact-${number}`;
+    const headRef = shape.headRef ?? `artifact-${number}`;
     this.pulls.push({
       number,
       baseRef: shape.base ?? state.branch,

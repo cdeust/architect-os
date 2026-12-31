@@ -2,7 +2,6 @@
 import './require-run.mjs';
 import producer from '../tools/define/producer.json' with { type: 'json' };
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
 import { OPENAI_GRANT_ACCOUNT } from '@architect-os/contracts';
 import { parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
 import {
@@ -11,6 +10,7 @@ import {
   productionIssuers,
 } from '../tools/plan/dist/src/infrastructure/admission.js';
 import { loadHostedModelPreset } from '../tools/plan/dist/src/infrastructure/model-preset.js';
+import { targetPlace } from './hosted-target.mjs';
 
 // Every role reserves against one account (§366). The Responses host also enforces its own cumulative job limits.
 const accounts = {
@@ -27,7 +27,7 @@ const sessionSeconds = 7200;
 const role = (route) => ({ route, ...accounts[route.provider], quota });
 
 export async function settingsForLauncher(provider = 'anthropic') {
-  const path = resolve(import.meta.dirname, '../tools/deliver/targets/architect-os.json');
+  const { path } = targetPlace();
   const worktree = tmpdir();
   const { policy, gated, checks } = readPlanningTarget(path, worktree);
   if (checks.undeclared.length || (!gated && !checks.declared.length) || policy.proof.skills !== 'none')

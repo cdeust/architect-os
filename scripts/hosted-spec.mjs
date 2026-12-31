@@ -1,7 +1,7 @@
 import './require-sandbox-room.mjs';
 import { hash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 // Resolve installed packages and the TypeScript loader only after the runtime guard.
 const { publicGenerationError, requireReviewedDefine } = await import('./define-refusal.mjs');
@@ -19,6 +19,7 @@ const { packSpecStage, readSpecStage } = await import('../tools/plan/dist/src/ap
 const { executionPath, planningWorktree, publicErrors, sessionProcess, takeSubscription } =
   await import('./hosted-launcher.mjs');
 const { generateHostedPlan } = await import('./hosted-plan.mjs');
+const { jobTarget } = await import('./hosted-target.mjs');
 const { openaiHost } = await import('./openai-host.mjs');
 const { settingsForLauncher } = await import('./planning-launcher.mjs');
 
@@ -43,7 +44,7 @@ function groundingFor(stage, execution, env) {
 }
 
 // The accepted Intent selects exactly one host. The Spec subprocess receives neither credential.
-function planningSessions(env, session, provider) {
+function planningSessions(env, target, session, provider) {
   const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = env;
   if (provider === 'openai') {
     if (env.CLAUDE_CODE_OAUTH_TOKEN) throw Error('SPEC_PROVIDER_CREDENTIAL_MISMATCH');
@@ -54,7 +55,7 @@ function planningSessions(env, session, provider) {
   if (provider !== 'anthropic') throw Error('HOSTED_PROVIDER_UNAVAILABLE');
   const subscription = takeSubscription(env);
   const PATH = executionPath();
-  const worktree = planningWorktree(dirname(import.meta.dirname), session);
+  const worktree = planningWorktree(target, session);
   const proc = {
     ...sessionProcess({ root, run, PATH, worktree }),
     stderr: publicErrors((entry) => console.error(JSON.stringify(entry))),
@@ -73,9 +74,10 @@ async function generate(env) {
   if (!/^[0-9a-f]{40}$/.test(execution_sha) || !env.GITHUB_TOKEN || !env.RUNNER_TEMP)
     throw Error('SPEC_DECISION_INVALID');
   const accepted = { source_sha256: env.INTENT_SOURCE_SHA256, feature_sha256: env.INTENT_FEATURE_SHA256 };
+  const { root, repository } = jobTarget(env);
   const forge = new GitHubForge({
     api: 'https://api.github.com',
-    repository: 'cdeust/architect-os',
+    repository,
     token: env.GITHUB_TOKEN,
   });
   // An interrupted publication may already have pushed the proposed bytes without opening the PR.
@@ -91,7 +93,7 @@ async function generate(env) {
   const { settings, policy } = await settingsForLauncher(provider);
   const form = loadPlanForm();
   const session = (stage === 'spec' ? 'define-' : 'plan-') + execution_sha;
-  const model = planningSessions(env, session, provider);
+  const model = planningSessions(env, root, session, provider);
   if (
     provider === 'openai' &&
     !(await model.preflight([settings.drafter, settings.reviewer, settings.panel_reviewer]))

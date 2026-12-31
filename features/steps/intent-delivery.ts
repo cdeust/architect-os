@@ -12,6 +12,7 @@ import {
 import { parse } from 'yaml';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { FOREIGN, FOREIGN_APP, FOREIGN_BRANCH } from '../support/foreign-target.js';
 import { ROOT, Then } from './helpers.js';
 
 const ready =
@@ -196,6 +197,11 @@ Then('a hosted intent with {string} leaves {string} on the Git remote', (trial: 
 const publishers = ['artifact', 'spec', 'intent', 'plan artifact', 'plan'] as const;
 function publisher(operation: (typeof publishers)[number]) {
   return (trial: string, last: string, result: string) => {
+    // The same job of another repository: its name, its default branch and its application are its own.
+    const own = !trial.startsWith('foreign');
+    const [repository, branch, application] = own
+      ? ['cdeust/architect-os', 'main', 'aos-livraison-cdeust']
+      : [FOREIGN, FOREIGN_BRANCH, FOREIGN_APP];
     const metadata = operation.endsWith('artifact');
     const kind = operation.startsWith('plan') ? 'plan' : operation === 'intent' ? 'intent' : 'spec';
     const generated = kind !== 'intent';
@@ -208,7 +214,7 @@ function publisher(operation: (typeof publishers)[number]) {
         existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '';
       const jq = execFileSync('/bin/sh', ['-c', 'command -v jq'], { encoding: 'utf8' }).trim();
       symlinkSync(jq, join(dir, 'jq'));
-      const script = metadata ? workflow.jobs.prepare.steps[6].run : workflow.jobs.publish.steps[1].run;
+      const script = metadata ? workflow.jobs.prepare.steps[7].run : workflow.jobs.publish.steps[2].run;
       const run = spawnSync('/bin/bash', ['-ec', stub + '\n' + script], {
         cwd: dir,
         encoding: 'utf8',
@@ -223,14 +229,22 @@ function publisher(operation: (typeof publishers)[number]) {
           PROPOSAL: generated ? kind + '/demo/' + parent : 'intent/demo',
           KIND: kind,
           STAGE: trial === 'invalid-stage' ? 'intent' : kind === 'plan' ? 'plan' : '',
-          GITHUB_REPOSITORY: 'cdeust/architect-os',
+          GITHUB_REPOSITORY: repository,
+          GITHUB_REPOSITORY_OWNER: repository.split('/')[0],
+          DEFAULT_BRANCH: branch,
+          APPLICATION: trial === 'no-application' ? '' : application,
           GITHUB_SERVER_URL: 'https://github.com',
           GITHUB_SHA: 'a'.repeat(40),
           HEAD_SHA: trial === 'sha' ? 'bad' : 'b'.repeat(40),
           GITHUB_STEP_SUMMARY: 'summary',
           STEP: trial === 'step' ? '../demo' : 'demo',
           GH_TOKEN: trial === 'no-token' ? '' : 'fixture',
-          APP_SLUG: trial === 'app' ? 'other' : 'aos-livraison-cdeust',
+          APP_SLUG:
+            trial === 'app' || trial === 'foreign-app'
+              ? 'aos-livraison-other'
+              : trial === 'no-application'
+                ? ''
+                : application,
         },
       });
       assert.ifError(run.error);
@@ -254,7 +268,9 @@ function publisher(operation: (typeof publishers)[number]) {
         success && !metadata
           ? '[Review ' +
               kind +
-              ' #8](https://github.com/cdeust/architect-os/pull/8) at ' +
+              ' #8](https://github.com/' +
+              repository +
+              '/pull/8) at ' +
               'b'.repeat(40) +
               '.\n'
           : '',

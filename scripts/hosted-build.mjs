@@ -9,6 +9,7 @@ import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-clos
 import { fingerprintTree, hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { resolveWorktree } from '../packages/sandbox/dist/src/worktree.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
+import { STAGE_WORKFLOW } from '@architect-os/sandbox/delivery-target';
 import { BuildDispatchRefusal, loopDependencies, verifyBuildDispatch } from '../tools/loop/dist/src/main.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { approvedReviewedPlan } from '../tools/plan/dist/src/application/admit.js';
@@ -17,11 +18,11 @@ import { admissionFolder } from '../tools/plan/dist/src/infrastructure/admission
 import { publishStepInputs } from '../tools/plan/dist/src/infrastructure/publish.js';
 import { settingsForLauncher } from './planning-launcher.mjs';
 import { approvedSourceFiles } from './openai-agent.mjs';
-import { address, fetchRevision } from './stage-revision.mjs';
+import { jobTarget } from './hosted-target.mjs';
+import { linkWorktree } from './linked-worktree.mjs';
+import { fetchRevision } from './stage-revision.mjs';
 
-const repository = 'cdeust/architect-os';
 const api = 'https://api.github.com';
-const workflow = repository + '/.github/workflows/loop-stage.yml@refs/heads/main';
 
 /** @param {string} cwd @param {string[]} args @param {Record<string, string>} [extra] */
 function git(cwd, args, extra = {}) {
@@ -36,17 +37,19 @@ function git(cwd, args, extra = {}) {
 
 function buildContext() {
   const env = process.env;
-  const root = realpathSync(join(import.meta.dirname, '..'));
+  const launcher = realpathSync(join(import.meta.dirname, '..'));
+  const { root: checkout, repository, destination, ref, address } = jobTarget();
+  const root = realpathSync(checkout);
   if (
     env.GITHUB_EVENT_NAME !== 'workflow_run' ||
-    env.GITHUB_REF !== 'refs/heads/main' ||
-    env.GITHUB_WORKFLOW_REF !== workflow ||
+    env.GITHUB_REF !== ref ||
+    env.GITHUB_WORKFLOW_REF !== repository + '/' + STAGE_WORKFLOW + '@' + ref ||
     env.GITHUB_REPOSITORY !== repository ||
     env.GITHUB_API_URL !== api ||
     !env.GITHUB_TOKEN ||
     !env.RUNNER_TEMP ||
-    env.GITHUB_WORKSPACE !== root ||
-    process.cwd() !== root ||
+    env.GITHUB_WORKSPACE !== launcher ||
+    process.cwd() !== launcher ||
     !env.GITHUB_SHA ||
     git(root, ['rev-parse', 'HEAD']) !== env.GITHUB_SHA ||
     !env.STEP ||
@@ -60,7 +63,9 @@ function buildContext() {
     throw Error('BUILD_CONTEXT_INVALID');
   return {
     root,
-    launcher: env.GITHUB_SHA,
+    destination,
+    address,
+    main: env.GITHUB_SHA,
     define_grounding_sha256:
       env.DEFINE_GROUNDING_SHA256 === 'legacy' ? undefined : env.DEFINE_GROUNDING_SHA256,
     temp: realpathSync(env.RUNNER_TEMP),
@@ -97,11 +102,12 @@ function buildContext() {
  * @returns {Promise<Admission>} the first pass
  */
 export async function admitHostedBuild(delivered) {
-  const { root, launcher, temp, access, expected, define_grounding_sha256 } = buildContext();
+  const { root, main, destination, address, temp, access, expected, define_grounding_sha256 } =
+    buildContext();
   const decision = await verifyBuildDispatch(expected, loopDependencies(process), delivered);
   // The seven reviewed files are the only permitted delta from the original base.
   // Deliver's Gate requires the actual destination to be integrated into the candidate.
-  if (decision.base_sha !== launcher) throw Error('BUILD_DESTINATION_NOT_INTEGRATED');
+  if (decision.base_sha !== main) throw Error('BUILD_DESTINATION_NOT_INTEGRATED');
   const forge = new GitHubForge(access);
   const { settings, policy, issuers: issuer } = await settingsForLauncher(decision.provider);
   const stage = await readBuildStage(
@@ -121,10 +127,10 @@ export async function admitHostedBuild(delivered) {
   // Only a verified seven-file delta is checked out. Neither a moving branch nor a pre-existing
   // checkout can be selected. Git receives the read credential for this fetch alone.
   try {
-    git(root, fetchRevision(execution_sha), tokenConfiguration({ address, token: access.token }));
-    // The ephemeral launcher's detached SHA need not have a tracking ref.
-    git(root, ['update-ref', '--no-deref', 'refs/remotes/origin/main', launcher]);
-    git(root, ['worktree', 'add', '-q', '-b', 'step/' + step, worktree, execution_sha]);
+    git(root, fetchRevision(address, execution_sha), tokenConfiguration({ address, token: access.token }));
+    // The ephemeral checkout's detached SHA need not have a tracking ref.
+    git(root, ['update-ref', '--no-deref', 'refs/remotes/origin/' + destination, main]);
+    linkWorktree(root, step, { commit: execution_sha, branch: 'step/' + step });
   } catch {
     throw Error('BUILD_CHECKOUT_FAILED');
   }
@@ -153,7 +159,7 @@ export async function admitHostedBuild(delivered) {
     target: settings.policy_source.path,
   };
   await verifyBuildDispatch(decision, loopDependencies(process), delivered);
-  if ((await forge.branchHead('main')) !== launcher)
+  if ((await forge.branchHead(destination)) !== main)
     throw new BuildDispatchRefusal('BUILD_DESTINATION_MOVED');
   issuer.approve(plan.approval);
   const specimens = issuer.proof(request);

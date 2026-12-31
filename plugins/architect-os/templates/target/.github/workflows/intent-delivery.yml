@@ -1,0 +1,31 @@
+name: Intent delivery
+
+# The form that starts a change: it opens the pull request of the intent. Every later stage starts from a merge.
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        description: Feature name
+        type: string
+        required: true
+      intent:
+        description: Complete ready intent in Markdown
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  deliver-intent:
+    if: >-
+      github.actor == github.repository_owner
+      && github.triggering_actor == github.repository_owner
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    permissions:
+      contents: write
+    uses: cdeust/architect-os/.github/workflows/stage-delivery.yml@LAUNCHER_COMMIT
+    with:
+      launcher: LAUNCHER_COMMIT
+      step: ${{ inputs.step }}
+    secrets:
+      AOS_DELIVERY_APP_PRIVATE_KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}

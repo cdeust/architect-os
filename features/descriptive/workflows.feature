@@ -38,6 +38,7 @@ Feature: GitHub workflows
       | mcp-pair.yml               |
       | openai-host-check.yml      |
       | pull-request-delivery.yml  |
+      | upstream-branch.yml        |
       | watch.yml                  |
 
   Scenario: the native lane preserves separate runner jobs and permissions
@@ -658,6 +659,7 @@ Feature: GitHub workflows
       | bench-sandbox.yml         |
       | stage-delivery.yml        |
       | build-delivery.yml        |
+      | upstream-branch.yml       |
 
   # The gate writes each mutant in the tree itself: what builds the tree, plays its suite or starts Stryker, which copies
   # it, does so under the lock of the tree, and is not given the lock (tools/test-gate/with-tree-lock.py).

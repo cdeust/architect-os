@@ -44,6 +44,36 @@ export interface Target {
    * its build as data (docs/design/journal/222.md); the delivery reads nothing of them.
    */
   skills: string[] | None;
+  /**
+   * The repository the changes are meant for, when `repository` is a fork of it (docs/design/journal/510.md). The loop
+   * runs in `repository` and writes there alone; absent, a change stays in `repository`.
+   */
+  upstream?: Upstream | undefined;
+  /** What installs the project before its checks; absent, nothing is installed for them. */
+  prepare?: Preparation | undefined;
+}
+
+/** The repository of a maintainer, and the commit prepared for it. */
+export interface Upstream {
+  /** `owner/name`: another owner than the target's. */
+  readonly repository: string;
+  /** The branch a change is asked on. */
+  readonly branch: string;
+  /** Author and committer of the commit prepared for the maintainer. */
+  readonly author: Author;
+}
+
+export interface Author {
+  readonly name: string;
+  readonly email: string;
+}
+
+/** Commands a job without any secret plays in the checkout of the target, and the one folder they fill. */
+export interface Preparation {
+  /** An absolute path, outside every checkout: the checks name its programs by it. */
+  readonly environment: string;
+  /** Each an argv, in their order. */
+  readonly commands: readonly (readonly string[])[];
 }
 
 /** `'operator'`, or a GitHub App by its name: the forge then answers for the account `<app>[bot]`. */

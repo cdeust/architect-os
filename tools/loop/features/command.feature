@@ -223,9 +223,31 @@ Feature: the job decides the stage of a push and publishes it
       | no operator declared     | the target leaves out its operators                           | architect-os loop: LOOP_OPERATORS_UNDECLARED                     |
       | another repository       | the field "repository" of the target is '"stranger/architect-os"' | architect-os loop: LOOP_TARGET_OTHER_REPOSITORY              |
       | a broken description     | the field "operators" of the target is '[]'                   | architect-os loop: LOOP_TARGET_INVALID: $.operators Too small: expected array to have >=1 items |
-      | no command               | the command is given ""                                       | usage: loop decide                                               |
-      | another command          | the command is given "decide now"                             | usage: loop decide                                               |
-      | another word             | the command is given "trigger"                                | usage: loop decide                                               |
+      | no command               | the command is given ""                                       | usage: loop decide \| loop merged-build                           |
+      | another command          | the command is given "decide now"                             | usage: loop decide \| loop merged-build                           |
+      | another word             | the command is given "trigger"                                | usage: loop decide \| loop merged-build                           |
+      | two words of another one | the command is given "merged-build now"                      | usage: loop decide \| loop merged-build                           |
+
+  # expected because: journal §510, in another repository the job reads the description that repository commits, put in
+  # the folder of the job, and one that declares a gate is not of a target
+  Scenario Outline: the job of another repository <case>
+    Given the step branch holds the intent an operator merged, and the push of its merge completed the entry
+    And the job runs in the repository "someone/snakes", whose description has "<field>" set to '<value>'
+    When the job runs the command
+    Then the command exits 2 and writes "<line>"
+    And the forge was not read
+
+    Examples:
+      | case                                  | field         | value                   | line                                            |
+      | reads the operators it declares       | operators     | "none"                  | architect-os loop: LOOP_OPERATORS_UNDECLARED    |
+      | refuses the description of a third one | repository   | "someone/other"         | architect-os loop: LOOP_TARGET_OTHER_REPOSITORY |
+
+  Scenario: the job of another repository refuses a gate its description declares
+    Given the step branch holds the intent an operator merged, and the push of its merge completed the entry
+    And the job runs in the repository "someone/snakes", whose description declares a gate
+    When the job runs the command
+    Then the command exits 2 and refuses the gate of the description
+    And the forge was not read
 
   Scenario: an event file that is not JSON reads nothing of the forge
     Given the step branch holds the intent an operator merged, and the push of its merge completed the entry

@@ -1,4 +1,4 @@
-// Git plumbing shared by Intent, Spec and Plan. Only the trusted main checkout runs code.
+// Git plumbing shared by Intent, Spec and Plan. Only the trusted launcher runs code; the target's repository holds data.
 // The accepted tree is loaded into a private index. Neither checkout nor a clean filter touches its files.
 import { mkdtempSync, rmSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,8 @@ import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { stagePathOccupied } from '../tools/deliver/dist/src/application/propose-intent.js';
 import { tokenConfiguration } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 
-import { address, fetchRevision } from './stage-revision.mjs';
+import { jobTarget } from './hosted-target.mjs';
+import { fetchRevision } from './stage-revision.mjs';
 
 const packages = {
   intent: ['intent.md'],
@@ -159,7 +160,7 @@ function proposalBase(kind, name, base, token) {
   const refuse = (reason) => {
     throw Error(kind.toUpperCase() + '_' + reason);
   };
-  const repo = process.cwd();
+  const { root: repo, ref: main, address } = jobTarget();
   const auth = tokenConfiguration({ address, token });
   // Same bound as prepare-project.mjs. Only network calls receive the repository credential.
   function git(args, extra = {}, cwd = repo, input) {
@@ -179,7 +180,6 @@ function proposalBase(kind, name, base, token) {
   const step = 'refs/heads/step/' + name;
   const branch = kind + '/' + name + (initial ? '' : '/' + base);
   const proposal = 'refs/heads/' + branch;
-  const main = 'refs/heads/main';
   if (initial && git(['rev-parse', 'HEAD']).toString().trim() !== base) refuse('BASE_MOVED');
   const remoteRefs = () =>
     new Map(
@@ -195,11 +195,11 @@ function proposalBase(kind, name, base, token) {
     if (refs.get(main) !== base) refuse('BASE_MOVED');
   } else {
     if (!tip) refuse('STEP_MISSING');
-    git(fetchRevision(tip), auth);
+    git(fetchRevision(address, tip), auth);
     checkAdvance(git, base, tip, name, refuse);
   }
   checkPaths(git, kind, base, name, refuse);
-  return { git, auth, initial, step, branch, proposal, remoteRefs, refs, tip, refuse };
+  return { git, auth, address, initial, step, branch, proposal, remoteRefs, refs, tip, refuse };
 }
 
 export function checkStageBase(kind, name, base, token) {
@@ -215,7 +215,7 @@ export function prepareStage(kind, name, base, token, readFiles) {
   const files = readFiles([...expected]);
   if (Object.keys(files).length !== expected.length || !expected.every((file) => Object.hasOwn(files, file)))
     throw Error(kind.toUpperCase() + '_FILE_INVALID');
-  const { git, auth, initial, step, branch, proposal, remoteRefs, refs, tip, refuse } = proposalBase(
+  const { git, auth, address, initial, step, branch, proposal, remoteRefs, refs, tip, refuse } = proposalBase(
     kind,
     name,
     base,

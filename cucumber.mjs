@@ -55,6 +55,13 @@ export const macos = withReport({ paths: ['features/sandbox/**/*.feature'] }, 'r
 //   line in process (journal §286).
 // - features/repository/intent-delivery: child processes run the compiled Git entry and the publisher shell. The
 //   mutation copy has no compiled entry and neither process exercises a mutant in the Cucumber process (§354).
+// - features/repository/hosted-target, target-environment, target-templates, hosted-passes-target and upstream-worktree: child
+//   processes run the scripts of a hosted job beside a launcher whose commit they ask Git; the copy is no checkout, and the children
+//   execute no production line in process. packages/sandbox/features/hosted-target.feature and
+//   delivery-target-upstream.feature judge the decisions in process (journal §510).
+// - features/repository/target-check-player: the command builds the sandbox of a check from its own process, whose canary
+//   is a file of this package. In the copy that file is in the folder of the run, which the profile `checker` hides, so
+//   srt cannot run it. What the player answers is judged in both by features/sandbox/checker.feature (journal §506).
 // - features/arch/guard: dependency-cruiser in a child process on zz-fixture-* files it writes into the tree; no
 //   production line in process. Workers that collide on those files made it fail: the configuration runs one worker
 //   (stryker.config.mjs), and the collision is what happened when it ran several and would happen again if raised.

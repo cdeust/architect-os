@@ -12,6 +12,7 @@ import { startAuthProxy } from '../../packages/sandbox/dist/src/auth-proxy.js';
 import { productionIssuers } from '../../tools/plan/dist/src/infrastructure/admission.js';
 import { settingsForLauncher } from '../../scripts/planning-launcher.mjs';
 import { approvedPlan } from '../steps/approved-plan.ts';
+import { misplaced, placeJob } from './hosted-build-context.mjs';
 
 const trial = process.argv[2];
 const step = 'clsx-set';
@@ -56,28 +57,10 @@ writeFileSync(
     },
   }),
 );
-Object.assign(process.env, {
-  GITHUB_EVENT_NAME: 'workflow_run',
-  GITHUB_EVENT_PATH: event,
-  GITHUB_REF: 'refs/heads/main',
-  GITHUB_REPOSITORY: repository,
-  GITHUB_WORKFLOW_REF: repository + '/.github/workflows/loop-stage.yml@refs/heads/main',
-  GITHUB_API_URL: 'https://api.github.com',
-  GITHUB_WORKSPACE: root,
-  GITHUB_SHA: trial === 'another launcher' ? execution : main,
-  STEP: step,
-  EXECUTION_SHA: execution,
-  BASE_SHA: base,
-  DEFINE_GROUNDING_SHA256:
-    trial === 'changed grounding'
-      ? hash('sha256', 'other')
-      : trial === 'missing grounding'
-        ? ''
-        : trial === 'legacy claim'
-          ? 'legacy'
-          : (define_grounding_sha256 ?? 'legacy'),
-  INTENT_SOURCE_SHA256: accepted_intent_v1.source_sha256,
-  INTENT_FEATURE_SHA256: accepted_intent_v1.feature_sha256,
+placeJob(trial, {
+  ...{ root, repository, event, step, main, execution, base },
+  grounding: define_grounding_sha256,
+  accepted: accepted_intent_v1,
 });
 
 // A squash per artifact. Proposal heads differ from their merge commits.
@@ -493,7 +476,7 @@ if (
     'Build started again',
     'delivery of another commit',
     'approval on another commit',
-    'another launcher',
+    ...misplaced,
     'replayed job',
     'wrong stage',
   ].includes(trial)

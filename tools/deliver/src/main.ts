@@ -1,23 +1,43 @@
 // The composition root of `npm run deliver` (docs/design/orchestration-fable-5-2.md §14): the one place that builds
 // objects. The entry `cli.ts` only hands it the process. Every dependency of the process is injected.
-import { readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
-import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
+import {
+  isStepName,
+  quoted,
+  readIntentFile,
+  loadIntentForm,
+  IntentFileRefusal,
+  SrtSandboxRunner,
+  srtOptions,
+} from '@architect-os/sandbox';
+import { hostedTarget, LAUNCHER_TARGET } from '@architect-os/sandbox/delivery-target';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
+import { targetCheckPlayer, type PlayTargetCheck } from '@architect-os/sandbox/target-checks';
 import { proposeIntent } from './application/propose-intent.js';
+import { checkUpstream, createUpstream, type CommitPorts } from './application/propose-upstream.js';
 import { fileURLToPath } from 'node:url';
 import { deliver, type Refusal } from './application/deliver.js';
-import type { DeliverConfig } from './domain/config.js';
+import { parseArguments, usage } from './domain/arguments.js';
 import type { Reason } from './domain/ports.js';
 import { httpsAddress } from './domain/requirements.js';
 import type { GateRequirement } from './domain/target.js';
-import { parseDeliverConfig } from './infrastructure/deliver-schema.js';
+import { HANDED_XDG_CONFIG_HOME, hostEnvironment, loadConfig } from './infrastructure/deliver-host.js';
 import { FileAdmissions } from './infrastructure/file-admissions.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
-import { closedGit, forgeToken, GitRepository } from './infrastructure/git-repository.js';
+import { GhPull } from './infrastructure/gh-pull.js';
+import { GitAssembly } from './infrastructure/git-assembly.js';
+import {
+  closedGit,
+  forgeToken,
+  GitRepository,
+  type TokenCredential,
+} from './infrastructure/git-repository.js';
+import { GitUpstream } from './infrastructure/git-upstream.js';
 import {
   BuildDeliveryRefusal,
   buildAttempt,
@@ -26,15 +46,23 @@ import {
   type RestoredBuild,
 } from './infrastructure/hosted-delivery.js';
 import { hostTarget } from './infrastructure/host-target.js';
-import { launcherTarget, type Launcher } from './infrastructure/launcher-target.js';
+import type { HostEnvironment } from './infrastructure/host-process.js';
+import { launcherTarget, type LoadedTarget, type Launcher } from './infrastructure/launcher-target.js';
 import { ProcessGate } from './infrastructure/process-gate.js';
 import { parseStepRecord } from './infrastructure/step-record.js';
 import { StreamProgress } from './infrastructure/stream-progress.js';
 import { TimerClock } from './infrastructure/timer-clock.js';
-
-function usage(): string {
-  return 'usage: deliver <name> [--until ci | --draft]';
-}
+import {
+  parseUpstreamArguments,
+  upstreamLine,
+  upstreamUsage,
+  type CheckArguments,
+  type CreateArguments,
+  type MergedBuild,
+  type UpstreamArguments,
+} from './infrastructure/upstream-arguments.js';
+import { mergedStep, type WorkedTarget } from './infrastructure/worked-target.js';
+import { WorktreeReplay, type Interruptions } from './infrastructure/worktree-replay.js';
 
 /** What the command needs from its process; every one of them is injected. */
 export interface DeliverDependencies {
@@ -63,66 +91,6 @@ export interface DeliverDependencies {
   readonly authorityRoot?: string;
 }
 
-export interface Arguments {
-  name: string;
-  until: 'end' | 'ci';
-  draft?: true;
-}
-
-/** One name, optional `--until ci` or `--draft` once. A draft is an entire delivery. */
-export function parseArguments(argv: readonly string[]): Arguments | undefined {
-  const rest = [...argv];
-  const at = rest.indexOf('--until');
-  let until: Arguments['until'] = 'end';
-  if (at !== -1) {
-    if (rest[at + 1] !== 'ci') return undefined;
-    rest.splice(at, 2);
-    until = 'ci';
-  }
-  const draftAt = rest.indexOf('--draft');
-  if (draftAt !== -1) {
-    if (until === 'ci') return undefined;
-    rest.splice(draftAt, 1);
-  }
-  const [name, ...others] = rest;
-  if (name === undefined || others.length > 0 || name.startsWith('-')) return undefined;
-  return { name, until, ...(draftAt === -1 ? {} : { draft: true }) };
-}
-
-/**
- * The variable by which the shell entry `./aos` hands over the XDG_CONFIG_HOME of its caller, `set:<value>` or `unset`,
- * before it gives its command the one of the run it admitted (docs/design/orchestration-fable-5-2.md §14, « Un seul
- * lieu d'écriture »): the identity of git and of the client of the forge is configured in the caller's.
- */
-export const HANDED_XDG_CONFIG_HOME = 'ARCHITECT_OS_HOST_XDG_CONFIG_HOME';
-
-/**
- * The environment from which git and the client of the forge take the names of the list: the one of the process when
- * nothing is handed over (a delivery started without `./aos`); else the same, with the XDG_CONFIG_HOME the caller of
- * `./aos` had, set, empty or absent as it was. None when what is handed over has neither form. The nested Gate separately receives its admitted paths and no forge identity.
- */
-export function hostEnvironment(
-  env: Readonly<Record<string, string | undefined>>,
-): Readonly<Record<string, string | undefined>> | undefined {
-  const handed = env[HANDED_XDG_CONFIG_HOME];
-  if (handed === undefined) return env;
-  const given: Record<string, string | undefined> = { ...env };
-  delete given['XDG_CONFIG_HOME'];
-  if (handed === 'unset') return given;
-  if (!handed.startsWith('set:')) return undefined;
-  return { ...given, XDG_CONFIG_HOME: handed.slice('set:'.length) };
-}
-
-function loadConfig(path: string): { ok: true; config: DeliverConfig } | { ok: false; reason: string } {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(String(readFileSync(path)));
-  } catch {
-    return { ok: false, reason: 'the descriptive file cannot be read' };
-  }
-  return parseDeliverConfig(raw);
-}
-
 function isLauncherTargetPath(launcher: Launcher, targetPath: string): boolean {
   try {
     return join(realpathSync(launcher.root), launcher.target) === targetPath;
@@ -130,6 +98,21 @@ function isLauncherTargetPath(launcher: Launcher, targetPath: string): boolean {
     // Missing launcher root cannot match any target path.
   }
   return false;
+}
+
+/** The description a hosted job delivers by, and which receipt names it: the launcher's own, or the one put beside it. */
+function hostedDescription(
+  { env, launcher, git }: DeliverDependencies,
+  worktree: string,
+  host: HostEnvironment,
+): { described: LoadedTarget; admitted: (path: string) => boolean } {
+  const { foreign, file } = hostedTarget(env);
+  return foreign
+    ? { described: hostTarget(file), admitted: (path) => path === realpathSync(file) }
+    : {
+        described: launcherTarget(launcher, worktree, git, host),
+        admitted: (path) => isLauncherTargetPath(launcher, path),
+      };
 }
 
 /** Internal composition for the protected job after restoreHostedBuild. No CLI switch chooses this authority. */
@@ -142,13 +125,13 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
   try {
     const loaded = loadConfig(deps.config);
     if (!loaded.ok || !hasAdmittedRun(env)) return refuse('BUILD_DELIVERY_CONTEXT_INVALID');
-    const build = buildAttempt(env, restored);
     const { worktree, approved_sha256 } = restored.admission;
     const host = { names: ['PATH'], env };
-    const described = launcherTarget(launcher, worktree, deps.git, host);
+    const { described, admitted } = hostedDescription(deps, worktree, host);
     if (!described.ok) return refuse('BUILD_DELIVERY_TARGET_INVALID');
     const { target, sha256 } = described;
     requireBuildTarget(target, env['GITHUB_REPOSITORY']);
+    const build = buildAttempt(env, restored, target);
     const admissions = new FileAdmissions(worktree, launcher.root, deps.authorityRoot);
 
     const client = (name: string) =>
@@ -172,7 +155,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
         // This job can only read Actions. A person starts the trial again when it had no machine (journal 494).
         rerunFailed: () => undefined,
       },
-      gate: { destination: build.destination },
+      gate: { destination: build.stage.commit },
       clock: new TimerClock(deps.setTimer),
       log: new FileLog(loaded.config.log, env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress: new StreamProgress(deps.stderr),
@@ -183,7 +166,7 @@ export async function runHostedDelivery(deps: DeliverDependencies, restored: Res
           if (
             receipt?.worktree.commit !== restored.result.parent ||
             receipt.target.sha256 !== sha256 ||
-            !isLauncherTargetPath(launcher, receipt.target.path)
+            !admitted(receipt.target.path)
           )
             return undefined;
           return receipt;
@@ -327,6 +310,98 @@ function runIntent(deps: DeliverDependencies, refuse: (reason: string) => number
   }
 }
 
+/** What the two acts of upstream-branch.yml need from their process (docs/design/journal/506.md). */
+export interface UpstreamDependencies extends Pick<
+  DeliverDependencies,
+  'argv' | 'cwd' | 'env' | 'stdout' | 'stderr' | 'git' | 'gh'
+> {
+  /** The interruptions that end a replayed check. */
+  readonly signals: Interruptions;
+  /** Plays, in a worktree, a check of the target: under the sandbox of the steps. */
+  readonly player: (worktree: string) => PlayTargetCheck;
+  readonly appendText: (path: string, text: string) => void;
+}
+
+/** Prepares the branch for a maintainer: 0 done, 1 refused by name, 2 refused before any act, 3 a port threw. */
+export async function runUpstream(deps: UpstreamDependencies): Promise<number> {
+  const { env, stdout, stderr } = deps;
+  const refuse = (reason: string): number => {
+    stderr.write(`architect-os deliver: ${reason}\n`);
+    return 2;
+  };
+  const asked = parseUpstreamArguments(deps.argv.slice(1));
+  if (asked === undefined) return refuse(upstreamUsage());
+  const act = upstreamAct(deps, asked, forgeToken({ names: ['GH_TOKEN', 'GITHUB_TOKEN'], env }));
+  if (typeof act === 'string') return refuse(act);
+  try {
+    const result = await act();
+    stdout.write(`${quoted(result)}\n`);
+    const line = upstreamLine(result);
+    if (env['GITHUB_STEP_SUMMARY']) deps.appendText(env['GITHUB_STEP_SUMMARY'], `${asked.act}: ${line}\n`);
+    if ('reason' in result) {
+      stderr.write(`stopped: ${line}\n`);
+      return 1;
+    }
+    if (env['GITHUB_OUTPUT'] && 'base' in result)
+      deps.appendText(env['GITHUB_OUTPUT'], `base=${result.base}\ncommit=${result.commit}\n`);
+    return 0;
+  } catch (error) {
+    stderr.write(`architect-os deliver: ${(error as Error).message}\n`);
+    return 3;
+  }
+}
+
+/** The act that was asked, or why it cannot start with this token, or without one. */
+function upstreamAct(deps: UpstreamDependencies, asked: UpstreamArguments, token: string | undefined) {
+  if (asked.act === 'check')
+    // The sandbox of macOS lets a check read the environment every process of the account was started with.
+    return token === undefined
+      ? () => checkAct(deps, asked)
+      : 'GH_TOKEN or GITHUB_TOKEN is set, and the code of the project that the checks play could read it';
+  return token === undefined
+    ? 'the host gives no GH_TOKEN nor GITHUB_TOKEN'
+    : () => createAct(deps, asked, token);
+}
+
+function checkAct(deps: UpstreamDependencies, asked: CheckArguments) {
+  const { git, stderr, signals } = deps;
+  const { worktree, target, step } = readMerge(deps, asked);
+  const temp = deps.env['RUNNER_TEMP'] ?? tmpdir();
+  const player = deps.player(worktree);
+  const replay = new WorktreeReplay(worktree, git, player, stderr, signals, target.prepare, temp);
+  return checkUpstream(step, target, { ...upstreamPorts(deps, worktree, target), replay });
+}
+
+function createAct(deps: UpstreamDependencies, asked: CreateArguments, token: string) {
+  const { worktree, target, step } = readMerge(deps, asked);
+  const host = { names: ['PATH', 'GH_TOKEN', 'GITHUB_TOKEN'], env: deps.env };
+  const pull = new GhPull(target.repository, asked.pull, deps.gh, worktree, host);
+  const credential = { token, address: httpsAddress(target.repository) };
+  const ports = { ...upstreamPorts(deps, worktree, target, credential), pull, quote: quoted };
+  return createUpstream(step, asked, target, ports);
+}
+
+function readMerge({ env, git, cwd }: UpstreamDependencies, asked: MergedBuild) {
+  const worktree = env['INIT_CWD'] ?? cwd;
+  const files = new GitRepository(worktree, undefined, git, { names: ['PATH'], env });
+  return { worktree, ...mergedStep(files, asked, loadIntentForm()) };
+}
+
+/** The two repositories: the one of the maintainer is read without a credential, by an adapter that cannot write. */
+function upstreamPorts(
+  { env, git }: UpstreamDependencies,
+  worktree: string,
+  { remote, upstream }: WorkedTarget,
+  credential?: TokenCredential,
+): CommitPorts {
+  const host = { names: ['PATH'], env };
+  return {
+    assembly: new GitAssembly(worktree, git),
+    upstream: new GitUpstream(worktree, httpsAddress(upstream.repository), upstream.branch, git, host),
+    target: new GitRepository(worktree, remote, git, host, credential),
+  };
+}
+
 /** The process, as far as the command reads it. */
 export interface DeliverProcess {
   readonly argv: readonly string[];
@@ -334,6 +409,21 @@ export interface DeliverProcess {
   readonly stdout: { write(text: string): unknown };
   readonly stderr: { write(text: string): unknown };
   cwd(): string;
+}
+
+/** The process, as far as the acts of upstream-branch.yml read it besides. */
+export interface UpstreamProcess extends DeliverProcess, Interruptions {
+  readonly execPath: string;
+}
+
+export function upstreamDependencies(proc: UpstreamProcess): UpstreamDependencies {
+  const { argv, cwd, env, stdout, stderr, git, gh } = deliverDependencies(proc);
+  return {
+    ...{ argv, cwd, env, stdout, stderr, git, gh },
+    signals: proc,
+    player: (worktree) => targetCheckPlayer(new SrtSandboxRunner(srtOptions(proc, {})), worktree),
+    appendText: (path, text) => appendFileSync(path, text),
+  };
 }
 
 /**
@@ -353,7 +443,13 @@ export function deliverDependencies(proc: DeliverProcess): DeliverDependencies {
     config: fileURLToPath(new URL('../deliver.json', import.meta.url)),
     launcher: {
       root: fileURLToPath(new URL('../../../', import.meta.url)),
-      target: 'tools/deliver/targets/architect-os.json',
+      target: LAUNCHER_TARGET,
     },
   };
 }
+
+/** The command of a process, by its arguments: a delivery, or an act of upstream-branch.yml. */
+export const runCommand = (proc: UpstreamProcess): Promise<number> =>
+  proc.argv[2] === '--upstream'
+    ? runUpstream(upstreamDependencies(proc))
+    : runDeliver(deliverDependencies(proc));

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LAUNCHER_REPOSITORY, STAGE_WORKFLOW } from '@architect-os/sandbox/delivery-target';
 import { effectiveJobs } from '../domain/attempts.js';
 import type { CiRun, Forge, PullRequestRequest, PullRequestResult, RerunAnswer } from '../domain/ports.js';
 import {
@@ -19,6 +20,16 @@ import { closedEnvironment, runToEnd, type HostEnvironment } from './host-proces
 
 /** source: the annotation of job 162191646971 of cdeust/architect-os, 29 December 2026 (docs/design/journal/494.md). */
 const NO_MACHINE = 'The job was not acquired by Runner of type hosted';
+
+/** The run of the stage workflow that built what a hosted job delivers. */
+export interface StageRun {
+  readonly run: number;
+  readonly attempt: number;
+  /** The commit of the default branch the run started from, and that branch. */
+  readonly commit: string;
+  readonly branch: string;
+  readonly provider?: 'openai';
+}
 
 /**
  * `Forge` over the GitHub client: every call is `<program> <prefix…> api <arguments>`, started without a shell in
@@ -65,16 +76,11 @@ export class GhForge implements Forge {
    * that passed before it. No other attempt is read. Throws when it is not proven; 'unanswered' proves nothing, and the
    * question can be asked again.
    */
-  verifyBuildJobs(
-    run: number,
-    attempt: number,
-    destination: string,
-    provider?: 'openai',
-  ): 'unanswered' | undefined {
-    return orSilence(() => this.provenBuildJobs(run, attempt, destination, provider));
+  verifyBuildJobs(stage: StageRun): 'unanswered' | undefined {
+    return orSilence(() => this.provenBuildJobs(stage));
   }
 
-  private provenBuildJobs(run: number, attempt: number, destination: string, provider?: 'openai'): undefined {
+  private provenBuildJobs({ run, attempt, commit, branch, provider }: StageRun): undefined {
     const path = `repos/${this.repository}/actions/runs/${run}`;
     this.read(
       'run',
@@ -82,10 +88,10 @@ export class GhForge implements Forge {
       z.object({
         id: z.literal(run),
         run_attempt: z.literal(attempt),
-        head_sha: z.literal(destination),
-        head_branch: z.literal('main'),
+        head_sha: z.literal(commit),
+        head_branch: z.literal(branch),
         event: z.literal('workflow_run'),
-        path: z.literal('.github/workflows/loop-stage.yml'),
+        path: z.literal(STAGE_WORKFLOW),
         status: z.literal('in_progress'),
       }),
     );
@@ -104,12 +110,14 @@ export class GhForge implements Forge {
     const proof = z.object({
       run_id: z.literal(run),
       run_attempt: z.literal(attempt),
-      head_sha: z.literal(destination),
+      head_sha: z.literal(commit),
       status: z.literal('completed'),
       conclusion: z.literal('success'),
     });
-    const claude = 'loop / build';
-    const openai = 'loop / build openai';
+    // GitHub names a job of a called workflow after the job that calls it, `loop` in a target.
+    const caller = this.repository === LAUNCHER_REPOSITORY ? '' : 'loop / ';
+    const claude = caller + 'loop / build';
+    const openai = caller + 'loop / build openai';
     const selected = provider === 'openai' ? openai : claude;
     // Historical Claude attempts had no sibling. When present it must be the one skipped
     // job of this attempt. An OpenAI attempt always has a Claude sibling.

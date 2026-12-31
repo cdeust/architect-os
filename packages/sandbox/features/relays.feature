@@ -30,3 +30,14 @@ Feature: every text of a model or of a target reaches another model's brief thro
 
   Scenario: a fact whose file name hides a character no one sees is refused, as any path the host cannot show
     Then a fact on the file "src/a️.ts" is refused with "chemin refusé"
+
+  Scenario Outline: an order to the runner of a job, <where>, is shown and orders nothing
+    The log of a job obeys `##[command]` anywhere in a line, and `::command::` where the line starts.
+    Then the text "<text>" is relayed as '<line>', which reads back into it
+
+    Examples:
+      | where                      | text                  | line                            |
+      | in a line                  | a ##[add-mask]b       | "a ##\u005badd-mask]b"          |
+      | at the start of a line     | ##[group]::x::        | "##\u005bgroup]::x::"           |
+      | after another sign         | ###[a] #[b] [c] ##d[  | "###\u005ba] #[b] [c] ##d["     |
+      | twice                      | ##[a]##[b]            | "##\u005ba]##\u005bb]"          |

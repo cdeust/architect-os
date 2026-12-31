@@ -11,12 +11,14 @@ import { unseenCharacters } from '@architect-os/contracts';
  * personne ne voit pas tel qu'il est écrit, la classe unique du contrat (`unseenCharacters`, journal §282) : contrôles C1,
  * format, séparateurs, usage privé, non assignés, sélecteurs de variante et autres caractères ignorables, Braille vide.
  * Chacun est réécrit en `\uXXXX`, une paire de substitution pour un caractère hors du plan de base : le JSON reste
- * valide et se relit en la valeur, et la donnée est montrée, jamais refusée. `space` indente le JSON comme
- * `JSON.stringify` ; ses sauts de ligne sont alors ceux de la mise en forme, jamais ceux de la valeur.
+ * valide et se relit en la valeur, et la donnée est montrée, jamais refusée. Le crochet de `##[` l'est aussi : le journal
+ * d'un job GitHub y lit un ordre au runner où qu'il soit dans la ligne, alors que `::` n'en est un qu'au début.
+ * source: https://github.com/actions/runner/blob/main/src/Runner.Common/ActionCommand.cs
+ * `space` indente le JSON comme `JSON.stringify` ; ses sauts de ligne sont alors ceux de la mise en forme, jamais ceux de la valeur.
  */
 export function quoted(value: unknown, space?: number): string {
   return JSON.stringify(value, null, space).replace(
-    new RegExp('`|' + unseenCharacters().source, 'gu'),
+    new RegExp('`|(?<=##)\\[|' + unseenCharacters().source, 'gu'),
     (character) =>
       character === '\n'
         ? character

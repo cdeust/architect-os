@@ -10,12 +10,14 @@ import { ROOT, Then } from './helpers.js';
 import {
   assertSpecJob,
   assertSpecDelivery,
+  launcherSetup,
   openaiSandbox,
   openaiVariables,
-  trustedSetup,
+  placeTarget,
   type Job,
 } from './loop-jobs.js';
-import { assertBuildCaller, assertBuildJob } from './build-jobs.js';
+import { ENTRY_BREAKS, STAGE_BREAKS } from './loop-workflow-breaks.js';
+import { assertBuildCaller, assertBuildJob, assertPrepareJob } from './build-jobs.js';
 
 interface Workflow {
   name?: string;
@@ -41,6 +43,7 @@ function assertEntry(text: string): void {
   const jobs = Object.values(doc.jobs);
   assert.equal(jobs.length, 1, 'the entry has more than one job');
   assert.equal(jobs[0]!.permissions, undefined, 'the job of the entry holds a permission');
+  assert.ok(!('timeout-minutes' in jobs[0]!), 'the entry sets a limit of time');
   for (const step of jobs[0]!.steps ?? []) assert.equal(step.uses, undefined, 'the entry uses an action');
 }
 
@@ -56,13 +59,27 @@ function assertStage(text: string, entry: string): void {
         types: ['completed'],
         branches: ['step/**'],
       },
+      // Another repository calls the same jobs, and names the frozen commit it calls (journal 510).
+      workflow_call: {
+        inputs: {
+          launcher: {
+            description: 'The commit of this repository the caller names after the @',
+            type: 'string',
+            required: true,
+          },
+        },
+        secrets: {
+          CLAUDE_CODE_OAUTH_TOKEN: { required: true },
+          AOS_DELIVERY_APP_PRIVATE_KEY: { required: true },
+        },
+      },
     },
     'the stage waits for another run',
   );
   // Forbid workflow-level environment variables, including credentials inherited by both providers.
   assert.deepEqual(Object.keys(doc).sort(), ['concurrency', 'jobs', 'name', 'on', 'permissions', 'run-name']);
   assert.deepEqual(doc.permissions, {}, 'the stage grants a permission to every job');
-  assert.ok(!/pull_request_target|download-artifact/.test(text), 'the stage names what it must not');
+  assert.ok(!/pull_request_target/.test(text), 'the stage names what it must not');
   assert.deepEqual(Object.keys(doc.jobs).sort(), [
     'build',
     'build-openai',
@@ -71,6 +88,7 @@ function assertStage(text: string, entry: string): void {
     'deliver-spec',
     'generate-openai',
     'generate-spec',
+    'prepare',
   ]);
   assert.equal(
     doc['run-name'],
@@ -87,6 +105,7 @@ function assertStage(text: string, entry: string): void {
     ['build-openai']: buildOpenAI,
     ['deliver-spec']: deliver,
     build,
+    prepare,
     ['deliver-build']: publish,
     ...other
   } = doc.jobs;
@@ -94,6 +113,7 @@ function assertStage(text: string, entry: string): void {
   assertSpecJob(generateOpenAI!, true);
   assertBuildJob(buildOpenAI, true);
   assertSpecDelivery(deliver!);
+  assertPrepareJob(prepare);
   assertBuildJob(build);
   assertBuildCaller(publish);
   assert.ok(!/\bsecrets\.|id-token/.test(JSON.stringify({ ...doc, jobs: other })));
@@ -115,14 +135,15 @@ function assertStage(text: string, entry: string): void {
     outputs: job.outputs,
   });
   assert.deepEqual(steps.slice(0, -5), [
-    { ...trustedSetup[0], name: 'Checkout the default branch' },
-    trustedSetup[1],
-    { ...trustedSetup[2], name: 'Setup Node.js' },
-    { ...trustedSetup[3], name: 'Install (lockfile, scripts disabled)' },
+    { ...launcherSetup[0], name: 'Checkout the default branch' },
+    launcherSetup[1],
+    { ...launcherSetup[2], name: 'Setup Node.js' },
+    { ...launcherSetup[3], name: 'Install (lockfile, scripts disabled)' },
     {
       name: 'Build the loop and its workspace dependencies',
       run: './aos -- npm exec --no -- tsc -b tools/loop tools/deliver tools/define tools/plan',
     },
+    placeTarget,
     {
       name: 'Decide the stage of the head and publish it',
       id: 'decision',
@@ -212,236 +233,6 @@ Then('the loop accepts the step entry alone and gives the subscription to its tw
   assertEntry(committed(ENTRY));
   assertStage(committed(STAGE), committed(ENTRY));
 });
-
-const at = (text: string, find: string, replace: string): string => {
-  assert.ok(text.includes(find), `the committed workflow no longer holds ${JSON.stringify(find)}`);
-  return text.replace(find, replace);
-};
-
-const ENTRY_BREAKS: Record<string, (yaml: string) => string> = {
-  'with a permission': (yaml) => at(yaml, 'permissions: {}\n', 'permissions:\n  contents: write\n'),
-  'that names a secret': (yaml) =>
-    at(yaml, "        run: 'true'\n", '        run: echo ${{ secrets.GITHUB_TOKEN }}\n'),
-  'with a checkout': (yaml) =>
-    at(
-      yaml,
-      "        run: 'true'\n",
-      "        run: 'true'\n      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803\n",
-    ),
-  'that cancels an entry': (yaml) =>
-    at(
-      yaml,
-      'permissions: {}\n',
-      'permissions: {}\n\nconcurrency:\n  group: loop-entry\n  cancel-in-progress: true\n',
-    ),
-  'in a concurrency group': (yaml) =>
-    at(yaml, 'permissions: {}\n', 'permissions: {}\n\nconcurrency: loop-entry-${{ github.ref }}\n'),
-  'on every branch': (yaml) => at(yaml, "    branches: ['step/**']\n", "    branches: ['**']\n"),
-  'on a pull request target': (yaml) => at(yaml, 'on:\n  push:\n', 'on:\n  pull_request_target:\n'),
-};
-
-// Exercise the exact job. Similar fields may also occur on the other provider's runner.
-function inJob(yaml: string, id: string, find: string, replace: string) {
-  const match = '\n  ' + id + ':\n';
-  const start = yaml.indexOf(match);
-  assert.notEqual(start, -1, id);
-  const rest = yaml.slice(start + match.length);
-  const end = rest.search(/\n  [a-z-]+:\n/);
-  const job = end < 0 ? rest : rest.slice(0, end);
-  return yaml.slice(0, start) + match + at(job, find, replace) + rest.slice(job.length);
-}
-
-const STAGE_BREAKS: Record<string, (yaml: string) => string> = {
-  'with a shared OpenAI key': (yaml) =>
-    at(yaml, 'permissions: {}', 'permissions: {}\nenv:\n  OPENAI_API_KEY: ${{ vars.OPENAI_API_KEY }}'),
-  'whose decision ignores the entry on failure': (yaml) =>
-    at(yaml, "github.event.workflow_run.conclusion == 'success'", 'true'),
-  'whose decision loads an untrusted action': (yaml) =>
-    inJob(yaml, 'decide', 'actions/setup-node@', 'untrusted/setup-node@'),
-  'whose decision disables the global namespace policy for OpenAI': (yaml) =>
-    inJob(yaml, 'decide', openaiSandbox, 'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0'),
-  'whose decision treats an unknown provider as Claude': (yaml) =>
-    inJob(yaml, 'decide', '  anthropic)', '  anthropic|other)'),
-  'whose decision substitutes Claude for the selected provider': (yaml) =>
-    inJob(
-      yaml,
-      'decide',
-      'AOS_STAGE_PROVIDER: ${{ steps.decision.outputs.provider }}',
-      'AOS_STAGE_PROVIDER: anthropic',
-    ),
-  'whose decision exposes the account to every step': (yaml) =>
-    inJob(
-      yaml,
-      'decide',
-      '    outputs:',
-      '    env:\n      ID: ${{ vars.AOS_OPENAI_SERVICE_ACCOUNT_ID }}\n    outputs:',
-    ),
-  'whose OpenAI Spec takes a Claude secret': (yaml) =>
-    inJob(
-      yaml,
-      'generate-openai',
-      'AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}',
-      'CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
-    ),
-  'whose OpenAI Build takes a stored key': (yaml) =>
-    inJob(
-      yaml,
-      'build-openai',
-      'AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}',
-      'OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}',
-    ),
-  'whose OpenAI Spec can run for another provider': (yaml) =>
-    inJob(yaml, 'generate-openai', "needs.decide.outputs.provider == 'openai'", 'true'),
-  'whose OpenAI Build weakens main': (yaml) =>
-    inJob(yaml, 'build-openai', "github.ref == 'refs/heads/main'", 'true'),
-  'whose OpenAI Spec lacks the protected environment': (yaml) =>
-    inJob(yaml, 'generate-openai', 'environment: openai-bot', 'environment: another'),
-  'whose OpenAI Build has no identity': (yaml) =>
-    inJob(yaml, 'build-openai', 'id-token: write', 'id-token: none'),
-  'whose OpenAI Build weakens the global namespace policy': (yaml) =>
-    inJob(
-      yaml,
-      'build-openai',
-      './aos -- sh tools/runtime/check-openai-sandbox.sh',
-      'sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
-    ),
-  'whose OpenAI Build uses the head checkout': (yaml) =>
-    inJob(
-      yaml,
-      'build-openai',
-      "ref: '${{ github.sha }}'",
-      "ref: '${{ github.event.workflow_run.head_sha }}'",
-    ),
-  'whose OpenAI Build takes the wrong account': (yaml) =>
-    inJob(yaml, 'build-openai', 'vars.AOS_OPENAI_SERVICE_ACCOUNT_ID', 'vars.AOS_OPENAI_IDENTITY_PROVIDER_ID'),
-  'whose OpenAI Spec lacks a trusted attempt': (yaml) =>
-    inJob(yaml, 'generate-openai', 'needs.decide.outputs.stage_attempt == github.run_attempt', 'true'),
-  'whose OpenAI Spec can restore a cache': (yaml) =>
-    inJob(yaml, 'generate-openai', 'package-manager-cache: false', 'package-manager-cache: true'),
-  'whose OpenAI Build runner can publish': (yaml) =>
-    inJob(yaml, 'build-openai', 'pull-requests: read', 'pull-requests: write'),
-  'that publishes a failed OpenAI Build': (yaml) =>
-    inJob(yaml, 'deliver-build', "needs.build-openai.result == 'success'", 'true'),
-  'that publishes both Spec producers': (yaml) =>
-    inJob(
-      yaml,
-      'deliver-spec',
-      "needs.generate-spec.result == 'skipped'",
-      "needs.generate-spec.result == 'success'",
-    ),
-  'that substitutes a Claude digest for OpenAI': (yaml) =>
-    inJob(
-      yaml,
-      'deliver-spec',
-      'needs.generate-openai.outputs.files_sha256',
-      'needs.generate-spec.outputs.files_sha256',
-    ),
-  'that substitutes a Claude artifact for OpenAI': (yaml) =>
-    inJob(yaml, 'deliver-build', 'needs.build-openai.outputs.artifact_id', 'needs.build.outputs.artifact_id'),
-  'whose reservation checks the wrong OpenAI identity': (yaml) =>
-    inJob(yaml, 'decide', 'vars.AOS_OPENAI_IDENTITY_PROVIDER_ID', 'vars.AOS_OPENAI_SERVICE_ACCOUNT_ID'),
-  'whose reservation requests an identity token': (yaml) =>
-    inJob(yaml, 'decide', '      checks: write', '      checks: write\n      id-token: write'),
-  'whose reservation lacks the grant declaration': (yaml) =>
-    inJob(yaml, 'decide', 'AOS_OPENAI_GRANT: ${{ vars.AOS_OPENAI_GRANT }}', 'AOS_OPENAI_GRANT: unchecked'),
-  'that publishes an unverified Build': (yaml) => at(yaml, "needs.build.result == 'success'", 'true'),
-  'that reuses a Build attempt': (yaml) =>
-    at(yaml, 'needs.decide.outputs.stage_attempt == github.run_attempt', 'true'),
-  'that skips the delivery of a Build started again': (yaml) =>
-    inJob(
-      yaml,
-      'deliver-build',
-      'needs.decide.outputs.base_sha == github.sha',
-      'needs.decide.outputs.base_sha == github.sha && needs.decide.outputs.stage_attempt == github.run_attempt',
-    ),
-  'that uploads the whole Build workspace': (yaml) => at(yaml, '/candidate/', '/'),
-  'whose refused Build is not kept': (yaml) =>
-    at(yaml, '          path: ${{ runner.temp }}/refused-build/\n', ''),
-  'whose Build has the whole time of its job': (yaml) => at(yaml, '        timeout-minutes: 350\n', ''),
-  'whose Build is not kept when its run is cancelled': (yaml) =>
-    at(yaml, '        if: failure() || cancelled()\n', '        if: failure()\n'),
-  'that selects a different Build workflow': (yaml) =>
-    at(yaml, 'workflows/build-delivery.yml', 'workflows/other.yml'),
-  'without the occupancy check': (yaml) => at(yaml, 'scripts/check-spec-base.mjs', 'scripts/other.mjs'),
-  'without the reservation': (yaml) => at(yaml, 'scripts/spec-attempt.mjs', 'scripts/other.mjs'),
-  'with a substituted graph': (yaml) =>
-    at(yaml, 'needs.decide.outputs.define_grounding_sha256', 'needs.decide.outputs.intent_feature_sha256'),
-  'with an unpinned reader': (yaml) => at(yaml, 'tools/runtime/provision-codebase.sh', 'other.sh'),
-  'with a recycled attempt': (yaml) => at(yaml, 'needs.decide.outputs.stage_attempt', 'github.run_attempt'),
-  'without producer verification': (yaml) => at(yaml, 'scripts/provision-spec.mjs', 'scripts/other.mjs'),
-  'whose generation is outside the environment of the subscription': (yaml) =>
-    at(yaml, '    environment: claude-bot\n', ''),
-  'whose build is outside the environment of the subscription': (yaml) => {
-    const build = yaml.indexOf('\n  build:\n');
-    assert.notEqual(build, -1, 'the committed workflow no longer has the job build');
-    return yaml.slice(0, build) + at(yaml.slice(build), '    environment: claude-bot\n', '');
-  },
-  'whose decision holds the subscription': (yaml) =>
-    at(
-      yaml,
-      '          GITHUB_TOKEN: ${{ github.token }}',
-      '          GITHUB_TOKEN: ${{ github.token }}\n          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}',
-    ),
-  'whose generation asks for an identity token': (yaml) =>
-    at(
-      yaml,
-      '    timeout-minutes: 360\n    permissions:\n',
-      '    timeout-minutes: 360\n    permissions:\n      id-token: write\n',
-    ),
-  'whose generation has no sandbox for its sessions': (yaml) =>
-    at(yaml, '      - name: Provision the sandbox of the sessions\n', '      - name: Another step\n'),
-  'with a moving generation head': (yaml) =>
-    at(yaml, 'EXECUTION_SHA: ${{ needs.decide.outputs.execution_sha }}', 'EXECUTION_SHA: ${{ github.sha }}'),
-  'with a different artifact': (yaml) => at(yaml, 'needs.generate-spec.outputs.artifact_id', 'github.run_id'),
-  'without a verified file digest': (yaml) =>
-    at(yaml, 'needs.generate-spec.outputs.files_sha256', 'github.sha'),
-  'with the app key during generation': (yaml) =>
-    at(
-      yaml,
-      '          INTENT_SOURCE_SHA256:',
-      '          KEY: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}\n          INTENT_SOURCE_SHA256:',
-    ),
-  'without its workspace build': (yaml) =>
-    at(yaml, './aos -- npm exec --no -- tsc -b tools/loop', './aos -- npm --version'),
-  'that exports the reporting head': (yaml) =>
-    at(yaml, 'steps.decision.outputs.execution_sha', 'github.event.workflow_run.head_sha'),
-  'that replaces the original base': (yaml) => at(yaml, 'steps.decision.outputs.base_sha', 'github.sha'),
-  'that exports the unparsed branch': (yaml) =>
-    at(yaml, 'steps.decision.outputs.step_name', 'github.event.workflow_run.head_branch'),
-  'that confuses the two digests': (yaml) =>
-    at(yaml, 'steps.decision.outputs.intent_feature_sha256', 'steps.decision.outputs.intent_source_sha256'),
-  'that disconnects the decision': (yaml) => at(yaml, 'id: decision', 'id: other'),
-  'that writes the contents': (yaml) => at(yaml, '      contents: read #', '      contents: write #'),
-  'that writes the pull requests': (yaml) =>
-    at(yaml, '      pull-requests: read #', '      pull-requests: write #'),
-  'that asks for an identity token': (yaml) =>
-    at(yaml, '      checks: write #', '      id-token: write\n      checks: write #'),
-  'that names a secret': (yaml) =>
-    at(
-      yaml,
-      '          GITHUB_TOKEN: ${{ github.token }}',
-      '          GITHUB_TOKEN: ${{ secrets.LOOP_TOKEN }}',
-    ),
-  'that checks out the head': (yaml) =>
-    at(yaml, '          ref: ${{ github.sha }}', '          ref: ${{ github.event.workflow_run.head_sha }}'),
-  'that keeps the credentials': (yaml) =>
-    at(yaml, '          persist-credentials: false', '          persist-credentials: true'),
-  'that runs another command': (yaml) =>
-    at(yaml, 'npm run --silent loop -- decide', 'npm run --silent loop -- decide && bash steps.sh'),
-  'without the guard of the repository': (yaml) =>
-    at(yaml, '      && github.event.workflow_run.head_repository.full_name == github.repository\n', ''),
-  'without the guard of the push': (yaml) =>
-    at(yaml, "      github.event.workflow_run.event == 'push'\n      && ", '      '),
-  'waiting for another workflow': (yaml) =>
-    at(yaml, '    workflows: [Loop entry]', '    workflows: [Loop entry, Claude review request]'),
-  'on a run of main': (yaml) => at(yaml, "    branches: ['step/**']", "    branches: [main, 'step/**']"),
-  'that groups two branches': (yaml) =>
-    at(yaml, '-${{ github.event.workflow_run.head_branch }}\n  cancel', '\n  cancel'),
-  'that cancels a running stage': (yaml) => at(yaml, 'cancel-in-progress: false', 'cancel-in-progress: true'),
-  'that hides main from history': (yaml) => at(yaml, 'run-name: Loop stage', 'run-name: Loop'),
-  'with an undecided stage': (yaml) =>
-    at(yaml, "(needs.decide.outputs.stage == 'spec' || needs.decide.outputs.stage == 'plan')", 'true'),
-};
 
 Then('a copy of the entry of the loop {} is refused', function (kind: string) {
   const breakIt = ENTRY_BREAKS[kind];

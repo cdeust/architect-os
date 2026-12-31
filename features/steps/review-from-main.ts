@@ -15,13 +15,23 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { DataTable } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
 import { answersOf } from './model-answer.js';
 import { BANDS_BREAKS, checkBandsCaller } from './bands-caller.js';
 import { SCAN_BREAKS, SCAN_CHECKS, SCAN_PUBLISH, SCAN_REPORT } from './scan-caller.js';
-import { openaiVariables } from './loop-jobs.js';
+import {
+  applicationPresent,
+  callerIs,
+  deliveryGuard,
+  launcherCheckout,
+  launcherSetup,
+  openaiVariables,
+  ownRepository,
+  placeTarget,
+} from './loop-jobs.js';
 import { assertBuildCaller, assertBuildDelivery, assertOpenAIQualification } from './build-jobs.js';
 import {
   type ReviewResolver,
@@ -50,6 +60,8 @@ const DEFAULT_BRANCH_EVENTS = ['issue_comment', 'issues', 'schedule', 'workflow_
  */
 const SUBSCRIPTION = 'CLAUDE_CODE_OAUTH_TOKEN';
 const MODEL_ENVIRONMENT = 'claude-bot';
+/** Another repository calls it from its own default branch (docs/design/journal/510.md): this one still starts it by a run alone. */
+const LOOP_STAGE = 'loop-stage.yml';
 const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
   'bands.yml': { on: ['schedule', 'workflow_dispatch'], jobs: ['diagnose'] },
   'claude-review.yml': { on: ['workflow_run'], jobs: ['review'] },
@@ -57,7 +69,7 @@ const MODEL_JOBS: Record<string, { on: string[]; jobs: string[] }> = {
   'claude.yml': { on: ['issue_comment', 'issues'], jobs: ['claude'] },
   'codebase-scan-part.yml': { on: ['workflow_call'], jobs: ['scan'] },
   'codebase-scan-report.yml': { on: ['workflow_call'], jobs: ['validate'] },
-  'loop-stage.yml': { on: ['workflow_run'], jobs: ['build', 'generate-spec'] },
+  [LOOP_STAGE]: { on: ['workflow_call', 'workflow_run'], jobs: ['build', 'generate-spec'] },
 };
 /** Claude may take the subscription only. OpenAI may take no stored credential or exported session. */
 const STORED_CREDENTIAL =
@@ -68,7 +80,7 @@ const RULE_IDENTIFIER = /^[A-Z][A-Z_]*(?:FEDERATION_RULE|ORGANIZATION|SERVICE_AC
 const BROKER = 'broker-live.yml';
 const QUALIFICATION = 'openai-qualification.yml';
 const OPENAI_JOBS: Record<string, string[]> = {
-  'loop-stage.yml': ['build-openai', 'generate-openai'],
+  [LOOP_STAGE]: ['build-openai', 'generate-openai'],
   [QUALIFICATION]: ['qualify'],
 };
 /** The @claude bot: its action follows the guard of the base of the pull request (docs/design/journal/211.md). */
@@ -392,14 +404,14 @@ function assertVerdictKey(file: string, doc: Workflow): void {
 }
 
 const PREPARE = [
-  MAIN,
+  deliveryGuard,
   "&& ((github.event_name == 'workflow_dispatch'",
-  "&& github.workflow_ref == 'cdeust/architect-os/.github/workflows/intent-delivery.yml@refs/heads/main'",
+  '&& ' + callerIs('intent-delivery.yml'),
   '&& github.actor == github.repository_owner && github.triggering_actor == github.repository_owner',
   "&& github.event.inputs.step == inputs.step && inputs.stage == '' && inputs.execution_sha == '' && inputs.artifact_id == '' && inputs.files_sha256 == '')",
   "|| (github.event_name == 'workflow_run'",
   "&& (inputs.stage == '' || inputs.stage == 'spec' || inputs.stage == 'plan')",
-  "&& github.workflow_ref == 'cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'",
+  '&& ' + callerIs('loop-stage.yml'),
   "&& github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'",
   "&& github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository",
   "&& github.event.workflow_run.head_branch == format('step/{0}', inputs.step)))",
@@ -514,6 +526,13 @@ const PULL_REQUEST_PUBLISHER = [
 
 // The loop may only forward this key to the local delivery workflow. Other jobs still see rule IDs alone.
 function checkSpecCaller(doc: Workflow): void {
+  // What another repository hands over, by name: its own two secrets, and no other.
+  const call = doc.on['workflow_call'] as { secrets?: unknown };
+  assert.deepEqual(call.secrets, {
+    [SUBSCRIPTION]: { required: true },
+    [DELIVERY_KEY]: { required: true },
+  });
+  delete call.secrets;
   const build = doc.jobs['deliver-build'];
   assertBuildCaller(build);
   delete build!.secrets;
@@ -526,7 +545,7 @@ function checkSpecCaller(doc: Workflow): void {
 }
 
 function preparation(job?: Job) {
-  const metadata = job?.steps?.[6]?.run;
+  const metadata = job?.steps?.[7]?.run;
   assert.ok(metadata && !metadata.includes('${{'));
   const reviewed = "github.event_name == 'workflow_run'";
   const decision = { STEP: '${{ inputs.step }}', EXECUTION_SHA: '${{ inputs.execution_sha }}' };
@@ -534,25 +553,15 @@ function preparation(job?: Job) {
     if: PREPARE,
     'runs-on': 'ubuntu-24.04',
     outputs: {
+      application: '${{ steps.target.outputs.application }}',
       name: '${{ steps.intent.outputs.name || steps.reviewed.outputs.name }}',
       head: '${{ steps.intent.outputs.head || steps.reviewed.outputs.head }}',
       base: "${{ github.event_name == \'workflow_dispatch\' && github.sha || steps.reviewed.outputs.base }}",
     },
     steps: [
-      {
-        uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
-        with: { ref: RUN, 'persist-credentials': false },
-      },
-      {
-        name: 'Provision the job runtime root',
-        run: 'sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"',
-      },
-      {
-        uses: 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1',
-        with: { 'node-version-file': '.nvmrc', 'package-manager-cache': false },
-      },
-      { run: './aos -- npm ci --ignore-scripts' },
+      ...launcherSetup,
       { run: './aos -- npm exec --no -- tsc -b tools/deliver tools/loop tools/plan tools/define' },
+      { ...placeTarget, id: 'target' },
       {
         name: 'Validate the request and push both new refs atomically',
         if: "github.event_name == 'workflow_dispatch'",
@@ -567,6 +576,7 @@ function preparation(job?: Job) {
           GH_TOKEN: '${{ github.token }}',
           ARTIFACT_ID: '${{ inputs.artifact_id }}',
           STAGE: '${{ inputs.stage }}',
+          DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}',
           ...decision,
         },
         shell: 'bash',
@@ -600,7 +610,7 @@ function preparation(job?: Job) {
 
 /** Only the publisher enters the delivery environment. It never checks out code. */
 function assertDelivery(doc: Workflow, stage: boolean): void {
-  const script = doc.jobs['publish']?.steps?.[1]?.run;
+  const script = doc.jobs['publish']?.steps?.at(-1)?.run;
   assert.ok(script && !script.includes('${{'), 'the publisher must use only its fixed environment');
   assert.deepEqual(doc, {
     name: stage ? 'Stage delivery' : 'Delivery witness',
@@ -608,6 +618,7 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
       ? {
           workflow_call: {
             inputs: {
+              launcher: { type: 'string' },
               step: { required: true, type: 'string' },
               stage: { type: 'string' },
               execution_sha: { type: 'string' },
@@ -624,11 +635,12 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
       publish: {
         ...(stage ? { needs: 'prepare', permissions: {} } : {}),
         if: stage
-          ? MAIN
+          ? deliveryGuard
           : "github.repository == 'cdeust/architect-os' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && github.run_attempt == 1",
         environment: 'delivery',
         'runs-on': 'ubuntu-24.04',
         steps: [
+          ...(stage ? [applicationPresent] : []),
           {
             name: stage ? 'Mint a repository-scoped PR token' : 'Mint the witness installation token',
             id: 'app',
@@ -636,8 +648,7 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
             with: {
               'client-id': '${{ vars.AOS_DELIVERY_APP_CLIENT_ID }}',
               'private-key': '${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
-              owner: 'cdeust',
-              repositories: stage ? 'architect-os' : 'aos-witness',
+              ...(stage ? ownRepository : { owner: 'cdeust', repositories: 'aos-witness' }),
               'permission-contents': stage ? 'read' : 'write',
               'permission-pull-requests': 'write',
             },
@@ -654,6 +665,8 @@ function assertDelivery(doc: Workflow, stage: boolean): void {
                     EXECUTION_SHA: '${{ inputs.execution_sha }}',
                     BASE_SHA: '${{ needs.prepare.outputs.base }}',
                     HEAD_SHA: '${{ needs.prepare.outputs.head }}',
+                    APPLICATION: '${{ needs.prepare.outputs.application }}',
+                    DEFAULT_BRANCH: '${{ github.event.repository.default_branch }}',
                   }
                 : { TARGET: 'cdeust/aos-witness' }),
               GH_TOKEN: '${{ steps.app.outputs.token }}',
@@ -680,7 +693,7 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
   for (const [file, text] of Object.entries(files)) {
     const doc = parse(text) as Workflow;
     const events = Object.keys(doc.on).sort();
-    if (file === 'loop-stage.yml') checkSpecCaller(doc);
+    if (file === LOOP_STAGE) checkSpecCaller(doc);
     if (file === QUALIFICATION) assertOpenAIQualification(doc);
     if (file === BANDS) checkBandsCaller(doc.on, doc.jobs, MAIN, DELIVERY_SECRET);
     SCAN_CHECKS[file]?.(doc, MAIN);
@@ -689,7 +702,7 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
     // A run by hand names its branch: the checks above hold the control bands and the scan to main, and the files the
     // scan calls to the scan of main; assertVerdictKey does it for the merge chain. So they follow the same rules.
     const fromDefault =
-      [BANDS, MERGE_CHAIN, QUALIFICATION, ...Object.keys(SCAN_CHECKS)].includes(file) ||
+      [BANDS, MERGE_CHAIN, QUALIFICATION, LOOP_STAGE, ...Object.keys(SCAN_CHECKS)].includes(file) ||
       events.every((event) => DEFAULT_BRANCH_EVENTS.includes(event));
     const credentials = [
       ...secrets.filter(
@@ -735,9 +748,11 @@ function eventsOfPrivileged(files: Record<string, string>): Record<string, strin
         for (const step of job.steps ?? []) {
           if (!fromDefault) continue;
           if (step.uses?.startsWith('actions/checkout@') === true) {
-            const ref = step.with?.['ref'];
+            const { ref, repository } = step.with ?? {};
+            // A stage another repository calls runs the code of this one, at the commit that repository froze.
+            const launcher = isDeepStrictEqual(step.with, launcherCheckout.with);
             assert.ok(
-              ref === undefined || ref === RUN,
+              launcher || (repository === undefined && (ref === undefined || ref === RUN)),
               `${file}: job ${id} checks out ${String(ref)}, not the commit of its run`,
             );
           }
@@ -873,8 +888,17 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
       'GITHUB_TOKEN: ${{ github.token }}',
       'GITHUB_TOKEN: ${{ secrets.AOS_DELIVERY_APP_PRIVATE_KEY }}',
     ),
-  'that accepts a different caller': (yaml) =>
-    at(yaml, 'loop-stage.yml@refs/heads/main', 'other.yml@refs/heads/main'),
+  'that accepts a different caller': (yaml) => at(yaml, 'loop-stage.yml@{1}', 'other.yml@{1}'),
+  'that any repository can call without a launcher': (yaml) =>
+    at(yaml, "(github.repository == 'cdeust/architect-os') == (inputs.launcher == '')", 'true'),
+  'that delivers from another branch than the default one': (yaml) =>
+    at(yaml, "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", 'true'),
+  'that opens the pull requests of its repository in this one': (yaml) =>
+    at(yaml, 'repositories: ${{ github.event.repository.name }}', 'repositories: architect-os'),
+  'that asks for a token without looking for its application': (yaml) =>
+    at(yaml, '[ "$PRESENT" = true ] || ', '[ -n "$PRESENT" ] || '),
+  'that delivers a target nothing placed': (yaml) =>
+    at(yaml, 'scripts/place-target.mjs', 'scripts/other.mjs'),
   'that changes the downloaded artifact': (yaml) =>
     at(yaml, 'artifact-ids: ${{ inputs.artifact_id }}', 'artifact-ids: 5'),
   'that bypasses the file digest': (yaml) =>
@@ -902,7 +926,12 @@ const MAIN_BREAKS: Record<string, (yaml: string) => string> = {
   'that writes an input into its shell': (yaml) =>
     at(yaml, 'git/ref/heads/$BRANCH', 'git/ref/heads/${{ inputs.branch }}'),
   'that covers every installed repository': (yaml) => at(yaml, '          repositories: architect-os\n', ''),
-  'that prepares a different commit': (yaml) => at(yaml, 'ref: ${{ github.sha }}', 'ref: main'),
+  'that prepares a different commit': (yaml) =>
+    at(
+      yaml,
+      yaml.includes('inputs.launcher ||') ? 'ref: ${{ inputs.launcher || github.sha }}' : `ref: ${RUN}`,
+      'ref: main',
+    ),
   'that requests every installed repository': (yaml) => at(yaml, '          repositories: aos-witness\n', ''),
   'that requests check publication': (yaml) =>
     at(yaml, 'permission-contents: write', 'permission-checks: write'),

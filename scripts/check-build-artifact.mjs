@@ -1,5 +1,6 @@
 import './require-run.mjs';
 import { StepNameSchema } from '@architect-os/contracts';
+import { jobTarget } from './hosted-target.mjs';
 
 // Each receiver checks the artifact before extraction. It separately verifies the bundle digest.
 // https://docs.github.com/en/rest/actions/artifacts#get-an-artifact
@@ -14,8 +15,9 @@ export async function checkBuildArtifact(env, transport = fetch) {
     !/^[0-9a-f]{40}$/.test(GITHUB_SHA)
   )
     throw Error('BUILD_ARTIFACT_INVALID');
+  const { repository, destination } = jobTarget(env);
   const response = await transport(
-    'https://api.github.com/repos/cdeust/architect-os/actions/artifacts/' + ARTIFACT_ID,
+    'https://api.github.com/repos/' + repository + '/actions/artifacts/' + ARTIFACT_ID,
     {
       headers: { authorization: 'Bearer ' + GITHUB_TOKEN },
       redirect: 'error',
@@ -34,7 +36,7 @@ export async function checkBuildArtifact(env, transport = fetch) {
     value.name !== 'build-' + STEP + '-' + EXECUTION_SHA ||
     !Number.isSafeInteger(run?.id) ||
     String(run.id) !== GITHUB_RUN_ID ||
-    run.head_branch !== 'main' ||
+    run.head_branch !== destination ||
     run.head_sha !== GITHUB_SHA
   )
     throw Error('BUILD_ARTIFACT_MISMATCH');

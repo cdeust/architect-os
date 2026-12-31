@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { LAUNCHER_REPOSITORY, STAGE_WORKFLOW } from '@architect-os/sandbox/delivery-target';
 import type { Target } from '../domain/target.js';
 import { GitRepository } from './git-repository.js';
-import type { GhForge } from './gh-forge.js';
+import type { GhForge, StageRun } from './gh-forge.js';
 
 /** The trusted launcher's restoreHostedBuild output. The signed receipt and live refs are checked separately. */
 export interface RestoredBuild {
@@ -25,8 +26,14 @@ export class BuildDeliveryRefusal extends Error {
   }
 }
 
-export function buildAttempt(env: Readonly<Record<string, string | undefined>>, restored: RestoredBuild) {
+export function buildAttempt(
+  env: Readonly<Record<string, string | undefined>>,
+  restored: RestoredBuild,
+  target: Pick<Target, 'repository' | 'destination'>,
+) {
   const { result, build } = restored;
+  const { repository, destination } = target;
+  const ref = 'refs/heads/' + destination;
   const { commit } = result;
   const id = z
     .string()
@@ -39,10 +46,10 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
       GITHUB_RUN_ID: id,
       GITHUB_RUN_ATTEMPT: id,
       STAGE_ATTEMPT: id,
-      GITHUB_REPOSITORY: z.literal('cdeust/architect-os'),
-      GITHUB_REF: z.literal('refs/heads/main'),
+      GITHUB_REPOSITORY: z.literal(repository),
+      GITHUB_REF: z.literal(ref),
       GITHUB_EVENT_NAME: z.literal('workflow_run'),
-      GITHUB_WORKFLOW_REF: z.literal('cdeust/architect-os/.github/workflows/loop-stage.yml@refs/heads/main'),
+      GITHUB_WORKFLOW_REF: z.literal(`${repository}/${STAGE_WORKFLOW}@${ref}`),
       STEP: z.literal(build.step),
       BUILD_SHA: z.literal(commit),
       EXECUTION_SHA: z.literal(build.start),
@@ -63,10 +70,14 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
   )
     throw new Error();
   return {
-    run: context.GITHUB_RUN_ID,
-    // GitHub copies the jobs that passed into each later attempt: the current one names the Build it delivers.
-    attempt: context.GITHUB_RUN_ATTEMPT,
-    ...(restored.admission.provider && { provider: restored.admission.provider }),
+    stage: {
+      run: context.GITHUB_RUN_ID,
+      // GitHub copies the jobs that passed into each later attempt: the current one names the Build it delivers.
+      attempt: context.GITHUB_RUN_ATTEMPT,
+      commit: context.GITHUB_SHA,
+      branch: destination,
+      ...(restored.admission.provider && { provider: restored.admission.provider }),
+    } satisfies StageRun,
     // The trigger may include a subsequent report. It is the exact event head, checked against
     // the live branch by verifyBuildDispatch, and need not be the approved Plan commit.
     delivery: {
@@ -78,19 +89,22 @@ export function buildAttempt(env: Readonly<Record<string, string | undefined>>, 
     branch: 'step/' + build.step,
     head: context.STEP_HEAD_SHA,
     hash: commit,
-    destination: context.GITHUB_SHA,
   };
 }
 
-/** Validate the launcher's requirements without replacing what Deliver checks or reports. */
+/**
+ * Validate what a hosted delivery requires of the target without replacing what Deliver checks or reports. The trial is
+ * the one judge of the code there: a target declares the CI that judges it, and the launcher's is its own Gate.
+ */
 export function requireBuildTarget(target: Target, repository: string | undefined): void {
   const { identity, ci } = target.requires;
+  const own = target.repository === LAUNCHER_REPOSITORY;
   if (
     target.repository !== repository ||
     target.remote !== 'origin' ||
-    target.destination !== 'main' ||
     identity === 'operator' ||
-    !z.object({ workflow: z.literal('gate-push') }).safeParse(ci).success
+    ci === 'none' ||
+    (own && (target.destination !== 'main' || ci.workflow !== 'gate-push'))
   )
     throw new BuildDeliveryRefusal('BUILD_DELIVERY_TARGET_INVALID');
 }
@@ -107,11 +121,11 @@ export class HostedRepository extends GitRepository {
 
   override fetch(): 'unanswered' | undefined {
     if (this.refresh() === 'unanswered') return 'unanswered';
-    const { hash, destination, run, attempt, branch, head, provider } = this.build;
-    if (this.actions.verifyBuildJobs(run, attempt, destination, provider) === 'unanswered')
-      return 'unanswered';
+    const { hash, stage, branch, head } = this.build;
+    if (this.actions.verifyBuildJobs(stage) === 'unanswered') return 'unanswered';
     if (this.head() !== hash) throw new BuildDeliveryRefusal('BUILD_DELIVERY_CHECKOUT_MOVED');
-    if (this.remoteHead('main') !== destination) throw new BuildDeliveryRefusal('BUILD_DELIVERY_MAIN_MOVED');
+    if (this.remoteHead(stage.branch) !== stage.commit)
+      throw new BuildDeliveryRefusal('BUILD_DELIVERY_MAIN_MOVED');
     if (this.remoteHead(branch) !== head) throw new BuildDeliveryRefusal('BUILD_DELIVERY_STEP_MOVED');
     return undefined;
   }

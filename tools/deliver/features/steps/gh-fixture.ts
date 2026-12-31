@@ -39,28 +39,35 @@ export interface GhForgeFixture extends ForgeFixture {
   createdArguments(): string[];
 }
 
-const keys: Record<string, (subject: string) => string> = {
-  repo: () => `repos/${REPO}`,
+/** The repository a scripted forge serves, and the branch its pull requests ask for. */
+export interface Served {
+  readonly repository: string;
+  readonly destination: string;
+}
+const OWN: Served = { repository: REPO, destination: DESTINATION };
+
+const keys: Record<string, (subject: string, served: Served) => string> = {
+  repo: (_, { repository }) => `repos/${repository}`,
   identity: () => 'graphql -f query=query { viewer { login } }',
-  runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=30`,
-  jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=30`,
-  run: (id) => `repos/${REPO}/actions/runs/${id}`,
-  attempt: (subject) => {
+  runs: (hash, { repository }) => `repos/${repository}/actions/runs?head_sha=${hash}&per_page=30`,
+  jobs: (id, { repository }) => `repos/${repository}/actions/runs/${id}/jobs?per_page=30`,
+  run: (id, { repository }) => `repos/${repository}/actions/runs/${id}`,
+  attempt: (subject, { repository }) => {
     const [run, attempt] = subject.split('/');
-    return `--paginate --slurp repos/${REPO}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=30`;
+    return `--paginate --slurp repos/${repository}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=30`;
   },
-  annotations: (job) => `repos/${REPO}/check-runs/${job}/annotations?per_page=30`,
-  rerun: (id) => `--method POST repos/${REPO}/actions/runs/${id}/rerun-failed-jobs`,
-  refs: (branch) => `repos/${REPO}/git/matching-refs/heads/${branch}`,
-  pulls: (head) =>
-    `repos/${REPO}/pulls?head=${encodeURIComponent(`${REPO.split('/')[0]}:${head}`)}&base=${DESTINATION}&state=open&per_page=30`,
-  open: () => `--method POST repos/${REPO}/pulls`,
+  annotations: (job, { repository }) => `repos/${repository}/check-runs/${job}/annotations?per_page=30`,
+  rerun: (id, { repository }) => `--method POST repos/${repository}/actions/runs/${id}/rerun-failed-jobs`,
+  refs: (branch, { repository }) => `repos/${repository}/git/matching-refs/heads/${branch}`,
+  pulls: (head, { repository, destination }) =>
+    `repos/${repository}/pulls?head=${encodeURIComponent(`${repository.split('/')[0]}:${head}`)}&base=${destination}&state=open&per_page=30`,
+  open: (_, { repository }) => `--method POST repos/${repository}/pulls`,
 };
 
-export function keyOf(kind: string, subject: string): string {
+export function keyOf(kind: string, subject: string, served = OWN): string {
   const key = keys[kind];
   if (key === undefined) throw new Error(`no kind of call named ${kind}`);
-  return key(subject);
+  return key(subject, served);
 }
 
 const runsText = (workflow: string, hash: string, id: number, status: string): string =>
@@ -69,14 +76,21 @@ const runsText = (workflow: string, hash: string, id: number, status: string): s
   });
 
 /** A pull request as the forge gives it. */
-export const pullText = (number: number, head: string, sha: string, draft = false, author = 'cdeust') => ({
+export const pullText = (
+  number: number,
+  head: string,
+  sha: string,
+  draft = false,
+  author = 'cdeust',
+  { repository, destination } = OWN,
+) => ({
   number,
-  html_url: `https://github.com/${REPO}/pull/${number}`,
+  html_url: `https://github.com/${repository}/pull/${number}`,
   state: 'open',
   body: '@fixture:posted-body@',
   draft,
-  head: { ref: head, sha, repo: { full_name: REPO } },
-  base: { ref: DESTINATION },
+  head: { ref: head, sha, repo: { full_name: repository } },
+  base: { ref: destination },
   user: { login: author },
 });
 
@@ -97,15 +111,20 @@ const jobText = (job: CiJob) => ({
 
 /**
  * `workflow` is the display name the runs of this forge carry. The scenarios of the port ask for `gate`, their own
- * name; the command reads its name from the committed descriptive file and gives it here.
+ * name; the command reads its name from the committed descriptive file and gives it here. `served` is the
+ * repository of the calls, when a scenario delivers to another one.
  */
-export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture {
+export function ghForge(world: DeliverWorld, workflow = 'gate', served = OWN): GhForgeFixture {
+  const { repository } = served;
+  const callOf = (kind: string, subject: string) => keyOf(kind, subject, served);
+  const pullOf = (number: number, head: string, hash: string, draft = false, author = 'cdeust') =>
+    pullText(number, head, hash, draft, author, served);
   const file = join(temporaryDirectory(world), 'answers.json');
   let planned: Record<string, Answer> = {
-    [`repos/${REPO}`]: { stdout: JSON.stringify({ full_name: REPO }) },
-    [`repos/${REPO}/actions/runs`]: { stdout: JSON.stringify({ workflow_runs: [] }) },
+    [callOf('repo', '')]: { stdout: JSON.stringify({ full_name: repository }) },
+    [`repos/${repository}/actions/runs`]: { stdout: JSON.stringify({ workflow_runs: [] }) },
     // The account the forge answers for: the author of the pull requests the double opens.
-    [keyOf('identity', '')]: { stdout: JSON.stringify({ data: { viewer: { login: 'cdeust' } } }) },
+    [callOf('identity', '')]: { stdout: JSON.stringify({ data: { viewer: { login: 'cdeust' } } }) },
   };
   const write = (): void => writeFileSync(file, JSON.stringify(planned));
   write();
@@ -130,12 +149,12 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
     // What the client changed since (`then`) is what the forge holds now: a new answer adds to it.
     planned = {
       ...(JSON.parse(readFileSync(file, 'utf8')) as typeof planned),
-      [keyOf(kind, subject)]: answer,
+      [callOf(kind, subject)]: answer,
     };
     write();
   };
   return {
-    forge: new GhForge(REPO, process.execPath, prefix, process.cwd(), hostOf(world)),
+    forge: new GhForge(repository, process.execPath, prefix, process.cwd(), hostOf(world)),
     program: process.execPath,
     prefix,
     answers,
@@ -146,7 +165,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
         if (job.conclusion === 'cancelled' && !job.hadRunner)
           answers('annotations', String(i + 1), { stdout: job.noMachine ? NO_MACHINE : '[]' });
       });
-      const key = keyOf('runs', hash);
+      const key = callOf('runs', hash);
       answers('runs', hash, {
         stdout: runsText(workflow, hash, run.id, run.completed ? 'completed' : 'in_progress'),
       });
@@ -174,7 +193,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
         stdout: '{}',
         then: {
           [key]: { stdout: runsText(workflow, hash, run.id, 'in_progress') },
-          [keyOf('jobs', String(run.id))]: { stdout: JSON.stringify({ total_count: 0, jobs: [] }) },
+          [callOf('jobs', String(run.id))]: { stdout: JSON.stringify({ total_count: 0, jobs: [] }) },
         },
       });
     },
@@ -213,11 +232,11 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
       });
       listPulls(branch);
       // A creation answers the next number, and lists it from then on.
-      const created = pullText([...pulls.values()].flat().length + 1, branch, hash);
+      const created = pullOf([...pulls.values()].flat().length + 1, branch, hash);
       answers('open', '', {
         stdout: JSON.stringify(created),
         then: {
-          [keyOf('pulls', branch)]: { stdout: JSON.stringify([...(pulls.get(branch) ?? []), created]) },
+          [callOf('pulls', branch)]: { stdout: JSON.stringify([...(pulls.get(branch) ?? []), created]) },
         },
       });
     },
@@ -230,7 +249,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
     hasDraft(head: string, hash: string) {
       this.hasBranch(head, hash);
       const number = [...pulls.values()].flat().length + 1;
-      pulls.set(head, [...(pulls.get(head) ?? []), pullText(number, head, hash, true)]);
+      pulls.set(head, [...(pulls.get(head) ?? []), pullOf(number, head, hash, true)]);
       listPulls(head);
     },
     hasPullBy(author: string, head: string, hash: string) {
@@ -238,7 +257,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
       const number = [...pulls.values()].flat().length + 1;
       pulls.set(head, [
         ...(pulls.get(head) ?? []),
-        { ...pullText(number, head, hash, false, author), body: PORT_BODY },
+        { ...pullOf(number, head, hash, false, author), body: PORT_BODY },
       ]);
       listPulls(head);
     },
@@ -273,7 +292,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
           : { stdout: JSON.stringify({ data: { viewer: { login: account } } }) },
       );
     },
-    created: () => asked().filter((line) => line.startsWith(`api ${keyOf('open', '')}`)),
+    created: () => asked().filter((line) => line.startsWith(`api ${callOf('open', '')}`)),
     createdArguments: () => {
       const calls = existsSync(`${file}.argv`)
         ? readFileSync(`${file}.argv`, 'utf8')
@@ -281,7 +300,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
             .slice(0, -1)
             .map((line) => JSON.parse(line) as string[])
         : [];
-      return calls.find((argv) => argv.slice(1, 4).join(' ') === keyOf('open', '')) ?? [];
+      return calls.find((argv) => argv.slice(1, 4).join(' ') === callOf('open', '')) ?? [];
     },
     reruns: () =>
       asked()

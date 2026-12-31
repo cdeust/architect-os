@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { buildAttempt, requireBuildTarget } from '../../src/infrastructure/hosted-delivery.js';
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { LAUNCHER_TARGET } from '@architect-os/sandbox/delivery-target';
+import {
+  buildAttempt,
+  requireBuildTarget,
+  type RestoredBuild,
+} from '../../src/infrastructure/hosted-delivery.js';
 import type { Target } from '../../src/domain/target.js';
 import { runHostedDelivery } from '../../src/main.js';
 import { commandOf, commandDependencies, commitTarget, rebindReceiptTarget } from './command.js';
@@ -417,6 +422,9 @@ Then('every hosted publication binding is required', function () {
     admission: { step: 'step-p2', worktree: '/synthetic', approved_sha256: 'a'.repeat(64) },
     result: { step: 'step-p2', commit, parent },
   };
+  const target: Target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8'));
+  const attempt = (given: Record<string, string | undefined>, from: RestoredBuild) =>
+    buildAttempt(given, from, target);
   const env = {
     DELIVERY_UNTIL: 'end',
     GH_TOKEN: 'app',
@@ -436,11 +444,9 @@ Then('every hosted publication binding is required', function () {
     GITHUB_EVENT_NAME: 'workflow_run',
     GITHUB_WORKFLOW_REF: REPO + '/.github/workflows/loop-stage.yml@refs/heads/main',
   };
-  assert.deepEqual(buildAttempt(env, restored), {
-    run: 109,
-    attempt: 3,
+  assert.deepEqual(attempt(env, restored), {
+    stage: { run: 109, attempt: 3, commit: base, branch: 'main' },
     hash: commit,
-    destination: base,
     delivery: {
       name: 'step-p2',
       until: 'end',
@@ -449,16 +455,16 @@ Then('every hosted publication binding is required', function () {
     branch: 'step/step',
     head: parent,
   });
-  assert.equal(buildAttempt({ ...env, STAGE_ATTEMPT: '3' }, restored).delivery.hosted.attempt, 3);
+  assert.equal(attempt({ ...env, STAGE_ATTEMPT: '3' }, restored).delivery.hosted.attempt, 3);
   const direct = { ...restored, admission: { ...restored.admission, provider: 'openai' as const } };
   const selected = { ...env, AOS_STAGE_PROVIDER: 'openai' };
-  assert.equal(buildAttempt(selected, direct).provider, 'openai');
-  assert.throws(() => buildAttempt(selected, restored));
-  assert.throws(() => buildAttempt(env, direct));
-  assert.throws(() => buildAttempt({ ...env, AOS_STAGE_PROVIDER: 'google' }, restored));
-  assert.equal(buildAttempt({ ...env, AOS_STAGE_PROVIDER: 'anthropic' }, restored).provider, undefined);
+  assert.equal(attempt(selected, direct).stage.provider, 'openai');
+  assert.throws(() => attempt(selected, restored));
+  assert.throws(() => attempt(env, direct));
+  assert.throws(() => attempt({ ...env, AOS_STAGE_PROVIDER: 'google' }, restored));
+  assert.equal(attempt({ ...env, AOS_STAGE_PROVIDER: 'anthropic' }, restored).stage.provider, undefined);
   for (const name of Object.keys(env)) {
-    assert.throws(() => buildAttempt({ ...env, [name]: undefined }, restored), name);
+    assert.throws(() => attempt({ ...env, [name]: undefined }, restored), name);
   }
   for (const change of [
     { DELIVERY_UNTIL: 'other' },
@@ -489,11 +495,8 @@ Then('every hosted publication binding is required', function () {
       BASE_SHA: sha,
     })),
   ])
-    assert.throws(() => buildAttempt({ ...env, ...change }, restored), JSON.stringify(change));
-  assert.throws(() =>
-    buildAttempt(env, { ...restored, admission: { ...restored.admission, step: 'other' } }),
-  );
-  const target: Target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8'));
+    assert.throws(() => attempt({ ...env, ...change }, restored), JSON.stringify(change));
+  assert.throws(() => attempt(env, { ...restored, admission: { ...restored.admission, step: 'other' } }));
   target.requires.identity = { app: 'delivery' };
   requireBuildTarget(target, REPO);
   const requires = target.requires;
@@ -521,7 +524,8 @@ Then('the forge attests only the completed Build naming this run, attempt and la
     status: 'in_progress',
     event: 'workflow_run',
   };
-  const verify = () => gh.forge.verifyBuildJobs(123, 2, run.head_sha);
+  const stage = { run: 123, attempt: 2, commit: run.head_sha, branch: 'main' };
+  const verify = () => gh.forge.verifyBuildJobs(stage);
   const jobs = ['loop / build', 'another job'].map((name, i) => ({
     name,
     ...(i === 0
@@ -540,7 +544,7 @@ Then('the forge attests only the completed Build naming this run, attempt and la
   }
   gh.answers('run', '123', { stdout: JSON.stringify(run) });
   assert.doesNotThrow(verify);
-  const verifyOpenAI = () => gh.forge.verifyBuildJobs(123, 2, run.head_sha, 'openai');
+  const verifyOpenAI = () => gh.forge.verifyBuildJobs({ ...stage, provider: 'openai' });
   const openai = { ...jobs[0], id: 8, name: 'loop / build openai' };
   const inactive = { ...jobs[0], runner_name: null, conclusion: 'skipped' };
   const active = [openai, jobs[1]!];
@@ -587,3 +591,158 @@ Then('the forge attests only the completed Build naming this run, attempt and la
     assert.throws(verify, error);
   }
 });
+
+const FOREIGN = 'someone/snakes';
+
+/** The description of a repository the launcher does not own: its branch, its CI and its application are its own. */
+function foreignTarget(): Target {
+  const own: Target = JSON.parse(readFileSync(COMMITTED_TARGET, 'utf8'));
+  const requires = {
+    ...own.requires,
+    gate: 'none' as const,
+    ci: { workflow: 'Tests', jobs: ['test'] },
+    identity: { app: 'theirs' },
+  };
+  return { ...own, repository: FOREIGN, destination: 'aos', appendOnly: [], requires };
+}
+
+Then('a Build of another repository is bound to the branch and the workflow of that repository', function () {
+  const target = foreignTarget();
+  const [commit, parent, base] = ['1', '2', '4'].map((digit) => digit.repeat(40)) as [string, string, string];
+  const restored = {
+    build: { step: 'step', start: parent },
+    admission: { step: 'step', worktree: '/synthetic', approved_sha256: 'a'.repeat(64) },
+    result: { step: 'step', commit, parent },
+  };
+  const env = {
+    DELIVERY_UNTIL: 'ci',
+    GH_TOKEN: 'app',
+    GITHUB_TOKEN: 'actions',
+    GITHUB_RUN_ID: '109',
+    GITHUB_RUN_ATTEMPT: '1',
+    STAGE_ATTEMPT: '1',
+    BUILD_RESULT: 'success',
+    BUILD_SHA: commit,
+    BASE_SHA: base,
+    GITHUB_SHA: base,
+    STEP_HEAD_SHA: parent,
+    EXECUTION_SHA: parent,
+    STEP: 'step',
+    GITHUB_REPOSITORY: FOREIGN,
+    GITHUB_REF: 'refs/heads/aos',
+    GITHUB_EVENT_NAME: 'workflow_run',
+    GITHUB_WORKFLOW_REF: FOREIGN + '/.github/workflows/loop-stage.yml@refs/heads/aos',
+  };
+  assert.deepEqual(buildAttempt(env, restored, target).stage, {
+    run: 109,
+    attempt: 1,
+    commit: base,
+    branch: 'aos',
+  });
+  for (const change of [
+    { GITHUB_REPOSITORY: REPO },
+    { GITHUB_REF: 'refs/heads/main' },
+    { GITHUB_WORKFLOW_REF: REPO + '/.github/workflows/loop-stage.yml@refs/heads/aos' },
+    { GITHUB_WORKFLOW_REF: FOREIGN + '/.github/workflows/loop-stage.yml@refs/heads/main' },
+    { GITHUB_WORKFLOW_REF: FOREIGN + '/.github/workflows/loop-entry.yml@refs/heads/aos' },
+  ])
+    assert.throws(() => buildAttempt({ ...env, ...change }, restored, target), JSON.stringify(change));
+  requireBuildTarget(target, FOREIGN);
+  for (const bad of [
+    { ...target, remote: 'fork' },
+    { ...target, requires: { ...target.requires, identity: 'operator' as const } },
+    { ...target, requires: { ...target.requires, ci: 'none' as const } },
+  ])
+    assert.throws(() => requireBuildTarget(bad, FOREIGN), { message: 'BUILD_DELIVERY_TARGET_INVALID' });
+  assert.throws(() => requireBuildTarget(target, REPO), { message: 'BUILD_DELIVERY_TARGET_INVALID' });
+});
+
+Then('the forge of another repository attests the Build under the job that calls the launcher', function () {
+  const gh = ghForge(this, 'Tests', { repository: FOREIGN, destination: 'aos' });
+  const stage = { run: 123, attempt: 1, commit: 'a'.repeat(40), branch: 'aos' };
+  const run = {
+    id: 123,
+    run_attempt: 1,
+    head_branch: 'aos',
+    head_sha: stage.commit,
+    path: '.github/workflows/loop-stage.yml',
+    status: 'in_progress',
+    event: 'workflow_run',
+  };
+  const job = (name: string, id: number) => ({
+    name,
+    id,
+    run_id: 123,
+    run_attempt: 1,
+    head_sha: stage.commit,
+    status: 'completed',
+    conclusion: 'success',
+    runner_name: 'runner',
+  });
+  const answer = (...rows: object[]) =>
+    gh.answers('attempt', '123/1', { stdout: JSON.stringify([{ total_count: rows.length, jobs: rows }]) });
+  const verify = () => gh.forge.verifyBuildJobs(stage);
+  gh.answers('run', '123', { stdout: JSON.stringify(run) });
+  answer(job('loop / loop / build', 1));
+  assert.equal(verify(), undefined);
+  const jobs = { message: 'the forge did not answer: jobs' };
+  // The name a job has in the launcher's own repository is the one of a job the target wrote itself.
+  answer(job('loop / build', 1));
+  assert.throws(verify, jobs);
+  answer(job('loop / loop / build', 1), job('loop / loop / build openai', 2));
+  assert.throws(verify, jobs);
+  answer(job('loop / loop / build', 1));
+  gh.answers('run', '123', { stdout: JSON.stringify({ ...run, head_branch: 'main' }) });
+  assert.throws(verify, { message: 'the forge did not answer: run' });
+});
+
+/**
+ * The delivery reads the receipt of the admission before the forge: one it refuses is absent, and one it takes is then
+ * compared with the target, whose branch the receipt of this fixture does not name.
+ */
+Then(
+  'the delivery of a Build of another repository, whose receipt names {string}, stops for {string}',
+  async function (named: string, reason: string) {
+    const c = commandOf(this);
+    const { git } = c;
+    const text = JSON.stringify(foreignTarget());
+    const places: Record<string, string> = {
+      'the description beside the launcher': join(c.home, 'target.json'),
+      'the description of the launcher': join(realpathSync(c.launcher), LAUNCHER_TARGET),
+    };
+    for (const path of Object.values(places)) {
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, text);
+    }
+    rebindReceiptTarget(c, realpathSync(places[named]!), Buffer.from(text), FOREIGN);
+    const [commit, parent] = [git.hashOf('h1'), git.hashOf('p0')];
+    const deps = commandDependencies(c, '', 'launcher');
+    Object.assign(deps.env, {
+      RUNNER_TEMP: c.home,
+      DELIVERY_UNTIL: 'end',
+      GH_TOKEN: 'application',
+      GITHUB_TOKEN: 'actions',
+      GITHUB_RUN_ID: '123',
+      GITHUB_RUN_ATTEMPT: '1',
+      STAGE_ATTEMPT: '1',
+      BUILD_RESULT: 'success',
+      BUILD_SHA: commit,
+      BASE_SHA: parent,
+      GITHUB_SHA: parent,
+      STEP_HEAD_SHA: parent,
+      EXECUTION_SHA: parent,
+      STEP: 'step',
+      GITHUB_REPOSITORY: FOREIGN,
+      GITHUB_REF: 'refs/heads/aos',
+      GITHUB_EVENT_NAME: 'workflow_run',
+      GITHUB_WORKFLOW_REF: FOREIGN + '/.github/workflows/loop-stage.yml@refs/heads/aos',
+    });
+    const code = await runHostedDelivery(deps, {
+      build: { step: 'step', start: parent },
+      admission: { step: 'step', worktree: git.work, approved_sha256: c.record.admission_sha256! },
+      result: { step: 'step', parent, commit },
+    });
+    assert.equal(code, 1);
+    assert.equal((JSON.parse(c.stdout) as { reason: string }).reason, reason, c.stderr);
+  },
+);

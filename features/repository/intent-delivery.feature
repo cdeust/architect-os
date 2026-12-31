@@ -42,6 +42,9 @@ Feature: submit a ready intent from a Git worktree for independent developer rev
     Examples:
       | case         | last   | result  |
       | new          | verify | success |
+      | foreign-new  | verify | success |
+      | foreign-app  | none   | refusal |
+      | no-application | none | refusal |
       | retry        | verify | success |
       | app          | none   | refusal |
       | no-token     | none   | refusal |

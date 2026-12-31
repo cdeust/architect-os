@@ -1,0 +1,164 @@
+name: Upstream branch
+
+# The branch proposed to a maintainer, prepared in the target once the operator merged the pull request of a Build
+# (journal 506). A target calls this file, pinned to a commit, from its own upstream-branch.yml on a push of its default
+# branch. The merge is the agreement: nothing here asks for another one, and nothing is written at the maintainer's.
+# The launcher is this repository at the commit of this file, never the code of the target.
+# source: https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context
+# Three jobs, so that the code of the project never runs beside a token that can write: `check` runs it and holds
+# nothing, `push` writes and runs none of it. `push` takes two names from `check`, writes the same commit again from the
+# reviewed objects, and refuses another one.
+# No Git of a job reads the attributes of the target: the host compares the files with their objects, byte for byte, and
+# an attribute would write others. The checkouts of GitHub are given the empty tree of packages/sandbox/git-closed.json.
+# source: https://git-scm.com/docs/git (GIT_ATTR_SOURCE)
+# `decide` compares the commit of this file with the one the target names in `launcher`, and reads every workflow of the
+# target that calls the launcher: a branch, a tag or two commits stop the run before a job that can write (journal 510).
+on:
+  workflow_call:
+    inputs:
+      launcher:
+        description: The commit of this repository the caller names after the @
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  decide:
+    name: upstream / decide
+    if: >-
+      github.event_name == 'push'
+      && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # the changes of the branch, its commits and the description of the target
+      pull-requests: read # the pull request of the merge, its reviews and who merged it
+    outputs:
+      step_name: ${{ steps.merge.outputs.step_name }}
+      before: ${{ steps.merge.outputs.before }}
+      after: ${{ steps.merge.outputs.after }}
+      pull: ${{ steps.merge.outputs.pull }}
+    steps:
+      - name: Checkout the launcher
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/deliver
+      - name: Place the repository of the job beside the launcher
+        env:
+          AOS_LAUNCHER: ${{ inputs.launcher }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- node --import tsx scripts/place-target.mjs
+      - name: Judge whether this push is the merge of a Build by an operator
+        id: merge
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: ./aos -- npm run --silent loop -- merged-build
+
+  check:
+    name: upstream / check
+    needs: decide
+    if: needs.decide.outputs.step_name != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read # the two checkouts; no step is given the token
+    outputs:
+      base: ${{ steps.check.outputs.base }}
+      commit: ${{ steps.check.outputs.commit }}
+    steps:
+      - name: Checkout the launcher
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/deliver
+      - name: Checkout the target, with its history and its branches
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        env:
+          GIT_ATTR_SOURCE: 4b825dc642cb6eb9a060e54bf8d69288fbee4904
+        with:
+          ref: ${{ needs.decide.outputs.after }}
+          path: target
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Provision the sandbox of the checks
+        run: |
+          ./aos -- sh tools/runtime/install-host-packages.sh codebase
+          bwrap --version
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The sandbox plays a check in a linked worktree alone.
+      - name: Write the commit to propose and play the checks of the target on it
+        id: check
+        env:
+          STEP: ${{ needs.decide.outputs.step_name }}
+          BEFORE: ${{ needs.decide.outputs.before }}
+          AFTER: ${{ needs.decide.outputs.after }}
+        run: |
+          ./aos -- bash -e -o pipefail <<'ADMITTED'
+          node --import tsx scripts/upstream-worktree.mjs target
+          cd target/.claude/worktrees/upstream
+          npm --prefix "$GITHUB_WORKSPACE" run --silent deliver -- --upstream check "$STEP" "$BEFORE" "$AFTER"
+          ADMITTED
+
+  push:
+    name: upstream / push
+    needs: [decide, check]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # one new branch of the target
+      pull-requests: write # the link, on the merged pull request of the Build
+    steps:
+      - name: Checkout the launcher
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Provision the job runtime root
+        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: ./aos -- npm ci --ignore-scripts
+      - run: ./aos -- npm exec --no -- tsc -b tools/deliver
+      - name: Checkout the target, with its history and its branches
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        env:
+          GIT_ATTR_SOURCE: 4b825dc642cb6eb9a060e54bf8d69288fbee4904
+        with:
+          ref: ${{ needs.decide.outputs.after }}
+          path: target
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the branch at the tested commit and write its link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEP: ${{ needs.decide.outputs.step_name }}
+          BEFORE: ${{ needs.decide.outputs.before }}
+          AFTER: ${{ needs.decide.outputs.after }}
+          PULL: ${{ needs.decide.outputs.pull }}
+          BASE: ${{ needs.check.outputs.base }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+        run: |
+          ./aos -- bash -e -o pipefail <<'ADMITTED'
+          cd target
+          npm --prefix "$GITHUB_WORKSPACE" run --silent deliver -- --upstream create "$STEP" "$BEFORE" "$AFTER" "$PULL" "$BASE" "$COMMIT"
+          ADMITTED

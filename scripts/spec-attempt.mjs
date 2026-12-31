@@ -5,10 +5,9 @@ import { appendFileSync } from 'node:fs';
 const { provedIn } = await import('@architect-os/sandbox/proved-decisions');
 const { isStepName } = await import('@architect-os/sandbox/step-record');
 const { openaiEnabled } = await import('./openai-host.mjs');
+const { jobTarget, targetPlace } = await import('./hosted-target.mjs');
 const { settingsForLauncher } = await import('./planning-launcher.mjs');
 
-const repository = 'cdeust/architect-os';
-const api = 'https://api.github.com/repos/' + repository;
 const invalid = 'SPEC_ATTEMPT_HISTORY_INVALID';
 const occupied = 'SPEC_ATTEMPT_ALREADY_STARTED';
 const stale = 'BUILD_DESTINATION_NOT_INTEGRATED';
@@ -17,7 +16,10 @@ const unavailable = 'SPEC_PROVIDER_RUNNER_UNAVAILABLE';
 // Both the initial branch pair and the single generation need a deployed model job.
 // An omitted provider keeps the historical Claude route. An explicit provider is never replaced.
 export async function hasHostedProviderJob(provider = 'anthropic', env = {}) {
-  const configured = provider === 'anthropic' || (provider === 'openai' && openaiEnabled(env) === true);
+  // OpenAI exchanges the identity of a job of the launcher's own workflow: a target has no such job.
+  const configured =
+    provider === 'anthropic' ||
+    (provider === 'openai' && !targetPlace(env).foreign && openaiEnabled(env) === true);
   if (configured && provider === 'openai') {
     // Verify the exact pin and committed Build and Review replays before publishing an Intent or paying for planning.
     // The launcher independently repeats this check for each hosted generation and for the final Build reader.
@@ -33,6 +35,14 @@ export async function hasHostedProviderJob(provider = 'anthropic', env = {}) {
   );
 }
 
+function repositoryOf(env) {
+  try {
+    return jobTarget(env).repository;
+  } catch {
+    throw Error(invalid);
+  }
+}
+
 // https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference
 // The workflow serializes decisions for this step. Checks do not enforce a unique name.
 // Never clear a reservation, including one whose create response the runner lost.
@@ -45,7 +55,6 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
   const name = 'loop / ' + label + ' attempt';
   const { GITHUB_TOKEN: token, EXECUTION_SHA: sha, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = env;
   if (
-    env.GITHUB_REPOSITORY !== repository ||
     typeof env.STEP !== 'string' ||
     !isStepName(env.STEP) ||
     !token ||
@@ -57,6 +66,8 @@ export async function assertFreshSpecAttempt(env, transport = fetch) {
     !/^[1-9][0-9]*$/.test(attempt)
   )
     throw Error(invalid);
+  const repository = repositoryOf(env);
+  const api = 'https://api.github.com/repos/' + repository;
 
   async function request(path, body) {
     try {

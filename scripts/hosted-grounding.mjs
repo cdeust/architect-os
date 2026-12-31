@@ -10,8 +10,8 @@ import { readAcceptedIntent } from '../tools/define/dist/src/infrastructure/host
 import { artifactPaths, exactPaths } from '../tools/loop/dist/src/domain/chain.js';
 import { GitHubForge } from '../tools/loop/dist/src/infrastructure/github-forge.js';
 import { productionCodeGraph } from '../tools/plan/dist/src/main.js';
+import { jobTarget } from './hosted-target.mjs';
 
-const repository = 'cdeust/architect-os';
 const api = 'https://api.github.com';
 const invalid = 'SPEC_GROUNDING_INVALID';
 const revision = /^[0-9a-f]{40}$/;
@@ -97,7 +97,7 @@ export async function reservedDigest(access, base, step, feature, transport = fe
   const name = 'loop / Spec attempt';
   const query = new URLSearchParams({ check_name: name, filter: 'all', per_page: '1' });
   const response = await transport(
-    api + '/repos/' + repository + '/commits/' + base + '/check-runs?' + query,
+    access.api + '/repos/' + access.repository + '/commits/' + base + '/check-runs?' + query,
     {
       redirect: 'error',
       headers: {
@@ -117,7 +117,7 @@ export async function reservedDigest(access, base, step, feature, transport = fe
     data?.total_count !== 1 ||
     !Array.isArray(data.check_runs) ||
     data.check_runs.length !== 1 ||
-    // The GitHub Actions App on cdeust/architect-os, checked against main (§396).
+    // The GitHub Actions App, one for every repository: https://api.github.com/apps/github-actions (§396, §510).
     check?.app?.id !== 15368 ||
     check.app.slug !== 'github-actions' ||
     check.name !== name ||
@@ -139,10 +139,10 @@ async function ground(env) {
     (stage !== 'spec' && !token) ||
     !revision.test(execution_sha) ||
     !StepNameSchema.safeParse(step).success ||
-    env.GITHUB_REPOSITORY !== repository ||
     !env.GITHUB_OUTPUT
   )
     throw Error(invalid);
+  const { root, repository } = jobTarget(env);
   const accepted = { source_sha256: env.INTENT_SOURCE_SHA256, feature_sha256: env.INTENT_FEATURE_SHA256 };
   if (stage === 'spec') {
     const graph = await productionCodeGraph(
@@ -150,7 +150,7 @@ async function ground(env) {
       resolve('tools/runtime/codebase-pins'),
       process.cwd(),
     );
-    const packet = await observe(process.cwd(), env.RUNNER_TEMP, { step, execution_sha, accepted }, graph);
+    const packet = await observe(root, env.RUNNER_TEMP, { step, execution_sha, accepted }, graph);
     const bytes = Buffer.from(JSON.stringify(packet));
     return 'packet=' + bytes.toString('base64') + '\ndigest=' + hash('sha256', bytes);
   }

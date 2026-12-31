@@ -23,15 +23,40 @@ const session = (role: keyof typeof MODELS) => ({
   effort: MODELS[role][1],
   limitSeconds: LIMIT,
 });
-const target = JSON.parse(readFileSync(join(ROOT, TARGET), 'utf8')) as { operators: number[] };
-export const OPERATOR = target.operators[0]!;
-export const POLICY = {
+
+/** What the description of a target says that the run on GitHub shows. */
+export interface Described {
+  readonly repository: string;
+  readonly destination: string;
+  readonly workPrefix: string;
+  readonly trialPrefix: string;
+  readonly operators: readonly number[];
+  readonly prepare?: { readonly environment: string };
+  readonly requires: {
+    readonly identity: { readonly app: string };
+    readonly ci: {
+      readonly workflow: string;
+      readonly jobs: readonly string[];
+      readonly dependencies?: Readonly<Record<string, Producers>>;
+    };
+  };
+}
+/** The jobs an aggregate of a target waits for. */
+interface Producers {
+  readonly producers: string[];
+  readonly plannedProducers: readonly { readonly prefix: string; readonly suffixes: string[] }[];
+}
+export const describedIn = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Described;
+/** The target of the repository of the launcher. */
+export const OWN = describedIn(join(ROOT, TARGET));
+
+const policyOf = (target: Described) => ({
   scouts: [{ name: 'history', ...session('scout') }],
   build: session('build'),
-  // Those the target of this repository asks of every Step.
+  // Those the target asks of every Step.
   checks: requiredStepChecks(target),
   reviews: [{ name: 'quality', ...session('review') }],
-};
+});
 
 interface LauncherSettings {
   readonly drafter: { readonly route: SpecRoute };
@@ -39,22 +64,22 @@ interface LauncherSettings {
   readonly policy_source: { readonly path: string };
 }
 
-/** The settings of the launcher of this repository, with the policy above in place of its own. */
-export async function launcherSettings(): Promise<{ settings: LauncherSettings; policy: Buffer }> {
+/** The settings of the launcher of this repository, with the policy above for `target` in place of its own. */
+export async function launcherSettings(target: Described) {
   const { settingsForLauncher } = (await import(
     new URL('../../scripts/planning-launcher.mjs', import.meta.url).href
   )) as { settingsForLauncher: () => Promise<{ settings: LauncherSettings }> };
   const { settings } = await settingsForLauncher();
   const policy = {
-    step: POLICY,
+    step: policyOf(target),
     scout_questions: { history: 'Where is the answer of the project written?' },
   };
-  return { settings, policy: Buffer.from(JSON.stringify(policy) + '\n') };
+  return { settings, checks: policy.step.checks, policy: Buffer.from(JSON.stringify(policy) + '\n') };
 }
 
 /** What a person approved, with the two criteria the review of a pass answers. */
-export async function changePlan(): Promise<ApprovedPlan> {
-  const { settings, policy } = await launcherSettings();
+export async function changePlan(target: Described): Promise<ApprovedPlan> {
+  const { settings, policy } = await launcherSettings(target);
   const [drafter, reviewer] = [settings.drafter.route, settings.reviewer.route];
   return approvedPlan({ step: STEP, policy, drafter, reviewer, grounding: GROUNDING, criteria: 2 });
 }
