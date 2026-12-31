@@ -12,8 +12,8 @@ import {
   type GhForgeFixture,
 } from '../../tools/deliver/features/steps/gh-fixture.js';
 import type { ArchitectWorld } from '../support/world.js';
-import { ROOT, Then, When } from './helpers.js';
-import { STEP, TARGET } from './hosted-passes-plan.js';
+import { Then, When } from './helpers.js';
+import { STEP } from './hosted-passes-plan.js';
 import { hosted, JOB, outputs, play, RUN, uploaded, type HostedBuild } from './hosted-passes-run.js';
 
 /** The commits of the passes, first to last, each with its name and its outcome: one parent each, the one before. */
@@ -49,24 +49,21 @@ async function checkArtifact(build: HostedBuild): Promise<void> {
     GITHUB_TOKEN: 'actions',
     GITHUB_RUN_ID: String(RUN),
     GITHUB_SHA: build.destination,
+    GITHUB_REPOSITORY: build.target.repository,
+    GITHUB_REF: 'refs/heads/' + build.target.destination,
+    RUNNER_TEMP: build.placed?.temp,
   };
   const answer = {
     id: 11,
     name: `build-${STEP}-${build.start}`,
     expired: false,
-    workflow_run: { id: RUN, head_branch: 'main', head_sha: build.destination },
+    workflow_run: { id: RUN, head_branch: build.target.destination, head_sha: build.destination },
   };
   await checkBuildArtifact(env, (url, options) => {
-    assert.equal(url, `https://api.github.com/repos/${REPO}/actions/artifacts/11`);
+    assert.equal(url, `https://api.github.com/repos/${build.target.repository}/actions/artifacts/11`);
     assert.deepEqual(options, { headers: { authorization: 'Bearer actions' }, redirect: 'error' });
     return Promise.resolve(Response.json(answer));
   });
-}
-
-/** The jobs an aggregate of the target waits for (tools/deliver/targets/architect-os.json). */
-interface Producers {
-  readonly producers: string[];
-  readonly plannedProducers: readonly { readonly prefix: string; readonly suffixes: string[] }[];
 }
 
 /** What GitHub answers of the run in progress: its attempt lists the Build, copied there when an earlier one built. */
@@ -76,7 +73,7 @@ function attemptOf(gh: GhForgeFixture, build: HostedBuild, attempt: number): voi
     stdout: JSON.stringify({
       ...run,
       id: RUN,
-      head_branch: 'main',
+      head_branch: build.target.destination,
       path: '.github/workflows/loop-stage.yml',
       status: 'in_progress',
       event: 'workflow_run',
@@ -84,7 +81,8 @@ function attemptOf(gh: GhForgeFixture, build: HostedBuild, attempt: number): voi
   });
   const job = {
     ...run,
-    name: 'loop / build',
+    // The caller of a target puts its own job before those of the launcher.
+    name: build.target.repository === REPO ? 'loop / build' : 'loop / loop / build',
     id: 1,
     run_id: RUN,
     status: 'completed',
@@ -96,19 +94,14 @@ function attemptOf(gh: GhForgeFixture, build: HostedBuild, attempt: number): voi
 
 /** What GitHub answers the publisher: the Build of this run, the CI of the trial branch, and the new draft. */
 function forge(world: ArchitectWorld, build: HostedBuild, commit: string): GhForgeFixture {
-  const gh = ghForge(world, 'gate-push');
-  const bot = 'aos-livraison-cdeust[bot]';
-  gh.setIdentity(bot);
+  const { ci } = build.target.requires;
+  const gh = ghForge(world, ci.workflow, build.target);
+  gh.setIdentity(botOf(build));
   attemptOf(gh, build, 1);
-  const { ci } = (
-    JSON.parse(readFileSync(join(ROOT, TARGET), 'utf8')) as {
-      requires: { ci: { jobs: string[]; dependencies: Record<string, Producers> } };
-    }
-  ).requires;
   // A green fixture names every required job and one complete member of each planned job family.
   const names = [
     ...ci.jobs,
-    ...Object.values(ci.dependencies).flatMap(({ producers, plannedProducers }) => [
+    ...Object.values(ci.dependencies ?? {}).flatMap(({ producers, plannedProducers }) => [
       ...producers,
       ...plannedProducers.flatMap(({ prefix, suffixes }) => suffixes.map((suffix) => prefix + '1' + suffix)),
     ]),
@@ -123,28 +116,29 @@ function forge(world: ArchitectWorld, build: HostedBuild, commit: string): GhFor
       workflow_runs: [
         {
           id: 42,
-          name: 'gate-push',
+          name: ci.workflow,
           head_sha: commit,
           event: 'push',
-          head_branch: `sentinel/gate-1a-${commit}-${STEP}`,
+          head_branch: trialOf(build, commit),
           status: 'completed',
         },
       ],
     }),
   });
-  gh.hasBranch('deliver/' + STEP, commit);
-  opens(gh, commit, (pull) => ({ stdout: JSON.stringify(pull) }));
+  gh.hasBranch(workOf(build), commit);
+  opens(gh, build, commit, (pull) => ({ stdout: JSON.stringify(pull) }));
   return gh;
 }
 
 /** GitHub opens the pull request it is asked for, and lists it from then on, whatever it answers. */
 function opens(
   gh: GhForgeFixture,
+  build: HostedBuild,
   commit: string,
   answer: (pull: object) => { exit?: number; stdout: string },
 ): void {
-  const pull = pullText(1, 'deliver/' + STEP, commit, true, 'aos-livraison-cdeust[bot]');
-  const list = { [keyOf('pulls', 'deliver/' + STEP)]: { stdout: JSON.stringify([pull]) } };
+  const pull = pullText(1, workOf(build), commit, true, botOf(build), build.target);
+  const list = { [keyOf('pulls', workOf(build), build.target)]: { stdout: JSON.stringify([pull]) } };
   gh.answers('open', '', { ...answer(pull), then: list });
 }
 
@@ -157,11 +151,16 @@ async function playTrial(world: ArchitectWorld): Promise<{ gh: GhForgeFixture; c
   const trial = play(build, 'deliver', gh.prefix, 'ci');
   assert.deepEqual([trial.refusal, trial.status], [undefined, 0], JSON.stringify(trial.printed));
   assert.equal(gh.created().length, 0);
-  assert.deepEqual(branchesOf(build), { [trialOf(commit)]: commit });
+  assert.deepEqual(branchesOf(build), { [trialOf(build, commit)]: commit });
   return { gh, commit };
 }
 
-const trialOf = (commit: string) => `sentinel/gate-1a-${commit}-${STEP}`;
+const botOf = ({ target }: HostedBuild) => target.requires.identity.app + '[bot]';
+const workOf = ({ target }: HostedBuild) => target.workPrefix + STEP;
+const trialOf = ({ target }: HostedBuild, commit: string) => `${target.trialPrefix}${commit}-${STEP}`;
+
+/** The branch of the Step, and those the approved documents were proposed on. */
+const APPROVED = new RegExp(`^(?:step|intent)/${STEP}$|^(?:spec|plan)/${STEP}/`);
 
 /** The branches a delivery wrote on GitHub, each with its commit. */
 function branchesOf(build: HostedBuild): Record<string, string> {
@@ -171,7 +170,9 @@ function branchesOf(build: HostedBuild): Record<string, string> {
     .trim()
     .split('\n')
     .map((line) => line.split(' '));
-  return Object.fromEntries(branches.filter(([name]) => name !== 'main' && name !== 'step/' + STEP));
+  return Object.fromEntries(
+    branches.filter(([name]) => name !== build.target.destination && !APPROVED.test(name!)),
+  );
 }
 
 Then('the publisher opens the pull request of the passes {string}', JOB, async function (passes: string) {
@@ -185,9 +186,9 @@ Then('the publisher opens the pull request of the passes {string}', JOB, async f
   const delivered = JSON.parse(printed!.stdout) as { outcome: string; hash: string; published: string[] };
   assert.deepEqual(
     [delivered.outcome, delivered.hash, delivered.published],
-    ['delivered', commit, ['deliver/' + STEP]],
+    ['delivered', commit, [workOf(build)]],
   );
-  assert.deepEqual(branchesOf(build), { ['deliver/' + STEP]: commit });
+  assert.deepEqual(branchesOf(build), { [workOf(build)]: commit });
   assert.equal(chain(join(build.lab, 'origin'), build, commit), passes);
   assert.equal(gh.created().length, 1);
   const body = gh.createdArguments().find((field) => field.startsWith('body='));
@@ -242,12 +243,15 @@ Then('the publisher refuses it with {string}', JOB, function (code: string) {
 When('GitHub opens the pull request of its delivery, then answers 502', JOB, async function () {
   const build = hosted(this);
   const { gh, commit } = await playTrial(this);
-  opens(gh, commit, () => ({ exit: 1, stdout: JSON.stringify({ message: 'Server Error', status: '502' }) }));
+  opens(gh, build, commit, () => ({
+    exit: 1,
+    stdout: JSON.stringify({ message: 'Server Error', status: '502' }),
+  }));
   const { refusal, status, printed } = play(build, 'deliver', gh.prefix);
   assert.deepEqual([refusal, status], [undefined, 1], JSON.stringify(printed));
   assert.equal(gh.created().length, 1);
   // The trial stays at its commit: the delivery started again has no branch to push.
-  assert.deepEqual(branchesOf(build), { ['deliver/' + STEP]: commit, [trialOf(commit)]: commit });
+  assert.deepEqual(branchesOf(build), { [workOf(build)]: commit, [trialOf(build, commit)]: commit });
   build.published = { gh, commit };
 });
 
@@ -265,10 +269,10 @@ Then('the delivery started again finds that pull request, and opens no other', J
   const { url, created } = pullRequest;
   assert.deepEqual(
     [outcome, published, url, created],
-    ['delivered', [], `https://github.com/${REPO}/pull/1`, false],
+    ['delivered', [], `https://github.com/${build.target.repository}/pull/1`, false],
   );
   assert.equal(gh.created().length, 1, 'one request for a pull request in all');
-  assert.deepEqual(branchesOf(build), { ['deliver/' + STEP]: commit });
+  assert.deepEqual(branchesOf(build), { [workOf(build)]: commit });
 });
 
 /** Adds a commit to a branch of the repository of the run, as a push would. */
@@ -277,7 +281,7 @@ function pushOn(build: HostedBuild, branch: string): void {
   gitInFixture(origin, ['checkout', '-q', branch]);
   writeFileSync(join(origin, 'pushed.md'), 'Pushed during the trial.\n');
   commitAllInFixture(origin, 'Pushed during the trial');
-  gitInFixture(origin, ['checkout', '-q', 'main']);
+  gitInFixture(origin, ['checkout', '-q', build.target.destination]);
 }
 
 When('{word} moves while its trial is judged', JOB, async function (branch: string) {
@@ -293,7 +297,7 @@ Then('the job {string} of its delivery stops and says {string}', JOB, function (
   assert.deepEqual([refusal, status, said], [code, 1, [code]]);
   // Stopped by the admission it reads again: nothing was asked of the forge, nothing was written on GitHub.
   assert.equal(gh.asked().length, asked);
-  assert.deepEqual(branchesOf(build), { [trialOf(commit)]: commit });
+  assert.deepEqual(branchesOf(build), { [trialOf(build, commit)]: commit });
 });
 
 /** Adds a commit after the last one of the bundle, and answers it with the new digest. */

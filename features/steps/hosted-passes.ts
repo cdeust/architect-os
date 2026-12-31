@@ -17,7 +17,7 @@ import { CHANGE_PROJECT } from '../../packages/sandbox/features/change-project.j
 import { commitAllInFixture, gitInFixture } from '../../packages/sandbox/features/git-fixture.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, Then, When } from './helpers.js';
-import { changePlan, STEP, TARGET } from './hosted-passes-plan.js';
+import { changePlan, OWN, STEP, TARGET } from './hosted-passes-plan.js';
 import { hosted, JOB, play, uploaded, type HostedBuild } from './hosted-passes-run.js';
 
 /** The files of the launcher that its admission reads by their path in the checkout of the job. */
@@ -41,13 +41,13 @@ function commitOf(
 async function startOf(lab: string, files: Readonly<Record<string, string>>): Promise<HostedBuild> {
   const origin = join(lab, 'origin');
   const destination = commitOf(origin, files, 'Trusted destination');
-  const { accepted, stages } = await changePlan();
+  const { accepted, stages } = await changePlan(OWN);
   gitInFixture(origin, ['checkout', '-q', '-B', 'step/' + STEP]);
   const [, , start = ''] = stages.map((stage, index) =>
     commitOf(origin, stage, `Approved document ${index + 1}`),
   );
   gitInFixture(origin, ['checkout', '-q', 'main']);
-  return { lab, destination, start, accepted };
+  return { lab, target: OWN, destination, start, accepted };
 }
 
 Given('a hosted Build of the approved Plan', async function () {
@@ -83,13 +83,14 @@ When('its job plays {string}', JOB, function (plays: string) {
 Then(
   'the job ends with {string} after the sessions {string}',
   function (this: ArchitectWorld, end: string, sessions: string) {
-    const { ended } = hosted(this);
+    const { ended, placed } = hosted(this);
     assert.deepEqual(
       [ended?.refusal ?? String(ended?.status), ended?.started.join(', ')],
       [end, sessions],
       JSON.stringify(ended),
     );
-    assert.deepEqual(ended?.commands, ['npm ci --ignore-scripts', 'npm run typecheck']);
+    // The project of a target was installed by another job, which has no secret.
+    assert.deepEqual(ended?.commands, placed ? [] : ['npm ci --ignore-scripts', 'npm run typecheck']);
   },
 );
 

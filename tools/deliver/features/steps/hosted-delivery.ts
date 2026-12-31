@@ -657,7 +657,7 @@ Then('a Build of another repository is bound to the branch and the workflow of t
 });
 
 Then('the forge of another repository attests the Build under the job that calls the launcher', function () {
-  const gh = ghForge(this, 'Tests', FOREIGN);
+  const gh = ghForge(this, 'Tests', { repository: FOREIGN, destination: 'aos' });
   const stage = { run: 123, attempt: 1, commit: 'a'.repeat(40), branch: 'aos' };
   const run = {
     id: 123,
