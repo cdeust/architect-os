@@ -86,3 +86,8 @@ Feature: the two commands of upstream-branch.yml prepare the branch for a mainta
       | create step <before> <after> 7 main <commit>       |
       | create step <before> <after> 7 <base> HEAD         |
       | create step <before> <after> 7 <base> <commit> x   |
+
+  Scenario: the dependencies of a process
+    When I build the dependencies of the upstream command from a process
+    Then they are its arguments, folder, environment, streams and signals, with git, gh and a player of checks
+    And they add a text after the one a file holds

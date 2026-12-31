@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { runUpstream } from '../../src/main.js';
+import { runUpstream, upstreamDependencies, type UpstreamDependencies } from '../../src/main.js';
 import { temporaryDirectory } from './fixtures.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
 import { real, startHistory, UPSTREAM_BRANCH, type GitHistory } from './upstream-history.js';
@@ -195,54 +195,100 @@ export const argumentsOf = (world: DeliverWorld, text: string): string[] => {
   return ['--upstream', ...filled.split(' ').filter((word) => word !== '')];
 };
 
+/** One of the two commands, whose words may name a place of the scenario (`<before>`), over its two repositories. */
+export async function runCommand(world: DeliverWorld, text: string, token: boolean, inJob = true) {
+  const s = scene(world);
+  const { git, work } = build(world);
+  const env: Record<string, string | undefined> = { ...process.env, INIT_CWD: work };
+  // A token of the machine that runs the suite is not one of the scenario.
+  delete env['GH_TOKEN'];
+  delete env['GITHUB_TOKEN'];
+  if (token) env['GH_TOKEN'] = TOKEN;
+  const job = { GITHUB_STEP_SUMMARY: '/run/summary', GITHUB_OUTPUT: '/run/outputs' };
+  const none = { GITHUB_STEP_SUMMARY: undefined, GITHUB_OUTPUT: undefined };
+  s.code = await runUpstream({
+    argv: argumentsOf(world, text),
+    cwd: s.root,
+    env: { ...env, ...(inJob ? job : none) },
+    stdout: { write: (written) => (s.stdout += written) },
+    stderr: { write: (written) => (s.stderr += written) },
+    appendText: (path, written) => {
+      if (path === '/run/summary') s.summary += written;
+      else {
+        assert.equal(path, '/run/outputs');
+        s.outputs += written;
+      }
+    },
+    signals: new EventEmitter(),
+    player: (worktree) => (check) => {
+      const files = ['theirs.md', 'steps', '.aos', '.github/workflows/loop-entry.yml'];
+      const there = files.filter((path) => existsSync(join(worktree, path)));
+      const source = readFileSync(join(worktree, 'src/fix.ts'), 'utf8').trim();
+      s.played.push([git(worktree, 'rev-parse', 'HEAD').trim(), check.name, source, ...there].join(' '));
+      const verdict = {
+        passed: s.checkPasses,
+        exitCode: s.checkPasses ? 0 : 1,
+        stopped: false,
+        cut: false,
+      };
+      return Promise.resolve({ ...check, durationSeconds: 1, output: '', ...verdict });
+    },
+    git: s.gitProgram,
+    gh: {
+      program: process.execPath,
+      prefix: [`${REPOSITORY}tools/deliver/fixtures/fake-gh.mjs`, s.answers],
+    },
+  });
+  for (const [, name, hash] of s.outputs.matchAll(/^(base|commit)=(.*)$/gm)) s.tested[`<${name}>`] = hash!;
+}
+
 When(
   /^the upstream command "([^"]*)" runs (with|without) a token(, outside a job)?$/,
-  async function (this: DeliverWorld, text: string, token: string, outside: string | null) {
-    const s = scene(this);
-    const { git, work } = build(this);
-    const env: Record<string, string | undefined> = { ...process.env, INIT_CWD: work };
-    // A token of the machine that runs the suite is not one of the scenario.
-    delete env['GH_TOKEN'];
-    delete env['GITHUB_TOKEN'];
-    if (token === 'with') env['GH_TOKEN'] = TOKEN;
-    const job = { GITHUB_STEP_SUMMARY: '/run/summary', GITHUB_OUTPUT: '/run/outputs' };
-    const none = { GITHUB_STEP_SUMMARY: undefined, GITHUB_OUTPUT: undefined };
-    s.code = await runUpstream({
-      argv: argumentsOf(this, text),
-      cwd: s.root,
-      env: { ...env, ...(outside === null ? job : none) },
-      stdout: { write: (written) => (s.stdout += written) },
-      stderr: { write: (written) => (s.stderr += written) },
-      appendText: (path, written) => {
-        if (path === '/run/summary') s.summary += written;
-        else {
-          assert.equal(path, '/run/outputs');
-          s.outputs += written;
-        }
-      },
-      signals: new EventEmitter(),
-      player: (worktree) => (check) => {
-        const files = ['theirs.md', 'steps', '.aos', '.github/workflows/loop-entry.yml'];
-        const there = files.filter((path) => existsSync(join(worktree, path)));
-        const source = readFileSync(join(worktree, 'src/fix.ts'), 'utf8').trim();
-        s.played.push([git(worktree, 'rev-parse', 'HEAD').trim(), check.name, source, ...there].join(' '));
-        const verdict = {
-          passed: s.checkPasses,
-          exitCode: s.checkPasses ? 0 : 1,
-          stopped: false,
-          cut: false,
-        };
-        return Promise.resolve({ ...check, durationSeconds: 1, output: '', ...verdict });
-      },
-      git: s.gitProgram,
-      gh: {
-        program: process.execPath,
-        prefix: [`${REPOSITORY}tools/deliver/fixtures/fake-gh.mjs`, s.answers],
-      },
-    });
-    for (const [, name, hash] of s.outputs.matchAll(/^(base|commit)=(.*)$/gm)) s.tested[`<${name}>`] = hash!;
+  function (text: string, token: string, outside: string | null) {
+    return runCommand(this, text, token === 'with', outside === null);
   },
 );
+
+/** The process of a job, as the entry point gives it. */
+class FakeProcess extends EventEmitter {
+  readonly argv = ['node', 'cli.ts', '--upstream', 'check'];
+  readonly env = { INIT_CWD: '/somewhere' };
+  readonly execPath = process.execPath;
+  readonly stdout = { write: () => true };
+  readonly stderr = { write: () => true };
+  readonly cwd = () => '/working';
+}
+
+When('I build the dependencies of the upstream command from a process', function () {
+  const proc = new FakeProcess();
+  this.state['upstreamDependencies'] = { proc, built: upstreamDependencies(proc) };
+});
+
+Then(
+  'they are its arguments, folder, environment, streams and signals, with git, gh and a player of checks',
+  function () {
+    const { proc, built } = this.state['upstreamDependencies'] as {
+      proc: FakeProcess;
+      built: UpstreamDependencies;
+    };
+    const { player, appendText, ...rest } = built;
+    const { env, stdout, stderr } = proc;
+    const programs = { git: 'git', gh: { program: 'gh', prefix: [] } };
+    const given = { argv: ['--upstream', 'check'], cwd: '/working', env, stdout, stderr, signals: proc };
+    assert.deepEqual(rest, { ...given, ...programs });
+    assert.equal(rest.signals, proc);
+    assert.equal(typeof player(REPOSITORY), 'function');
+    assert.equal(typeof appendText, 'function');
+  },
+);
+
+Then('they add a text after the one a file holds', function () {
+  const { built } = this.state['upstreamDependencies'] as { built: UpstreamDependencies };
+  const file = join(temporaryDirectory(this), 'outputs');
+  writeFileSync(file, 'before\n');
+  built.appendText(file, 'after\n');
+  assert.equal(readFileSync(file, 'utf8'), 'before\nafter\n');
+});
 
 Then('the upstream command exited {int}', function (code: number) {
   assert.equal(scene(this).code, code, scene(this).stderr);

@@ -25,7 +25,7 @@ export function sameChanges(one: readonly TreeChange[], other: readonly TreeChan
   );
 }
 
-/** The branch of a step for the maintainer. No `/`: a workflow that starts on `*` sees it. */
+/** The branch of a step for the maintainer. */
 export const upstreamBranch = (step: string): string => `fix-${step}`;
 
 /**

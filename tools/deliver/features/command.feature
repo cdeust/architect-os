@@ -524,9 +524,14 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And the delivery dependencies hold the descriptive file of this package
       And the delivery dependencies hold this checkout as the launcher, and the path of the target description it commits
 
-    Scenario: cli.ts hands the process to the command
-      When I start cli.ts of the delivery command with no argument
+    Scenario Outline: cli.ts hands the process to the command, with <argument>
+      When I start cli.ts of the delivery command with <argument>
       Then cli.ts of the delivery command exited 2 and printed nothing on its standard output
+
+      Examples:
+        | argument    |
+        | no argument |
+        | --upstream  |
 
   Rule: target identity, external host target gate security, remote address and forge canonical name
 
