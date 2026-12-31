@@ -297,7 +297,8 @@ export function openaiHost(env, transport = hosted) {
    * refused for its rate used nothing: its reservation is closed with an unknown usage, or with the one that came with the
    * failure of its answer, and the request is sent again on a new one. Nothing has been done with what came of its answer,
    * so no tool call can be played twice. The turn, its session and the declaration are what ends it. The declaration is
-   * read before each attempt: a panel can hold a turn for as long as it wants.
+   * read before each attempt: a panel can hold a turn for as long as it wants. One called once the host has stopped sends
+   * nothing, and closes its reservation like the others.
    */
   async function answered(prepared, request, { seconds, expiry, read, record = () => {}, session }) {
     const pause = patience(going(expiry));
@@ -308,10 +309,10 @@ export function openaiHost(env, transport = hosted) {
       const answer = await stage(
         refused,
         async () => {
-          if (!available(prepared.fields.model)) throw Error();
           let answer;
           let receipt = unknown;
           try {
+            if (!available(prepared.fields.model)) throw Error();
             if (unexplained) prepared = await prepare(prepared.fields, expiry);
             answer = await submit(prepared, seconds, expiry, silence, read, (seen) =>
               record((receipt = seen)),

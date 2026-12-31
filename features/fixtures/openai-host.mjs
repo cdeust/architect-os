@@ -631,7 +631,7 @@ async function heldPanel() {
     [1, true],
     [0, false],
   ]) {
-    const { calls, turn } = await held();
+    const { env, calls, turn } = await held();
     Date.now = () => grant.expiresAt * 1000 - left;
     try {
       if (sent) assert.equal((await turn()).text, 'A message');
@@ -640,6 +640,7 @@ async function heldPanel() {
       Date.now = clock;
     }
     assert.deepEqual(calls, sent ? [0, 1, 2, 3] : [0, 1, 2]);
+    if (!sent) assert.deepEqual(journalOf(env)[1], { request: 1, unanswered: 'usage unknown' });
   }
   // An answer billed for more than its count is paid for: it is used, and the journal has both numbers.
   const { env, turn } = await held({ count: 2 });
@@ -670,7 +671,14 @@ async function singleUse() {
     else assert.equal((await first).receipt.model, review);
     await assert.rejects(turn(), again);
     assert.equal(sent(), 1);
-    if (limit) continue;
+    if (limit) {
+      // The other member, called once the host has stopped, sends nothing and closes its reservation.
+      await assert.rejects(other(), { message: 'HOSTED_OPENAI_LIMIT_REACHED' });
+      assert.equal(sent(), 1);
+      const closed = [1, 2].map((request) => ({ request, unanswered: 'usage unknown' }));
+      assert.deepEqual(journalOf(env).slice(2), closed);
+      continue;
+    }
     // The other member of the panel keeps its own turn.
     assert.equal((await other()).receipt.model, build);
     await assert.rejects(other(), again);
