@@ -22,6 +22,7 @@ Feature: The OpenAI host supplies one bounded tool-free answer for planning
       | error one level down              | server_error | api_error  |
       | error without a code              | none         | none       |
       | error named by its label          | server_error | api_error  |
+      | error that cannot be read         | none         | none       |
       | error, then a lost connection     | server_error | none       |
       | error, then half a character      | server_error | none       |
       | error between two opaque events   | server_error | none       |

@@ -88,7 +88,7 @@ function failureIn(bytes: Uint8Array) {
       try {
         body = JSON.parse(data);
       } catch {
-        return;
+        // Its label still says when an event is an error.
       }
       const read = failureSchema.safeParse({ type: event, ...Object(body) });
       if (read.success) failure = new FailedAnswer(read.data);

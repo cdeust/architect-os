@@ -239,6 +239,7 @@ Then(
       'error one level down': () => streaming(event({ type: 'error', error: reason })),
       'error without a code': () => streaming(event({ type: 'error', code: null })),
       'error named by its label': () => streaming(event({ error: reason }, 'error')),
+      'error that cannot be read': () => streaming('event: error\ndata: {\n\n'),
       'error, then a lost connection': () => streaming(named, { lost: true }),
       'error, then half a character': () => streaming(named, { end: [0xc3] }),
       'error between two opaque events': () => streaming('data: opaque\n\n' + named + 'data: null\n\n'),
