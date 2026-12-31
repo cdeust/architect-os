@@ -151,15 +151,15 @@ Then('a Build session plays each call of the model and keeps its report', async 
 Then('a compaction is a request of the session like the others', async function () {
   const summary: Reply = () => [{ type: 'compaction', encrypted_content: 'x' }];
   const read: Reply = () => [calls('c1', 'read', { path: 'a.ts', offset: null })];
-  // Only the second input is past what the model accepts.
+  // Only the first answer leaves no room for what follows it.
   const s = stage(this, [read, summary, () => [says('Done.')]], {
-    size: ({ input }) => (input.length === 4 && s.host.sent.length === 1 ? 101 : 10),
+    size: () => (s.host.sent.length === 1 ? 1_000_000 : 10),
   });
   const { receipts, sessionId, measure } = await s.agent.play(s.build(), s.place);
   assert.deepEqual([sessionId, receipts.length, measure.turns], ['resp_3', 3, 3]);
   assert.deepEqual(
     s.seen.map((turn) => [turn.status, turn.usage]),
-    [1, 2, 3].map((n) => ['served', usage(n)]),
+    [1_000_000, 10, 10].map((inputTokens, i) => ['served', { inputTokens, outputTokens: i + 1 }]),
   );
   assert.deepEqual(
     s.lines().map(({ type, receipt }) => [type, receipt?.request]),
@@ -459,7 +459,7 @@ Then('a session refuses a stream past its bound and a sandbox that does not star
   const s = stage(this, []);
   const runner = () => ({ start: () => Promise.reject(refusal) });
   await assert.rejects(s.agent.play(s.build(), { ...s.place, runner }), refusal);
-  assert.deepEqual([s.seen, s.host.counted], [[], []]);
+  assert.deepEqual([s.seen, s.host.sent], [[], []]);
 });
 
 Then('the agent is ready for the OpenAI models its host still admits', async function () {

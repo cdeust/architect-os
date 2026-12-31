@@ -36,21 +36,18 @@ function scriptedHost(asked, last) {
     sent,
     ready: async () => true,
     maxInputTokens: (model) => published[model].maxInputTokens,
-    count: async (fields) => ({
-      counted: 1,
-      async send(record) {
-        const next = asked[sent.push(fields) - 1];
-        const used = { ...receipt, model: fields.model };
-        record(used);
-        const call = next && {
-          type: 'function_call',
-          call_id: 'call_' + sent.length,
-          name: next[0],
-          arguments: JSON.stringify(next[1]),
-        };
-        return { id: 'resp_' + sent.length, output: [call ?? says(last)], receipt: used };
-      },
-    }),
+    async turn(fields, _seconds, _signal, record) {
+      const next = asked[sent.push(fields) - 1];
+      const used = { ...receipt, model: fields.model };
+      record(used);
+      const call = next && {
+        type: 'function_call',
+        call_id: 'call_' + sent.length,
+        name: next[0],
+        arguments: JSON.stringify(next[1]),
+      };
+      return { id: 'resp_' + sent.length, output: [call ?? says(last)], receipt: used };
+    },
   };
 }
 

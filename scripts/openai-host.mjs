@@ -345,21 +345,18 @@ export function openaiHost(env, transport = hosted) {
   }
 
   /** One request of a session with tools (responses-conversation.ts). `session` ends with its time limit. */
-  function count(fields, seconds, session) {
-    return stage(
+  async function turn(fields, seconds, session, record) {
+    const { prepared, expiry } = await stage(
       refused,
       async () => {
         if (!available(fields.model)) throw Error();
         const expiry = AbortSignal.any([session, deadline(seconds)]);
-        const prepared = await prepare(fields, expiry);
-        async function send(record) {
-          const [request] = await reserve([prepared]);
-          return answered(prepared, request, { seconds, expiry, read: readTurn, record, session });
-        }
-        return { counted: prepared.counted, send };
+        return { expiry, prepared: await prepare(fields, expiry) };
       },
       session,
     );
+    const [request] = await reserve([prepared]);
+    return answered(prepared, request, { seconds, expiry, read: readTurn, record, session });
   }
 
   return {
@@ -370,7 +367,7 @@ export function openaiHost(env, transport = hosted) {
     },
     ready: async (model) => available(model),
     answer,
-    count,
+    turn,
     maxInputTokens: (model) => published[model].maxInputTokens,
   };
 }

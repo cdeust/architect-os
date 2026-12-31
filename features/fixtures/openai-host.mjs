@@ -592,8 +592,8 @@ async function scopedJobs() {
   };
   const execution = (model) => async (host) => {
     const fields = textFields(model, 'Instructions', 'Step input', 'high');
-    const turn = await host.count(fields, 30, new AbortController().signal);
-    return { text: finalText((await turn.send(() => {})).output) };
+    const turn = await host.turn(fields, 30, new AbortController().signal, () => {});
+    return { text: finalText(turn.output) };
   };
   for (const [job, stage, submit] of [
     ['generate-openai', 'spec', (host) => host.answer(build, 'Spec input', 30)],

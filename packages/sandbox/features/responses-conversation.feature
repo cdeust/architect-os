@@ -8,11 +8,11 @@ Feature: A conversation the host holds with a model of the Responses API
   Scenario: Each request gives the whole conversation, item by item
     Then a conversation sends what it counted, with every item the model gave before
 
-  Scenario: What the model already answered is compacted once it no longer fits
-    Then a conversation compacts at the published figure, by a request of its own
+  Scenario: What the model already answered is compacted before it can no longer fit
+    Then a conversation compacts before it can pass the published figure, by a request of its own
 
-  Scenario: What still does not fit is sent, and the API is the one that refuses it
-    Then a conversation never ends on its own size
+  Scenario: The host knows that an input fits before it asks for its count
+    Then a conversation never asks the API for the size of an input that may be too long
 
   Scenario: An answer is read whole, and only when it is complete
     Then the reader of a turn keeps every item and refuses an answer it does not know

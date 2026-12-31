@@ -11,23 +11,22 @@ export interface TurnFields {
   readonly text?: { readonly format: { readonly type: 'json_object' } };
 }
 
-/**
- * An input the host counted. `send` reserves that count, then asks for the answer it pays for. A request that is cut
- * before its answer is sent again on a new reservation: `record` receives the receipt of each.
- */
-export interface CountedTurn {
-  readonly counted: number;
-  send(record: (receipt: ResponseReceipt<string>) => void): Promise<ModelAnswer>;
-}
-
 /** What the trusted host of the Responses API gives a session. It alone holds the credential and its journal. */
 export interface ResponsesHost {
   /** Whether a request for this model can still be admitted. */
   ready(model: string): Promise<boolean>;
   /** The input a model accepts, as its page publishes it (models-openai.json). */
   maxInputTokens(model: string): number;
-  /** Counts a request; `signal` ends it and the answer it becomes, without ending the host. */
-  count(fields: TurnFields, seconds: number, signal: AbortSignal): Promise<CountedTurn>;
+  /**
+   * Counts a request, reserves that count, then asks for the answer it pays for. A request that is cut before its answer
+   * is sent again on a new reservation: `record` receives the receipt of each. `signal` ends it without ending the host.
+   */
+  turn(
+    fields: TurnFields,
+    seconds: number,
+    signal: AbortSignal,
+    record: (receipt: ResponseReceipt<string>) => void,
+  ): Promise<ModelAnswer>;
 }
 
 // The items are kept whole: a later request gives them back as they came, encrypted reasoning included
@@ -88,11 +87,17 @@ export const messageTo = (role: 'developer' | 'user', text: string) => ({
   content: [{ type: 'input_text', text }],
 });
 
+const trigger = { type: 'compaction_trigger' };
+
 /**
- * One conversation: each call gives the model what is new, after everything it was given before and answered. When that
- * is more than the model accepts, the part it already answered is compacted by a request of its own, counted and
- * reserved like the others (https://developers.openai.com/api/docs/guides/compaction): the threshold is the one the model
- * publishes, and it ends no session. What still does not fit is sent as it is: the API is the one that refuses it.
+ * One conversation: each call gives the model what is new, after everything it was given before and answered. Before that
+ * can be more than the model accepts, the part it already answered is compacted by a request of its own, counted and
+ * reserved like the others (https://developers.openai.com/api/docs/guides/compaction). The threshold is the one the model
+ * publishes, and it ends no session.
+ *
+ * The size is known without counting an input that may be too long, which the API could refuse: the usage of the last
+ * answer, and for what is new its bytes, since no token is shorter than one. A compaction so comes early by at most those
+ * bytes, and always has room for itself.
  *
  * `rules` is the first message of every request, after a compaction too: OpenAI does not say that one keeps it. From
  * GPT-6.2 on, the `instructions` field is appended after the input and billed as uncached each time
@@ -108,24 +113,26 @@ export function conversation(
   compacted: (answer: ModelAnswer) => void,
 ) {
   const first = messageTo('developer', rules);
-  const count = (input: readonly unknown[]) =>
-    host.count({ ...fields, input: [first, ...input] }, seconds, signal);
-  /** What the model answered last, and before it what it was given. */
+  const turn = (input: readonly unknown[]) =>
+    host.turn({ ...fields, input: [first, ...input] }, seconds, signal, record);
+  /** What the model answered last, before it what it was given, and the tokens of both. */
   let given: readonly unknown[] = [];
   let answered: readonly unknown[] = [];
+  let used = 0;
   return async (news: readonly unknown[]): Promise<ModelAnswer> => {
-    let input = [...given, ...answered, ...news];
-    let turn = await count(input);
-    if (turn.counted > host.maxInputTokens(fields.model) && given.length > 0) {
+    const most = used + Buffer.byteLength(JSON.stringify([...news, trigger]));
+    if (given.length > 0 && most > host.maxInputTokens(fields.model)) {
       // The calls of the last answer stay out of it: without their outputs, which are the news, they are not a request.
-      const compaction = await (await count([...given, { type: 'compaction_trigger' }])).send(record);
+      const compaction = await turn([...given, trigger]);
       compacted(compaction);
-      input = [...compaction.output, ...answered, ...news];
-      turn = await count(input);
+      given = compaction.output;
     }
-    const answer = await turn.send(record);
+    const input = [...given, ...answered, ...news];
+    const answer = await turn(input);
     given = input;
     answered = answer.output;
+    // An answer that is complete has its usage (responses-proxy.ts).
+    used = answer.receipt.inputTokens! + answer.receipt.outputTokens!;
     return answer;
   };
 }
