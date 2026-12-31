@@ -513,6 +513,8 @@ const sufficient = [
   'api.responses.write api.model.request',
   'model.request api.responses.write',
   'api.responses.read api.model.request',
+  'api.responses.write responses.write',
+  'responses.read api.model.request',
 ];
 const long = 'api.' + 'very_long_'.repeat(400) + 'name.read';
 // Each scope the host refuses, with everything it may print about it.
@@ -529,6 +531,13 @@ const refusedScopes = [
   ['api.responses.write other.model.request', 'api.responses.write other.model.request'],
   ['api.responses.write model.requests', 'api.responses.write model.requests'],
   ['api.responses.writer', 'api.responses.writer'],
+  // Without its prefix, a name comes with a sufficient permission and never stands for one.
+  ['responses.write', 'responses.write'],
+  ['responses.write model.request', 'responses.write model.request'],
+  ['api.responses.write other.responses.write', 'api.responses.write other.responses.write'],
+  ['api.responses.write responses.write.all', 'api.responses.write responses.write.all'],
+  ['api.responses.write responses', 'api.responses.write (1 withheld)'],
+  ['api.responses.write model.read', 'api.responses.write model.read'],
   ['api.model.request model.request api.files.read', 'api.model.request model.request api.files.read'],
   ['api.responses.write api.responses.write', 'api.responses.write api.responses.write'],
   [

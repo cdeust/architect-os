@@ -19,8 +19,10 @@ const bearer = (s) => typeof s === 'string' && /^[A-Za-z0-9._~+/-]+=*$/.test(s);
 // https://developers.openai.com/api/docs/guides/rbac#batch-permission-implications
 const sufficient = ['api.responses.write', 'api.model.request'];
 // The names that may come with it. OpenAI does not publish every name of the Responses resource, and
-// its mapping is the authority. Any other resource, List models included, is access never used here.
-const sameResource = /^(?:api\.responses\.[a-z_]+|(?:api\.)?model\.request)$/;
+// its mapping is the authority. It documents some permissions in pairs, with and without `api.`: a name
+// without it is admitted here, never counted as enough. Any other resource, List models included, is
+// access never used here.
+const sameResource = /^(?:api\.)?(?:responses\.[a-z_]+|model\.request)$/;
 // Dotted lowercase words, as every documented name. An encoded token or an identifier is not one.
 const permission = /^[a-z_]+(\.[a-z_]+)+$/;
 
