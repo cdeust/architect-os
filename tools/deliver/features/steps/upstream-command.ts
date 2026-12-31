@@ -8,6 +8,7 @@ import {
   upstreamDependencies,
   type UpstreamDependencies,
 } from '../../src/main.js';
+import { parseUpstreamArguments } from '../../src/infrastructure/upstream-arguments.js';
 import { temporaryDirectory } from './fixtures.js';
 import { Given, REPOSITORY, Then, When, type DeliverWorld } from './support.js';
 import { real, startHistory, UPSTREAM_BRANCH, type GitHistory } from './upstream-history.js';
@@ -446,5 +447,14 @@ Then(
     const own = ['PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING'];
     const list = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR'];
     assert.deepEqual(names.filter((name) => !own.includes(name)).sort(), list.sort());
+  },
+);
+
+Then(
+  'the words {string} before two commits are read as the act, the step and the merge alone',
+  function (words: string) {
+    const [before, after] = ['b'.repeat(40), 'a'.repeat(40)];
+    const read = parseUpstreamArguments([...words.split(' '), before, after]);
+    assert.deepEqual(read, { act: 'check', step: 'step', merge: { before, after } });
   },
 );
