@@ -26,9 +26,6 @@ const grantSchema = z.strictObject({
   organizationId: id,
   projectId: id,
   expiresAt: positive,
-  maxRequests: positive,
-  maxTotalTokens: positive,
-  maxOutputTokens: positive,
 });
 
 // A dated owner decision, never inferred from an HTTP 200 or an unlocked model. See the runbook:
@@ -42,8 +39,7 @@ function authorization(env) {
       fields.length !== Object.keys(grant).length ||
       grant.expiresAt <= Date.now() / 1000 ||
       grant.serviceAccountId !== env.AOS_OPENAI_SERVICE_ACCOUNT_ID ||
-      grant.identityProviderId !== env.AOS_OPENAI_IDENTITY_PROVIDER_ID ||
-      grant.maxOutputTokens >= grant.maxTotalTokens
+      grant.identityProviderId !== env.AOS_OPENAI_IDENTITY_PROVIDER_ID
     )
       throw Error();
     return grant;
@@ -62,19 +58,17 @@ export function openaiEnabled(env) {
 }
 
 // One host process drives a stage. Qualification runs sequentially in the same job, with a
-// separate admitted process per replay. Keep the entire reservation, even for an interrupted
-// stream. The runner is disposable. The organization without paid funds is the global bound.
+// separate admitted process per replay. Keep every reservation, even for an interrupted stream:
+// none is sent again. No figure chosen here bounds the use: the organization holds no paid funds.
 function jobBudget(env, grant, signal) {
   const name = [env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT, env.GITHUB_JOB].join('-');
   const log = new StateJournal(env.ARCHITECT_OS_RUNTIME_ROOT, '${state}/openai/' + name + '.jsonl');
-  let remaining = grant.maxTotalTokens;
   let requests = 0;
   let served = 0;
   const ids = new Set();
   for (const line of log.read().toString('utf8').split('\n').filter(Boolean)) {
     const row = JSON.parse(line);
-    if (row.reserved !== undefined) {
-      remaining -= positive.parse(row.reserved);
+    if (row.counted !== undefined) {
       requests++;
     } else {
       if (!row.id || ids.has(row.id)) throw Error('HOSTED_OPENAI_USAGE_INVALID');
@@ -82,31 +76,20 @@ function jobBudget(env, grant, signal) {
       served++;
     }
   }
-  if (served !== requests || remaining < 0) throw Error('HOSTED_OPENAI_USAGE_INVALID');
-  function fits(count, tokens) {
-    return (
-      decide('budget_reservation', {
-        requestsFit: Number.isSafeInteger(count) && count > 0 && count <= grant.maxRequests - requests,
-        tokensFit: Number.isSafeInteger(tokens) && tokens > 0 && tokens <= remaining,
-        unexpired: grant.expiresAt > Date.now() / 1000,
-        running: !signal.aborted,
-      }) === 'reserved'
-    );
-  }
+  if (served !== requests) throw Error('HOSTED_OPENAI_USAGE_INVALID');
+  const available = () =>
+    decide('budget_reservation', {
+      unexpired: grant.expiresAt > Date.now() / 1000,
+      running: !signal.aborted,
+    }) === 'reserved';
   return {
-    // Every reservation includes a positive input count in addition to the entire output cap.
-    available: (count) => fits(count, count * (grant.maxOutputTokens + 1)),
+    available,
     reserve(inputs) {
-      const rows = inputs.map((input, index) => ({
-        request: requests + index + 1,
-        reserved: positive.parse(positive.parse(input) + grant.maxOutputTokens),
-      }));
-      const total = rows.reduce((sum, row) => sum + row.reserved, 0);
+      const rows = inputs.map((counted, index) => ({ request: requests + index + 1, counted }));
       // One synchronous admission and one flushed append. No member can run between them.
-      if (!fits(rows.length, total)) throw Error('HOSTED_OPENAI_BUDGET');
+      if (!available()) throw Error();
       log.append(rows.map((row) => JSON.stringify(row) + '\n').join(''));
       requests += rows.length;
-      remaining -= total;
       return rows.map(({ request }) => request);
     },
     complete(request, answer) {
@@ -139,11 +122,27 @@ export function openaiHost(env, transport = fetch) {
   const bytes = spec.authProxy.policy.maxBodyBytes;
   const stop = new AbortController();
   const budget = jobBudget(env, grant, stop.signal);
-  const available = (model) => models.has(model) && budget.available(1);
+  const available = (model) => models.has(model) && budget.available();
   const project = {
     'OpenAI-Organization': grant.organizationId,
     'OpenAI-Project': grant.projectId,
   };
+  // A 429 is final for this host, whichever request met it. Its text stays out of the log: the one
+  // thing read from it is the documented code of an empty balance.
+  // https://developers.openai.com/api/docs/guides/error-codes#api-errors
+  let limit;
+  async function send(url, options) {
+    const response = await transport(url, options);
+    if (response.status !== 429) return response;
+    const reply = await response.json().catch(() => undefined);
+    const exhausted = reply?.error?.code === 'credit_balance_exhausted';
+    // Said once, by the first member of a panel. The callers of Spec and Plan replace the name.
+    if (!limit) {
+      limit = exhausted ? 'HOSTED_OPENAI_CREDIT_EXHAUSTED' : 'HOSTED_OPENAI_LIMIT_REACHED';
+      console.error(limit);
+    }
+    throw Error(limit);
+  }
   function deadline(seconds) {
     const untilExpiry = grant.expiresAt * 1000 - Date.now();
     const expiry = AbortSignal.timeout(Math.min(positive.parse(seconds) * 1000, untilExpiry));
@@ -160,7 +159,7 @@ export function openaiHost(env, transport = fetch) {
       ...(json && { text: { format: { type: 'json_object' } } }),
     };
   }
-  async function countInput(fields, headers, signal, send) {
+  async function countInput(fields, headers, signal) {
     const estimate = await acceptedJson(
       await send(api + '/input_tokens', {
         method: 'POST',
@@ -184,20 +183,11 @@ export function openaiHost(env, transport = fetch) {
       signal.throwIfAborted();
       let request;
       let counted;
-      async function send(url, options) {
-        const response = await transport(url, options);
-        if (response.status === 429) {
-          code = 'HOSTED_OPENAI_LIMIT_REACHED';
-          await response.body?.cancel();
-          throw Error();
-        }
-        return response;
-      }
       const answer = await responsesText(
         {
           model,
           instructions: system,
-          budget: { seconds, bytes, tokens: grant.maxTotalTokens },
+          budget: { seconds, bytes },
           access: async () => (prepaid ? prepaid.token : access(signal)),
           record, // The proxy observes usage before any interpretation of the reply.
           async upstream(url, options) {
@@ -209,7 +199,7 @@ export function openaiHost(env, transport = fetch) {
               if (!prepaid.body.equals(options.body)) throw Error();
               ({ counted, request } = prepaid);
             } else {
-              counted = await countInput(fields, headers, signal, send);
+              counted = await countInput(fields, headers, signal);
               code = 'HOSTED_OPENAI_BUDGET';
               [request] = budget.reserve([counted]);
               code = 'HOSTED_OPENAI_RESPONSE_REFUSED';
@@ -223,7 +213,6 @@ export function openaiHost(env, transport = fetch) {
                 store: false,
                 stream: true,
                 service_tier: 'default',
-                max_output_tokens: grant.maxOutputTokens,
               }),
             });
           },
@@ -233,24 +222,20 @@ export function openaiHost(env, transport = fetch) {
       );
       signal.throwIfAborted();
       const { inputTokens, outputTokens } = answer.receipt;
-      if (
-        request === undefined ||
-        positive.parse(inputTokens) > counted ||
-        positive.parse(outputTokens) > grant.maxOutputTokens
-      )
-        throw Error();
+      positive.parse(outputTokens);
+      if (positive.parse(inputTokens) > counted) throw Error();
       budget.complete(request, answer);
       return answer;
     } catch {
       stop.abort();
-      throw Error(code);
+      throw Error(limit ?? code);
     }
   }
 
   // The trusted driver receives only one-shot turns. No prompt, token or callable enters either journal.
   async function reserveBatch(prompts, seconds) {
     try {
-      if (!budget.available(prompts.length) || prompts.some(({ model }) => !models.has(model))) throw Error();
+      if (!prompts.length || prompts.some(({ model }) => !available(model))) throw Error();
       const pending = await Promise.all(
         prompts.map(async ({ model, prompt, effort }) => {
           const signal = deadline(seconds);
@@ -263,7 +248,7 @@ export function openaiHost(env, transport = fetch) {
             'content-type': 'application/json',
             'accept-encoding': 'identity',
           };
-          const counted = await countInput(fieldsFor(body, false), headers, signal, transport);
+          const counted = await countInput(fieldsFor(body, false), headers, signal);
           return { model, prompt, effort, signal, token, body, counted };
         }),
       );
@@ -283,16 +268,13 @@ export function openaiHost(env, transport = fetch) {
       });
     } catch {
       stop.abort();
-      throw Error('HOSTED_OPENAI_BUDGET');
+      throw Error(limit ?? 'HOSTED_OPENAI_BUDGET');
     }
   }
 
   return {
     account: 'openai-api-grant',
     reserveBatch,
-    requireCapacity(count) {
-      if (!budget.available(positive.parse(count))) throw Error('HOSTED_OPENAI_BUDGET');
-    },
     async probe(signal) {
       await access(signal);
     },

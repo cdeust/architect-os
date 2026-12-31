@@ -78,12 +78,12 @@ pub ready_needs_no_draft : (it : PublicationFacts) → draft_publication it ≡ 
 ready_needs_no_draft it witness = grind_qf
 
 pub reservation_requires_all : (it : BudgetFacts) → budget_reservation it ≡ Reserved
-    → (it.requests_fit ≡ true) × (it.tokens_fit ≡ true) × (it.unexpired ≡ true) × (it.running ≡ true)
+    → (it.unexpired ≡ true) × (it.running ≡ true)
 reservation_requires_all it witness = grind_qf
 
 pub all_reservation : (it : BudgetFacts)
-    → it.requests_fit ≡ true → it.tokens_fit ≡ true → it.unexpired ≡ true → it.running ≡ true → budget_reservation it ≡ Reserved
-all_reservation it f0 f1 f2 f3 = grind_qf
+    → it.unexpired ≡ true → it.running ≡ true → budget_reservation it ≡ Reserved
+all_reservation it f0 f1 = grind_qf
 
 pub stopped_cannot_reserve : (it : BudgetFacts) → it.running ≡ false → budget_reservation it ≡ BudgetRefused
 stopped_cannot_reserve it f0 = grind_qf

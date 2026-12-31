@@ -476,8 +476,6 @@ pub enum BudgetDecision {
 
 #[derive(Clone, Copy)]
 pub struct BudgetFacts {
-    requests_fit: bool,
-    tokens_fit: bool,
     unexpired: bool,
     running: bool,
 }
@@ -486,7 +484,7 @@ pub struct BudgetFacts {
 pub fn budget_reservation(it: BudgetFacts) -> BudgetDecision
     ensures { result ≡ specs.budget_reservation it }
 {
-    if it.requests_fit && it.tokens_fit && it.unexpired && it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
+    if it.unexpired && it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
 }
 
 #[total]
@@ -503,22 +501,20 @@ struct BudgetTable;
 impl Decision for BudgetTable {
     ghost name = { specs.budget_section.name };
     ghost title = { specs.budget_section.title };
-    ghost columns = { 4 };
+    ghost columns = { 2 };
     ghost answer = { specs.budget_answer };
 
     #[total]
     fn name() -> &'static str { "budget_reservation\t" }
     #[total]
-    fn title() -> &'static str { "requests_fit\ttokens_fit\tunexpired\trunning\tanswer" }
+    fn title() -> &'static str { "unexpired\trunning\tanswer" }
     #[total]
-    fn columns() -> usize { 4 }
+    fn columns() -> usize { 2 }
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         budget_name(budget_reservation(BudgetFacts {
-            requests_fit: cells[0],
-            tokens_fit: cells[1],
-            unexpired: cells[2],
-            running: cells[3],
+            unexpired: cells[0],
+            running: cells[1],
         }))
     }
 }

@@ -17,9 +17,6 @@ process.env.AOS_OPENAI_GRANT = JSON.stringify({
   organizationId: 'org_test',
   projectId: 'proj_test',
   expiresAt: Math.floor(Date.now() / 1000) + (trial === 'expired' ? -1 : 3600),
-  maxRequests: 10,
-  maxTotalTokens: 5000,
-  maxOutputTokens: 100,
 });
 const path = '../../tools/plan/dist/src/infrastructure/admission.js';
 mock.module(path, {

@@ -1,5 +1,5 @@
 // Standalone owner dispatch, never a PR event. The identity mode does no inference.
-// Each charged slot has its own ./aos run. All six share this job's private authority and budget.
+// Each charged slot has its own ./aos run. All six share this job's private authority and reservations.
 import './require-sandbox-room.mjs';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -65,7 +65,6 @@ export async function qualifyOpenAI(env, args, transport = fetch) {
   )
     throw Error();
   if (!args.length) {
-    host.requireCapacity(slots.length);
     await host.probe(AbortSignal.timeout(60_000));
     mkdirSync(output, { mode: 0o700 });
     const first = slots[0];

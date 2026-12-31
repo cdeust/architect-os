@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, symlinkSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { openaiEnabled, openaiHost } from '../../scripts/openai-host.mjs';
 import { identityRefusalStage, workloadIdentity } from '../../scripts/openai-wif.mjs';
@@ -46,12 +47,12 @@ const grant = {
   projectId: 'proj_test',
   identityProviderId: 'idp_test',
   serviceAccountId: 'svc_test',
-  maxRequests: 4,
-  maxTotalTokens: 500,
-  maxOutputTokens: 50,
 };
+// The host prints one thing: the name of a limit of OpenAI, never its text.
+const logged = [];
+console.error = (...line) => logged.push(...line);
 let run = 0;
-function environment(job = 'generate-openai', stage = 'spec', budget = {}, changes = {}) {
+function environment(job = 'generate-openai', stage = 'spec', declared = {}, changes = {}) {
   const dispatched = job === 'qualify';
   return {
     ARCHITECT_OS_RUNTIME_ROOT: root,
@@ -76,13 +77,14 @@ function environment(job = 'generate-openai', stage = 'spec', budget = {}, chang
       : { AOS_STAGE_PROVIDER: 'openai', STAGE: stage, STAGE_ATTEMPT: '1' }),
     AOS_OPENAI_IDENTITY_PROVIDER_ID: grant.identityProviderId,
     AOS_OPENAI_SERVICE_ACCOUNT_ID: grant.serviceAccountId,
-    AOS_OPENAI_GRANT: JSON.stringify({ ...grant, ...budget }),
+    AOS_OPENAI_GRANT: JSON.stringify({ ...grant, ...declared }),
     ...changes,
   };
 }
 function server(env, options = {}) {
   const calls = [];
   const answers = [];
+  const counted = [];
   const claims = {
     iss: 'https://token.actions.githubusercontent.com',
     aud: api,
@@ -140,24 +142,24 @@ function server(env, options = {}) {
     for (const value of [jobToken, accessToken, jwt]) assert.ok(!init.body.includes(value));
     if (index === 2) {
       assert.equal(headers.get('accept'), 'application/json');
+      counted.push(body);
+      if (options.countLimit) return options.countLimit();
       return Response.json({ object: 'response.input_tokens', input_tokens: options.count ?? 3 });
     }
     assert.equal(index, 3);
-    const { model, store, stream, max_output_tokens, service_tier } = body;
+    const { store, stream, service_tier, ...input } = body;
     assert.deepEqual(
-      { store, stream, max_output_tokens, service_tier },
-      { store: false, stream: true, max_output_tokens: grant.maxOutputTokens, service_tier: 'default' },
+      { store, stream, service_tier },
+      { store: false, stream: true, service_tier: 'default' },
     );
-    if (options.limit)
-      return Response.json(
-        { error: { message: accessToken, code: 'credit_balance_exhausted' } },
-        { status: 429 },
-      );
+    // What was counted is all that is sent: no ceiling is added, the capacity of the model is the only one.
+    assert.ok(counted.some((earlier) => isDeepStrictEqual(earlier, input)));
+    if (options.limit) return options.limit();
     answers.push(body);
     const text = options.answer?.(body) ?? 'A message';
     const response = {
       id: options.id ?? 'resp_' + answers.length,
-      model: options.model ?? model,
+      model: options.model ?? body.model,
       status: 'completed',
       usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5, ...options.usage },
       output: [
@@ -321,10 +323,14 @@ async function authority() {
     message: 'HOSTED_OPENAI_EXCHANGE_REFUSED',
   });
 }
+const exhausted = () =>
+  Response.json({ error: { message: accessToken, code: 'credit_balance_exhausted' } }, { status: 429 });
+const throttled = () =>
+  Response.json({ error: { message: accessToken, code: 'rate_limit_exceeded' } }, { status: 429 });
 // Script only the MCP exchange and HTTP endpoints. The real Spec driver selects accounts,
 // reserves the batch, journals it and returns the ordered receipts to the producer.
-async function panelTrial(budget, options = {}) {
-  const env = environment('generate-openai', 'plan', budget);
+async function panelTrial(options = {}) {
+  const env = environment('generate-openai', 'plan');
   const serverSide = server(env, options);
   const journal = join(root, 'state', 'openai', env.GITHUB_RUN_ID + '-1-generate-openai.jsonl');
   const rows = () =>
@@ -337,7 +343,7 @@ async function panelTrial(budget, options = {}) {
       : [];
   const before = [];
   const host = openaiHost(env, async (url, init) => {
-    if (url === urls[3]) before.push(rows().filter((row) => row.reserved));
+    if (url === urls[3]) before.push(rows().filter((row) => row.counted));
     const response = await serverSide.transport(url, init);
     if (url === urls[2] && options.expire) Date.now = () => grant.expiresAt * 1000;
     return response;
@@ -412,8 +418,13 @@ async function panelTrial(budget, options = {}) {
   return { ...serverSide, rows: rows(), before, host, entry, responses: result.responses };
 }
 async function panels() {
-  for (const [limits, opts] of [[{ maxRequests: 1 }], [{ maxTotalTokens: 105 }], [{}, { expire: true }]]) {
-    const refused = await panelTrial(limits, opts);
+  for (const [opts, shown] of [
+    [{ expire: true }, []],
+    [{ countLimit: exhausted }, ['HOSTED_OPENAI_CREDIT_EXHAUSTED']],
+  ]) {
+    logged.length = 0;
+    const refused = await panelTrial(opts);
+    assert.deepEqual(logged, shown);
     assert.deepEqual(refused.before, []);
     assert.deepEqual(refused.rows, []);
     assert.deepEqual(refused.entry.reservations, []);
@@ -426,31 +437,42 @@ async function panels() {
       })),
     );
   }
-  const enough = await panelTrial({ maxRequests: 2, maxTotalTokens: 106 });
+  const served = await panelTrial();
   const reserved = [
-    { request: 1, reserved: 53 },
-    { request: 2, reserved: 53 },
+    { request: 1, counted: 3 },
+    { request: 2, counted: 3 },
   ];
-  assert.deepEqual(enough.before, [reserved, reserved]);
-  assert.deepEqual(enough.rows.slice(0, 2), reserved);
-  assert.equal(enough.rows.length, 4);
-  assert.equal(enough.entry.reservations.length, 2);
+  assert.deepEqual(served.before, [reserved, reserved]);
+  assert.deepEqual(served.rows.slice(0, 2), reserved);
+  assert.equal(served.rows.length, 4);
+  assert.equal(served.entry.reservations.length, 2);
   assert.deepEqual(
-    enough.responses.map((reply) => reply.model_receipt.model),
+    served.responses.map((reply) => reply.model_receipt.model),
     [review, 'gpt-6.1-sol'],
   );
-  assert.equal(await enough.host.ready(review), false);
-  const limited = await panelTrial({}, { limit: true });
+  assert.equal(await served.host.ready(review), true);
+  const limited = await panelTrial({ limit: exhausted });
   assert.equal(await limited.host.ready(review), false);
   assert.deepEqual(limited.rows, reserved);
   assert.ok(limited.before.length >= 1 && limited.before.length <= 2);
   assert.ok(limited.responses.every((reply) => reply.error === 'SPEC_NATIVE_RECEIPT_REFUSED'));
   const calls = [...limited.calls];
-  await assert.rejects(limited.host.answer(review, 'retry', 30));
+  await assert.rejects(limited.host.answer(review, 'retry', 30), {
+    message: 'HOSTED_OPENAI_CREDIT_EXHAUSTED',
+  });
+  await assert.rejects(limited.host.reserveBatch([], 30), { message: 'HOSTED_OPENAI_CREDIT_EXHAUSTED' });
   assert.deepEqual(limited.calls, calls);
+  const env = environment('generate-openai', 'plan');
+  const { transport, calls: none } = server(env);
+  const known = { model: review, prompt: 'p' };
+  for (const prompts of [[], [known, { model: 'other', prompt: 'p' }]])
+    await assert.rejects(openaiHost({ ...env }, transport).reserveBatch(prompts, 30), {
+      message: 'HOSTED_OPENAI_BUDGET',
+    });
+  assert.deepEqual(none, []);
 }
 // OpenAI documents each of these as enough to create a response. The order carries no meaning.
-const enough = [
+const sufficient = [
   'api.responses.write',
   'api.model.request',
   'api.model.request model.request',
@@ -485,7 +507,7 @@ const refusedScopes = [
   ['eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2ln API.files.read api.files.2', '(3 withheld)'],
 ];
 async function scopes() {
-  for (const scope of enough) {
+  for (const scope of sufficient) {
     const env = environment('qualify', 'identity');
     const { calls, transport } = server(env, { exchange: { scope } });
     assert.equal(await qualifyOpenAI(env, [], transport), 0);
@@ -527,11 +549,11 @@ async function scopedJobs() {
     ['build-openai', 'build', execution(build)],
     ['build-openai', 'build', execution(review)],
   ]) {
-    for (const scope of [...enough, 'api.responses.write api.files.read', undefined]) {
+    for (const scope of [...sufficient, 'api.responses.write api.files.read', undefined]) {
       const env = environment(job, stage);
       const { calls, transport } = server(env, { exchange: { scope } });
       const host = openaiHost(env, transport);
-      if (enough.includes(scope)) {
+      if (sufficient.includes(scope)) {
         assert.equal((await submit(host)).text, 'A message');
         assert.deepEqual(calls, [0, 1, 2, 3]);
       } else {
@@ -550,9 +572,10 @@ async function budget() {
     { serviceAccountId: 'other' },
     { identityProviderId: 'other' },
     { expiresAt: now - 1 },
-    { maxTotalTokens: 50 },
-    { maxRequests: 0 },
-    { maxOutputTokens: -1 },
+    // No ceiling chosen by hand is part of the declaration any more.
+    { maxRequests: 4 },
+    { maxTotalTokens: 500 },
+    { maxOutputTokens: 50 },
     { extra: 'other' },
   ]) {
     const env = environment('generate-openai', 'spec', change);
@@ -565,7 +588,7 @@ async function budget() {
   const duplicate = environment();
   duplicate.AOS_OPENAI_GRANT = duplicate.AOS_OPENAI_GRANT.replace('{', '{"paidFallback":true,');
   assert.equal(openaiEnabled(duplicate), false);
-  const env = environment('generate-openai', 'plan', { maxRequests: 1, maxTotalTokens: 53 });
+  const env = environment('generate-openai', 'plan');
   const restart = { ...env };
   assert.ok(openaiEnabled(env));
   const { transport, calls } = server(env);
@@ -582,8 +605,8 @@ async function budget() {
     inputTokens: 3,
     outputTokens: 2,
   });
-  assert.equal(await host.ready(review), false);
-  assert.equal(await openaiHost(restart, transport).ready(build), false);
+  assert.equal(await host.ready(review), true);
+  assert.equal(await openaiHost(restart, transport).ready(build), true);
   assert.deepEqual(calls, [0, 1, 2, 3]);
   const journal = readFileSync(
     join(root, 'state', 'openai', env.GITHUB_RUN_ID + '-1-generate-openai.jsonl'),
@@ -595,26 +618,51 @@ async function budget() {
       .split('\n')
       .map((l) => JSON.parse(l)),
     [
-      { request: 1, reserved: 53 },
+      { request: 1, counted: 3 },
       { request: 1, id: 'resp_1', model: build, inputTokens: 3, outputTokens: 2 },
     ],
   );
-  const tight = environment('generate-openai', 'plan', { maxTotalTokens: 52 });
-  const counted = server(tight);
-  await assert.rejects(openaiHost(tight, counted.transport).answer(build, 'p', 30), {
-    message: 'HOSTED_OPENAI_BUDGET',
-  });
+  // The declaration can expire while the input is counted.
+  const late = environment('generate-openai', 'plan');
+  const counted = server(late);
+  const clock = Date.now;
+  const expiring = async (url, init) => {
+    const response = await counted.transport(url, init);
+    if (url === urls[2]) Date.now = () => grant.expiresAt * 1000;
+    return response;
+  };
+  try {
+    await assert.rejects(openaiHost(late, expiring).answer(build, 'p', 30), {
+      message: 'HOSTED_OPENAI_BUDGET',
+    });
+  } finally {
+    Date.now = clock;
+  }
   assert.deepEqual(counted.calls, [0, 1, 2]);
-  const panel = environment('generate-openai', 'plan', { maxRequests: 1 });
-  const racing = server(panel);
-  const guarded = openaiHost(panel, racing.transport);
-  await Promise.allSettled([guarded.answer(build, 'a', 30), guarded.answer(review, 'b', 30)]);
-  assert.equal(racing.calls.filter((c) => c === 3).length, 1);
+  // Far beyond any figure the declaration used to hold.
+  const large = environment();
+  const usage = { input_tokens: 900_000, output_tokens: 128_000, total_tokens: 1_028_000 };
+  const big = await openaiHost(large, server(large, { count: 900_000, usage }).transport).answer(
+    build,
+    'p',
+    30,
+  );
+  assert.deepEqual([big.receipt.inputTokens, big.receipt.outputTokens], [900_000, 128_000]);
+  const many = environment();
+  const row = server(many);
+  const host20 = openaiHost(many, row.transport);
+  for (let i = 0; i < 20; i++) await host20.answer(build, 'p' + i, 30);
+  assert.equal(row.answers.length, 20);
+  assert.deepEqual(logged, []);
   for (const opts of [
-    { limit: true },
+    { limit: exhausted },
+    { countLimit: exhausted },
+    { limit: throttled },
+    { limit: () => new Response(accessToken, { status: 429 }) },
+    { limit: () => Response.json(null, { status: 429 }) },
+    { limit: () => Response.json({}, { status: 429 }) },
     { model: 'other' },
     { count: 2 },
-    { usage: { output_tokens: 51, total_tokens: 54 } },
     { usage: { output_tokens: 0, total_tokens: 3 } },
     { id: 'invalid' },
     { usage: { total_tokens: 12 } },
@@ -623,22 +671,20 @@ async function budget() {
     const restarted = { ...env };
     const { transport, calls } = server(env, opts);
     const host = openaiHost(env, transport);
-    await assert.rejects(host.answer(build, 'p', 30), {
-      message: opts.limit ? 'HOSTED_OPENAI_LIMIT_REACHED' : 'HOSTED_OPENAI_RESPONSE_REFUSED',
-    });
+    const limit = opts.limit ?? opts.countLimit;
+    const named = limit === exhausted ? 'HOSTED_OPENAI_CREDIT_EXHAUSTED' : 'HOSTED_OPENAI_LIMIT_REACHED';
+    const message = limit ? named : 'HOSTED_OPENAI_RESPONSE_REFUSED';
+    logged.length = 0;
+    await assert.rejects(host.answer(build, 'p', 30), { message });
     assert.equal(await host.ready(build), false);
-    await assert.rejects(host.answer(review, 'q', 30));
-    assert.deepEqual(calls, [0, 1, 2, 3]);
-    assert.throws(() => openaiHost(restarted, transport), { message: 'HOSTED_OPENAI_USAGE_INVALID' });
+    await assert.rejects(host.answer(review, 'q', 30), { message });
+    // One line, and no second request of any kind.
+    assert.deepEqual(logged, limit ? [named] : []);
+    assert.deepEqual(calls, opts.countLimit ? [0, 1, 2] : [0, 1, 2, 3]);
+    // Nothing was reserved if the count itself met the limit.
+    if (!opts.countLimit)
+      assert.throws(() => openaiHost(restarted, transport), { message: 'HOSTED_OPENAI_USAGE_INVALID' });
   }
-  for (const limit of [{ maxRequests: 5 }, { maxRequests: 6, maxTotalTokens: 305 }]) {
-    const early = environment('qualify', 'specimens', limit);
-    const blocked = server(early);
-    await assert.rejects(qualifyOpenAI(early, [], blocked.transport), { message: 'HOSTED_OPENAI_BUDGET' });
-    assert.deepEqual(blocked.calls, []);
-  }
-  const capacity = environment('qualify', 'specimens', { maxRequests: 6, maxTotalTokens: 306 });
-  openaiHost(capacity, server(capacity).transport).requireCapacity(6);
   const slot = environment('qualify', 'specimens');
   const next = { ...slot };
   const replay = server(slot);
@@ -869,11 +915,18 @@ async function interruptions() {
   const { openaiTrace, nameTheStop } = await import('../../scripts/refused-build.mjs');
   repository();
   const { origin } = scope();
-  for (const kind of ['rate_limited', 'disconnect', 'incomplete', 'wrong_model', 'budget_refused']) {
+  const clock = Date.now;
+  for (const kind of [
+    'rate_limited',
+    'credit_exhausted',
+    'disconnect',
+    'incomplete',
+    'wrong_model',
+    'budget_refused',
+  ]) {
     const env = environment('build-openai', 'build');
     const { transport, calls } = server(env, {
-      limit: kind === 'rate_limited',
-      count: kind === 'budget_refused' ? grant.maxTotalTokens : 3,
+      limit: { rate_limited: throttled, credit_exhausted: exhausted }[kind],
       model: kind === 'wrong_model' ? review : build,
       answer() {
         if (kind === 'disconnect') throw Error(accessToken);
@@ -882,6 +935,8 @@ async function interruptions() {
     });
     const host = openaiHost(env, async (url, init) => {
       const result = await transport(url, init);
+      // The declaration expires while the input is counted.
+      if (kind === 'budget_refused' && url === urls[2]) Date.now = () => grant.expiresAt * 1000;
       if (kind !== 'incomplete' || url !== api + '/responses') return result;
       return new Response((await result.text()).replaceAll('completed', 'incomplete'), {
         headers: result.headers,
@@ -894,6 +949,7 @@ async function interruptions() {
     await assert.rejects(agent.build(request(build, (chunk) => stream.push(chunk))), {
       message: 'BUILD_RESPONSES_EDIT_REFUSED',
     });
+    Date.now = clock;
     assert.deepEqual(stream, []);
     assert.equal(await agent.ready(request(build).config), false);
     assert.deepEqual(calls, kind === 'budget_refused' ? [0, 1, 2] : [0, 1, 2, 3]);
@@ -908,7 +964,9 @@ async function interruptions() {
         {
           role: 'build',
           model: build,
-          status: kind === 'rate_limited' || kind === 'budget_refused' ? kind : 'interrupted',
+          status: ['rate_limited', 'credit_exhausted', 'budget_refused'].includes(kind)
+            ? kind
+            : 'interrupted',
           usage: kind === 'incomplete' ? { inputTokens: 3, outputTokens: 2 } : null,
         },
       ],
@@ -1054,7 +1112,7 @@ async function refusedStep() {
   const brief = readFileSync(join(next, 'brief.md'), 'utf8');
   assert.ok(!brief.includes(accessToken));
   assert.equal(JSON.parse(readFileSync(join(next, 'step.json'), 'utf8')).pass.number, 2);
-  replies.limit = true;
+  replies.limit = throttled;
   await assert.rejects(agent.build({ ...request(build), brief }), {
     message: 'BUILD_RESPONSES_EDIT_REFUSED',
   });

@@ -12,7 +12,7 @@ The owner links an eligible Pro subscription to an API organization in [ChatGPT 
 
 Use a dedicated project in the linked organization. Verify that the organization has **only the included grant** and no paid balance, auto-recharge, payment method, postpaid billing or other source that can pay after the grant runs out. Confirm with OpenAI that requests made by this federated service account qualify for the benefit. The benefit guide describes project API keys and excludes Codex usage via API keys. The [workload identity guide](https://developers.openai.com/api/docs/guides/workload-identity-federation) describes API authentication. Neither an identity exchange nor an inference receipt establishes which balance OpenAI will debit.
 
-**Leave the grant variable unset if funding is uncertain.** Project budgets can alert after spending. The absence of paid funding is the external spending control. The local limits below bound each job in requests and tokens. They cannot enforce a dollar limit across runs or detect a later billing change.
+**Leave the grant variable unset if funding is uncertain.** Project budgets can alert after spending. The absence of paid funding is the spending control: with an empty balance and nothing else that can pay, OpenAI answers [`429` with `credit_balance_exhausted`](https://developers.openai.com/api/docs/guides/error-codes#api-errors) and serves nothing. The host holds no figure of its own. It cannot enforce a dollar limit or detect a later billing change.
 
 ## Configure GitHub and OpenAI
 
@@ -63,29 +63,26 @@ OpenAI does not document every name a console choice returns, nor which permissi
 
 If there is no stage, the job log alone does not establish where the exchange stopped. Keep the grant unset until a fresh identity check succeeds. Never print the token or enable request tracing to investigate a refusal.
 
-## Authorize bounded use and qualify the roles
+## Authorize the grant and qualify the roles
 
-Only after verifying the funding boundary, the owner sets the repository Actions variable `AOS_OPENAI_GRANT` to a JSON object with exactly these fields. Do not set another value on the environment. The variable is an expiring owner declaration. It contains no token or key.
+Only after verifying the funding boundary, the owner sets the repository Actions variable `AOS_OPENAI_GRANT` to a JSON object with exactly these fields. Do not set another value on the environment. The variable is an expiring owner declaration. It contains no token or key, and no ceiling: an extra field, a number of requests or of tokens included, is refused.
 
-| Field                                    | Required value                                                                           |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `version`                                | Integer `1`                                                                              |
-| `funding`                                | String `pro-200-grant-only`                                                              |
-| `paidFallback`                           | Boolean `false`                                                                          |
-| `identityProviderId`, `serviceAccountId` | The two repository identifiers above                                                     |
-| `organizationId`, `projectId`            | The verified API organization and project IDs                                            |
-| `expiresAt`                              | Positive integer Unix time in seconds, no later than the confirmed grant expiration      |
-| `maxRequests`                            | Positive integer ceiling on inference requests per job                                   |
-| `maxTotalTokens`                         | Positive integer ceiling on reserved input and output tokens per job                     |
-| `maxOutputTokens`                        | Positive integer ceiling on output tokens per inference, strictly below `maxTotalTokens` |
+| Field                                    | Required value                                                                      |
+| ---------------------------------------- | ----------------------------------------------------------------------------------- |
+| `version`                                | Integer `1`                                                                         |
+| `funding`                                | String `pro-200-grant-only`                                                         |
+| `paidFallback`                           | Boolean `false`                                                                     |
+| `identityProviderId`, `serviceAccountId` | The two repository identifiers above                                                |
+| `organizationId`, `projectId`            | The verified API organization and project IDs                                       |
+| `expiresAt`                              | Positive integer Unix time in seconds, no later than the confirmed grant expiration |
 
-[The host](../scripts/openai-host.mjs) measures the input with [the input token endpoint](https://developers.openai.com/api/docs/guides/token-counting) and reserves that count plus the entire output allowance. For a Spec or Plan panel the host checks the account quota, counts every prompt and makes a single reservation for the full panel. An insufficient request or token allowance refuses every member before inference. A reservation covers only that prompt and can be used once. Already submitted requests can consume credit if a later request fails.
+[The host](../scripts/openai-host.mjs) measures the input with [the input token endpoint](https://developers.openai.com/api/docs/guides/token-counting) and records it as the reservation of one request. For a Spec or Plan panel the host counts every prompt, then makes a single reservation for the full panel: if one count fails, no member is sent. The host sends no `max_output_tokens`, which [the API leaves optional](https://developers.openai.com/api/reference/resources/responses/methods/create): the capacity of the model is the only token limit of an answer. A reservation covers only that prompt and can be used once. Already submitted requests can consume credit if a later request fails.
 
-Reservations survive all qualification processes in the job. The host checks reported usage and distinct response IDs, rejects interrupted reservations and stops on a 429. It never retries against another credential. Spec, Plan and Build each have their own job budget. Remove the grant variable to stop new admissions. Cancel active jobs and revoke the mapping if immediate withdrawal is necessary.
+Reservations survive all qualification processes in the job. The host checks reported usage and distinct response IDs, rejects interrupted reservations and stops on a 429, wherever it meets it. The job log then names `HOSTED_OPENAI_CREDIT_EXHAUSTED` when the grant is empty, or `HOSTED_OPENAI_LIMIT_REACHED` for any other limit of OpenAI, without the text of the reply. It never retries, nor turns to another credential. Spec, Plan and Build each have their own reservations. Remove the grant variable to stop new admissions. Cancel active jobs and revoke the mapping if immediate withdrawal is necessary.
 
 ### Import one successful qualification
 
-Run [OpenAI qualification](../.github/workflows/openai-qualification.yml) on `main` with `specimens`. Use a fresh dispatch. The first attempt must succeed. Before the first exchange the job checks for at least six requests and six full output caps plus a positive input for each. It counts each actual input before sending it. The launcher checks out the pinned historical base and runs the three Build cases followed by the three Review cases in separate admitted processes. The committed fixture predicates limit the paths it can edit.
+Run [OpenAI qualification](../.github/workflows/openai-qualification.yml) on `main` with `specimens`. Use a fresh dispatch. The first attempt must succeed. The job checks the declaration and the identity before the first slot. It counts each actual input before sending it. The launcher checks out the pinned historical base and runs the three Build cases followed by the three Review cases in separate admitted processes. The committed fixture predicates limit the paths it can edit.
 
 1. Inspect the owner, commit, job result and grant usage. Download the original archive named `openai-specimens-<run_id>-1-<manifest_sha256>`. Archives ending in `-partial` are diagnostic only. Never combine attempts.
 2. Check the SHA-256 of the downloaded ZIP against the [artifact digest reported by GitHub](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact). In an empty staging directory, verify the six JSON receipts and the seventh file, `native-openai-<client_sha256>-<run_id>.json`. Its exact bytes must hash to the suffix in the archive name. Check all six slot hashes against the manifest and confirm the same run ID, first attempt and launcher commit throughout. Each receipt name ends in `-<run_id>-<slot_number>.json`.
@@ -106,7 +103,7 @@ When an [artifact expires](https://docs.github.com/en/actions/how-tos/manage-wor
 
 ### Inspect a refused Build
 
-Open the refused Build artifact and read `refusal.json`. Its `openai` entries identify the role, model, outcome and verified input and output token counts. A null usage means the host could not establish consumption. An invalid proposal makes no edits. An invalid review preserves the checked Build. The normal Step decision bounds any new pass. An interruption, budget refusal or rate limit stops the job. A recorded reservation alone cannot establish usage or cost.
+Open the refused Build artifact and read `refusal.json`. Its `openai` entries identify the role, model, outcome and verified input and output token counts. A null usage means the host could not establish consumption. An invalid proposal makes no edits. An invalid review preserves the checked Build. The normal Step decision bounds any new pass. An interruption (`interrupted`), an empty grant (`credit_exhausted`), another limit of OpenAI (`rate_limited`) or a declaration that expires before the reservation (`budget_refused`) stops the job. A recorded reservation alone cannot establish usage or cost.
 
 ## Start the delivery
 
