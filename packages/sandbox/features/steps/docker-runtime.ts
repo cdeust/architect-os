@@ -41,6 +41,7 @@ import {
 import { removeDockerStage } from '../../src/docker-worktree.js';
 import { runInOwnGroup } from '../../src/own-group.js';
 import { inspectReplayHost } from '../../src/sbx-step.js';
+import { create as boundRun, type Context } from './bound-run.js';
 import { imageId, inspect, policy } from './docker-contract.js';
 
 const id = 'a0'.repeat(32);
@@ -50,6 +51,13 @@ type Signal = (typeof signals)[number];
 const mode = (path: string) => lstatSync(path).mode & 0o777;
 /** The removal program of a session of this run. */
 const programOf = (name: string) => join(process.env.ARCHITECT_OS_RUN_DIR!, 'removal', name + '.sh');
+/** What the next launcher would announce of this run. */
+const announced = () => {
+  const removal = dirname(programOf(''));
+  return existsSync(removal) ? readdirSync(removal) : [];
+};
+/** The private copies in the temporary folder of this run. */
+const copies = () => readdirSync(tmpdir()).filter((name) => name.startsWith('aos-docker-'));
 const digest = (s: string) => createHash('sha256').update(s).digest('hex');
 const image = { Id: imageId, RepoDigests: [policy.image], Architecture: policy.architecture, Os: 'linux' };
 const initial = (launch: DockerLaunch) => ({
@@ -182,6 +190,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
     assert.equal(added.length, 1);
     added[0]!(sig);
   };
+  const announcedBefore = announced();
   const events: string[] = [];
   const programs: string[] = [];
   const said: string[] = [];
@@ -411,7 +420,7 @@ async function exercise(trial: Trial = {}, expected?: string) {
       env,
       name: launch?.name,
       retained: !!root && existsSync(root),
-      removable: !!launch && existsSync(programOf(launch.name)),
+      removable: announced().length > announcedBefore.length,
     };
   } finally {
     terminal.mock.restore();
@@ -616,6 +625,52 @@ Then('Docker refuses an unsupported platform, identity, worktree or host asset b
     },
     'SBX_WORKTREE_ENTRY',
   );
+});
+
+Given('an admitted run under a runtime root named {}', function (name: string) {
+  const parent = realpathSync(mkdtempSync(join(tmpdir(), 'dr-')));
+  this.cleanups.push(() => rmSync(parent, { recursive: true, force: true }));
+  this.state['bound run'] = boundRun(join(parent, name), 'rAb9cX4');
+});
+Then('Docker refuses the runtime root of that run, and leaves nothing in the run', async function () {
+  const { env, run } = stored<Context>(this, 'bound run');
+  const own = Object.fromEntries(Object.keys(env).map((key) => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, env);
+    const { events } = await exercise({}, 'DOCKER_RUNTIME_ROOT_UNMOUNTABLE');
+    assert.deepEqual(events, []);
+    assert.deepEqual([copies(), existsSync(join(run, 'removal'))], [[], false]);
+  } finally {
+    Object.assign(process.env, own);
+  }
+});
+Then('a launch with an unknown role leaves neither a private copy nor a removal program', async () => {
+  const { events, retained, removable, said } = await exercise(
+    { role: 'other' as DockerRole },
+    'DOCKER_LAUNCH_INVALID',
+  );
+  assert.deepEqual(events, ['security', 'cgroup', 'image', 'install', 'release']);
+  assert.deepEqual([retained, removable, said], [false, false, []]);
+});
+Then('a full disk stops the session before its container, and no removal program is announced', async () => {
+  const before = copies();
+  const write = fs.writeFileSync;
+  const disk = mock.method(fs, 'writeFileSync', (...args: Parameters<typeof write>) => {
+    if (!String(args[1]).startsWith('set -e\n')) return write(...args);
+    write(args[0], String(args[1]).slice(0, 9));
+    throw Object.assign(Error('no space left on device'), { code: 'ENOSPC' });
+  });
+  syncBuiltinESMExports();
+  try {
+    const { events, removable } = await exercise({}, 'no space left on device');
+    assert.deepEqual([events, removable], [[], false]);
+  } finally {
+    disk.mock.restore();
+    syncBuiltinESMExports();
+    // The next launcher takes away what is left of the copy, which no guest has seen.
+    for (const name of copies().filter((left) => !before.includes(left)))
+      rmSync(join(tmpdir(), name), { recursive: true });
+  }
 });
 
 Then('Docker stops on missing commands, failed probes, rootful daemons and unpinned images', async () => {

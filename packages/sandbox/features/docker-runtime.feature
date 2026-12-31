@@ -45,6 +45,24 @@ Feature: Only an inspected, local rootless Docker guest can run
   Scenario: Refused hosts and unsafe sources never reach the daemon
     Then Docker refuses an unsupported platform, identity, worktree or host asset before lookup
 
+  # expected because: the engine could neither mount a copy made there nor empty it, and the session would stay for ever
+  Scenario Outline: A runtime root that the engine cannot mount is refused before anything is made there
+    Given an admitted run under a runtime root named <name>
+    Then Docker refuses the runtime root of that run, and leaves nothing in the run
+
+    Examples:
+      | name    |
+      | one,two |
+      | one:two |
+      | one"two |
+
+  Scenario: A launch refused before the daemon is asked for a container leaves nothing behind
+    Then a launch with an unknown role leaves neither a private copy nor a removal program
+
+  # expected because: an empty or cut program would be announced as a command that works, at each launch and for ever
+  Scenario: A removal program that cannot be written whole is never there to be run
+    Then a full disk stops the session before its container, and no removal program is announced
+
   Scenario: A local daemon has to prove rootless operation and the pinned image identity before install
     Then Docker stops on missing commands, failed probes, rootful daemons and unpinned images
 

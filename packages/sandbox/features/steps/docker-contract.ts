@@ -156,6 +156,7 @@ Then('Docker refuses invalid launch identities and overlapping or redirected mou
     '/stage/folder/../kit',
     '/stage/bad,kit',
     '/stage/bad:kit',
+    '/stage/bad"kit',
     '/stage/bad\0kit',
     '/stage/bad\rkit',
     '/stage/bad\nkit',

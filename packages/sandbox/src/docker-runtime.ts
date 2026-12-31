@@ -16,7 +16,6 @@ import {
   realpathSync,
   readdirSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
 import { createServer, connect, type Socket } from 'node:net';
 import { once } from 'node:events';
@@ -29,12 +28,14 @@ import {
   dockerRootless,
   requireDockerInspection,
   shellWord,
+  validMountPath,
   type DockerLaunch,
   type DockerPolicy,
   type DockerRole,
 } from './docker-contract.js';
 import { operatorEnd } from './operator-end.js';
 import { runInOwnGroup } from './own-group.js';
+import { publishPrivate } from './private-publication.js';
 import { removalProgram, requireAdmittedRun } from './runtime-context.js';
 import { checkSbxWorktree } from './sbx-vm.js';
 import { removeDockerStage, reservedDockerPaths, stageDockerWorktree } from './docker-worktree.js';
@@ -218,6 +219,8 @@ export async function withDockerContainer<T>(
     process.env.ARCHITECT_OS_RUNTIME_ROOT!,
   ])
     localOutside(workspace, asset);
+  // The private copy is below this root. Nothing is made there that the engine could then neither mount nor remove.
+  if (!validMountPath(process.env.ARCHITECT_OS_RUNTIME_ROOT!)) throw Error('DOCKER_RUNTIME_ROOT_UNMOUNTABLE');
   const { docker, env, command, checked, inspect } = dockerClient(host, hostUid);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-docker-')));
   const kit = join(root, 'kit'),
@@ -226,10 +229,11 @@ export async function withDockerContainer<T>(
     staging = join(root, 'staging'),
     guestCopy = join(root, 'entry.py');
   const name = 'aos-docker-' + randomUUID();
-  // The host may end before it cleans up, and its guest live on: how to remove both is written before either exists.
+  // The host may end before it cleans up, and its guest live on: how to remove both is written before either exists. It
+  // is published whole, from the copy, where what an interruption leaves is no program: this session alone writes it.
   const program = removalProgram(process.env.ARCHITECT_OS_RUN_DIR!, name);
   mkdirSync(dirname(program), { recursive: true });
-  writeFileSync(
+  publishPrivate(
     program,
     dockerRemovalProgram({
       client: docker,
@@ -239,6 +243,7 @@ export async function withDockerContainer<T>(
       root,
       program,
     }),
+    join(root, 'removal.sh'),
   );
   let created: string | undefined,
     requested = false;
@@ -294,8 +299,10 @@ export async function withDockerContainer<T>(
       policy,
     };
     return await withDockerRelay(socket, proxyPort, async () => {
+      // Refused here, the launch asked nothing of the daemon: the cleanup has no container to look for.
+      const create = dockerCreateArguments(launch);
       requested = true;
-      const id = await checked(dockerCreateArguments(launch), signal);
+      const id = await checked(create, signal);
       if (!/^[a-f0-9]{64}$/.test(id)) throw Error('DOCKER_CONTAINER_ID');
       created = id;
       const inspected = JSON.parse(await checked(['inspect', id], signal));

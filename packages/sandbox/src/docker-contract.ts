@@ -40,8 +40,9 @@ export interface DockerLaunch {
   readonly gid: number;
   readonly policy: DockerPolicy;
 }
+/** The engine reads a mount as a line of CSV: a comma ends a field, and it refuses a quote inside one. */
 export const validMountPath = (path: string) =>
-  isAbsolute(path) && normalize(path) === path && !/[\0\r\n,:]/.test(path);
+  isAbsolute(path) && normalize(path) === path && !/[\0\r\n,:"]/.test(path);
 // Every pair is checked in both directions. An ancestor can expose the whole workspace
 // just as a descendant can make a host-only resource writable through the workspace.
 function overlaps(roots: string[]) {
