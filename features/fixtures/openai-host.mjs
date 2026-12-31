@@ -50,7 +50,11 @@ const grant = {
 };
 // The host prints one thing: the name of a limit of OpenAI, never its text.
 const logged = [];
-console.error = (...line) => logged.push(...line);
+const strays = [];
+console.error = (...line) => {
+  logged.push(...line);
+  strays.push(...line.filter((text) => !/^HOSTED_OPENAI_(?:CREDIT_EXHAUSTED|LIMIT_REACHED)$/.test(text)));
+};
 let run = 0;
 function environment(job = 'generate-openai', stage = 'spec', declared = {}, changes = {}) {
   const dispatched = job === 'qualify';
@@ -1140,4 +1144,5 @@ await {
   invalidBuild: refusedStep,
   invalidReview: refusedStep,
 }[trial]();
+assert.deepEqual(strays, []);
 console.log(trial);

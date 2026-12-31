@@ -23,7 +23,7 @@ Feature: Only the trusted GitHub host can spend the authorized OpenAI grant
   Scenario: Stop every OpenAI job before its input is counted when a permission is missing or added
     Then the direct OpenAI host passes the "scopedJobs" contract
 
-  Scenario: Bound every request and stop before using a paid fallback
+  Scenario: Reserve every request once, hold no chosen ceiling and stop when the credit is empty
     Then the direct OpenAI host passes the "budget" contract
 
   Scenario: Reserve both reviewers before submitting either prompt
