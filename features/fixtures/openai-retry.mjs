@@ -171,6 +171,23 @@ async function announced() {
   assert.deepEqual(logged, []);
 }
 
+/** An answer that came whole before its connection was lost is used, and paid once. */
+async function whole() {
+  await each(Object.keys(entries), async (entry) => {
+    const env = environment('generate-openai', 'plan');
+    const { transport, calls } = server(env);
+    const host = openaiHost(env, async (url, init) => {
+      const response = await transport(url, init);
+      return url === urls[3] ? lostAfter(await response.text())() : response;
+    });
+    const { receipt } = await entries[entry](host);
+    assert.deepEqual([receipt.terminal, receipt.inputTokens], ['completed', 3]);
+    assert.deepEqual(calls, [0, 1, 2, 3]);
+    assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_1')]);
+    assert.equal(await host.ready(build), true);
+  });
+}
+
 /** Any other reason in an open stream is final, whatever ends the stream. A limit that lasts stops the host. */
 async function final() {
   const policy = ['invalid_prompt', 'bio_policy', 'image_content_policy_violation', 'vector_store_timeout'];
@@ -588,6 +605,7 @@ async function connections() {
 await {
   resent,
   announced,
+  whole,
   final,
   rates,
   lasting,

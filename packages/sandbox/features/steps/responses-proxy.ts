@@ -244,6 +244,36 @@ Then(
   },
 );
 
+Then('an answer followed by {string} is {string}', async (what: string, result: string) => {
+  const receipts: ResponseReceipt[] = [];
+  const f = fixture();
+  f.proxy.revoke();
+  const body = new ReadableStream<Uint8Array>({
+    start: (s) => s.enqueue(Buffer.from(terminal('completed'))),
+    pull(s) {
+      if (what === 'the end of the session') proxy.revoke();
+      s.error(what === 'an unknown failure' ? Error('other') : new CutRequest());
+    },
+  });
+  const proxy = new ResponsesProxy(
+    model,
+    { bytes: 65536, requests: 1, seconds: 5 },
+    async () => 'fixture',
+    (r) => receipts.push(r),
+    async () => new Response(body, { headers: { 'content-type': 'text/event-stream' } }),
+  );
+  const relayed = proxy.relay({ ...f.request, token: proxy.token }, f.downstream);
+  const whole = { model, request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 };
+  if (result === 'completed') {
+    assert.deepEqual(await relayed, whole);
+    assert.deepEqual(receipts, [whole]);
+  } else {
+    await assert.rejects(relayed, { message: result });
+    assert.equal(receipts[0]!.terminal, 'interrupted');
+  }
+  proxy.revoke();
+});
+
 Then('the proxy observes the {string} fixture as {string}', async function (kind: string, expected: string) {
   const event = (type: string, status: string, usage: unknown, label = type, which: string = model) =>
     'event: ' +

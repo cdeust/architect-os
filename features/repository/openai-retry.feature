@@ -10,6 +10,9 @@ Feature: A passing failure costs the request it cut, not the session that asked 
   Scenario: A passing failure announced in an open stream, or a stream closed before its final event, is a cut too
     Then a cut request on the OpenAI host passes the "announced" trial
 
+  Scenario: An answer that came whole before its connection was lost is kept, and paid once
+    Then a cut request on the OpenAI host passes the "whole" trial
+
   Scenario: Any other reason given in an open stream is final, and a limit of the account there ends the host
     Then a cut request on the OpenAI host passes the "final" trial
 

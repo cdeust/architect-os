@@ -53,6 +53,15 @@ Feature: The host relays the native Responses protocol
       | cut before the answer |
       | cut in the answer     |
 
+  Scenario Outline: What comes after a whole answer does not lose it, unless it is wrong
+    Then an answer followed by "<what>" is "<result>"
+
+    Examples:
+      | what                    | result           |
+      | a lost connection       | completed        |
+      | an unknown failure      | RESPONSES_STREAM |
+      | the end of the session  | RESPONSES_STREAM |
+
   Scenario Outline: The observer meters only the documented terminal
     Then the proxy observes the "<stream>" fixture as "<status>"
 

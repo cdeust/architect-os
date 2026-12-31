@@ -151,6 +151,10 @@ class TerminalObserver {
       outputTokens: response.usage?.output_tokens ?? null,
     };
   }
+  /** Whether the final event has come: nothing after it changes the answer. */
+  get ended() {
+    return this.terminal !== undefined;
+  }
   finish() {
     // A stream that closes before its final event was cut, even in the middle of a character.
     if (!this.terminal) throw new CutRequest();
@@ -237,12 +241,17 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       }
       await downstream.start(response.status, select(response.headers, responseHeaders));
       const observer = new TerminalObserver(this.model);
-      for await (const chunk of response.body) {
-        this.signal.throwIfAborted();
-        this.bytes += chunk.length;
-        if (this.bytes > this.budget.bytes) throw Error();
-        await downstream.write(chunk);
-        observer.feed(chunk);
+      try {
+        for await (const chunk of response.body) {
+          this.signal.throwIfAborted();
+          this.bytes += chunk.length;
+          if (this.bytes > this.budget.bytes) throw Error();
+          await downstream.write(chunk);
+          observer.feed(chunk);
+        }
+      } catch (error) {
+        // An answer that is whole is kept when its connection is lost after it. Asked again, it would be paid twice.
+        if (!(error instanceof CutRequest && observer.ended)) throw error;
       }
       this.signal.throwIfAborted();
       Object.assign(receipt, observer.finish());
