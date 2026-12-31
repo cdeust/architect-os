@@ -708,6 +708,8 @@ Feature: GitHub workflows
       | a bare audit            |
       | a raised severity       |
       | a bare audit interpreter |
+      | a bench left unread     |
+      | a bench hidden by a red root |
       | a cached setup          |
       | a bare operational Node |
       | an unguarded npx        |
