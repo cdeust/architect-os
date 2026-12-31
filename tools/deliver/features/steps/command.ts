@@ -16,13 +16,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative } from 'node:path';
-import {
-  deliverDependencies,
-  hostEnvironment,
-  parseArguments,
-  runDeliver,
-  type DeliverDependencies,
-} from '../../src/main.js';
+import { deliverDependencies, runDeliver, type DeliverDependencies } from '../../src/main.js';
+import { parseArguments } from '../../src/domain/arguments.js';
+import { hostEnvironment } from '../../src/infrastructure/deliver-host.js';
 import { createHash } from 'node:crypto';
 import { pullRequestBody, type Delivered } from '../../src/domain/pull-request.js';
 import { httpsAddress } from '../../src/domain/requirements.js';

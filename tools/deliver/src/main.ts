@@ -1,6 +1,6 @@
 // The composition root of `npm run deliver` (docs/design/orchestration-fable-5-2.md §14): the one place that builds
 // objects. The entry `cli.ts` only hands it the process. Every dependency of the process is injected.
-import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, realpathSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import {
@@ -19,11 +19,11 @@ import { proposeIntent } from './application/propose-intent.js';
 import { checkUpstream, createUpstream, type CommitPorts } from './application/propose-upstream.js';
 import { fileURLToPath } from 'node:url';
 import { deliver, type Refusal } from './application/deliver.js';
-import type { DeliverConfig } from './domain/config.js';
+import { parseArguments, usage } from './domain/arguments.js';
 import type { Reason } from './domain/ports.js';
 import { httpsAddress } from './domain/requirements.js';
 import type { GateRequirement } from './domain/target.js';
-import { parseDeliverConfig } from './infrastructure/deliver-schema.js';
+import { HANDED_XDG_CONFIG_HOME, hostEnvironment, loadConfig } from './infrastructure/deliver-host.js';
 import { FileAdmissions } from './infrastructure/file-admissions.js';
 import { FileLog } from './infrastructure/file-log.js';
 import { GhForge } from './infrastructure/gh-forge.js';
@@ -61,10 +61,6 @@ import {
 import { mergedStep, type WorkedTarget } from './infrastructure/worked-target.js';
 import { WorktreeReplay, type Interruptions } from './infrastructure/worktree-replay.js';
 
-function usage(): string {
-  return 'usage: deliver <name> [--until ci | --draft]';
-}
-
 /** What the command needs from its process; every one of them is injected. */
 export interface DeliverDependencies {
   /** The arguments after the script. */
@@ -90,66 +86,6 @@ export interface DeliverDependencies {
   readonly launcher: Launcher;
   /** Optional override for the host step-admission authority directory (defaults to `stepAdmissionAuthority()`). */
   readonly authorityRoot?: string;
-}
-
-export interface Arguments {
-  name: string;
-  until: 'end' | 'ci';
-  draft?: true;
-}
-
-/** One name, optional `--until ci` or `--draft` once. A draft is an entire delivery. */
-export function parseArguments(argv: readonly string[]): Arguments | undefined {
-  const rest = [...argv];
-  const at = rest.indexOf('--until');
-  let until: Arguments['until'] = 'end';
-  if (at !== -1) {
-    if (rest[at + 1] !== 'ci') return undefined;
-    rest.splice(at, 2);
-    until = 'ci';
-  }
-  const draftAt = rest.indexOf('--draft');
-  if (draftAt !== -1) {
-    if (until === 'ci') return undefined;
-    rest.splice(draftAt, 1);
-  }
-  const [name, ...others] = rest;
-  if (name === undefined || others.length > 0 || name.startsWith('-')) return undefined;
-  return { name, until, ...(draftAt === -1 ? {} : { draft: true }) };
-}
-
-/**
- * The variable by which the shell entry `./aos` hands over the XDG_CONFIG_HOME of its caller, `set:<value>` or `unset`,
- * before it gives its command the one of the run it admitted (docs/design/orchestration-fable-5-2.md §14, « Un seul
- * lieu d'écriture »): the identity of git and of the client of the forge is configured in the caller's.
- */
-export const HANDED_XDG_CONFIG_HOME = 'ARCHITECT_OS_HOST_XDG_CONFIG_HOME';
-
-/**
- * The environment from which git and the client of the forge take the names of the list: the one of the process when
- * nothing is handed over (a delivery started without `./aos`); else the same, with the XDG_CONFIG_HOME the caller of
- * `./aos` had, set, empty or absent as it was. None when what is handed over has neither form. The nested Gate separately receives its admitted paths and no forge identity.
- */
-export function hostEnvironment(
-  env: Readonly<Record<string, string | undefined>>,
-): Readonly<Record<string, string | undefined>> | undefined {
-  const handed = env[HANDED_XDG_CONFIG_HOME];
-  if (handed === undefined) return env;
-  const given: Record<string, string | undefined> = { ...env };
-  delete given['XDG_CONFIG_HOME'];
-  if (handed === 'unset') return given;
-  if (!handed.startsWith('set:')) return undefined;
-  return { ...given, XDG_CONFIG_HOME: handed.slice('set:'.length) };
-}
-
-function loadConfig(path: string): { ok: true; config: DeliverConfig } | { ok: false; reason: string } {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(String(readFileSync(path)));
-  } catch {
-    return { ok: false, reason: 'the descriptive file cannot be read' };
-  }
-  return parseDeliverConfig(raw);
 }
 
 function isLauncherTargetPath(launcher: Launcher, targetPath: string): boolean {
@@ -439,7 +375,8 @@ function createAct(deps: UpstreamDependencies, asked: CreateArguments, token: st
   const host = { names: ['PATH', 'GH_TOKEN', 'GITHUB_TOKEN'], env: deps.env };
   const pull = new GhPull(target.repository, asked.pull, deps.gh, worktree, host);
   const credential = { token, address: httpsAddress(target.repository) };
-  return createUpstream(step, asked, target, { ...upstreamPorts(deps, worktree, target, credential), pull });
+  const ports = { ...upstreamPorts(deps, worktree, target, credential), pull };
+  return createUpstream(step, asked, target, ports);
 }
 
 function readMerge({ env, git, cwd }: UpstreamDependencies, asked: MergedBuild) {

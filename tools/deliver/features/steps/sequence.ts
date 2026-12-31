@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { createHash } from 'node:crypto';
-import { parseArguments } from '../../src/main.js';
+import { parseArguments } from '../../src/domain/arguments.js';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';

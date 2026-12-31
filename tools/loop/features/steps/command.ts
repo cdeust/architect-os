@@ -1,49 +1,21 @@
 // The event the job reads and the command it runs (features/event.feature, features/command.feature): `runLoop` with
 // the adapters of GitHub on the loopback, the event file GitHub writes, and the description of the target.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { BuildDispatchRefusal, githubForge, runLoop, verifyBuildDispatch } from '../../src/main.js';
-import { LAUNCHER_TARGET } from '@architect-os/sandbox/delivery-target';
+import { githubForge, runLoop } from '../../src/main.js';
 import { loopEvent } from '../../src/infrastructure/workflow-event.js';
-import { startGitHub, type GitHubServer } from './github-server.js';
-import { artifactFiles, BRANCH, documentPath, OPERATOR, REPOSITORY, Story, STRANGER } from './story.js';
-import { Given, REPOSITORY_ROOT, Then, When, type LoopWorld } from './support.js';
-
-interface Scene {
-  event: Record<string, unknown>;
-  story?: Story;
-  base?: string;
-  target?: Record<string, unknown>;
-  env: Record<string, string | undefined>;
-  argv: string[];
-  github?: GitHubServer;
-  read?: ReturnType<typeof loopEvent>;
-  code?: number;
-  stdout: string;
-  stderr: string;
-  summary: string;
-  outputs: string;
-  /** The bytes of the event file, when they are not the event written as JSON. */
-  eventText?: string;
-  /** Where the description of the target is, when the job is one of another repository. */
-  placed?: string;
-  /** The message every read of a forge that fails otherwise than by a refusal throws. */
-  forgeFailure?: string;
-}
-
-const scene = (world: LoopWorld): Scene => world.state['loopCommand'] as Scene;
-
-/** The run of the entry GitHub completed for a push of `step/demo`, as `workflow_run` carries it. */
-const runOf = (head: string): Record<string, unknown> => ({
-  event: 'push',
-  path: '.github/workflows/loop-entry.yml',
-  conclusion: 'success',
-  head_branch: BRANCH,
-  head_sha: head,
-  head_repository: { full_name: REPOSITORY },
-});
+import {
+  digest,
+  feature,
+  jobInputs,
+  runOf,
+  scene,
+  serveIntent,
+  source,
+  stepBranch,
+  type Scene,
+} from './command-scene.js';
+import { artifactFiles, BRANCH, REPOSITORY, Story } from './story.js';
+import { Given, Then, When } from './support.js';
 
 Given('the run of the entry completed for a push of the step branch', function () {
   this.state['loopCommand'] = {
@@ -140,62 +112,6 @@ Given('the pull request of the specification is open', function () {
   told.open(BRANCH, told.refs[BRANCH]!, { paths: artifactFiles('spec') });
 });
 
-const feature =
-  '# Intent: Read a file\n\nAuthor: Team\nStatus: ready\n\n## Problem\n\nUnclear.\n\n## Proposed outcome\n\nLire été.\n\n## Affected users and systems\n\nReaders.\n\n## Constraints\n\nLow.';
-const source = '<!-- private note -->\n' + feature + '  \n';
-const digest = (text: string) => createHash('sha256').update(text).digest('hex');
-
-function serveIntent(server: GitHubServer, story: Story, problem?: string): void {
-  const at = story.lastDocument!;
-  const paths = story.commits[at]!.tree;
-  assert.ok(Array.isArray(paths) && paths.includes(documentPath('intent')));
-  const bytes = Buffer.from(
-    problem === 'draft'
-      ? source.replace('ready', 'draft')
-      : problem?.startsWith('provider ')
-        ? source.replace('Status: ready', 'Status: ready\nProvider: ' + problem.slice(9))
-        : source,
-  );
-  if (problem === 'invalid UTF-8') bytes[bytes.length - 2] = 255;
-  const sha = createHash('sha1')
-    .update('blob ' + bytes.length + '\0')
-    .update(bytes)
-    .digest('hex');
-  const entry = {
-    path: problem === 'wrong path' ? 'steps/_review/other/intent.md' : documentPath('intent'),
-    type: problem === 'submodule' ? 'commit' : 'blob',
-    mode: problem === 'symlink' ? '120000' : '100644',
-    size: bytes.length,
-    sha,
-  };
-  const tree = {
-    truncated: false,
-    tree: paths.map((path) =>
-      path === documentPath('intent') ? entry : { path, type: 'blob', mode: '100644', sha: at },
-    ),
-  };
-  if (problem === 'substituted content') bytes[bytes.length - 2] = 33;
-  const blob = {
-    encoding: 'base64',
-    sha: problem === 'wrong blob' ? at : sha,
-    size: bytes.length,
-    content: bytes.toString('base64').replace(/(.{60})/g, '$1\n'),
-  };
-  if (problem === 'wrong length') blob.size++;
-  if (problem === 'missing size') Reflect.deleteProperty(entry, 'size');
-  if (problem === 'wrong byte count') {
-    entry.size++;
-    blob.size++;
-  }
-  if (problem === 'damaged base64') blob.content += '!';
-  const root = '/repos/' + REPOSITORY + '/git/';
-  server.faults.set(root + 'trees/' + at, { status: 200, body: JSON.stringify(tree) });
-  server.faults.set(root + 'blobs/' + sha, {
-    status: problem === 'unavailable blob' ? 502 : 200,
-    body: JSON.stringify(blob),
-  });
-}
-
 Then(
   'an unsuitable tree entry for {string} is refused before downloading a blob',
   function (problem: string) {
@@ -225,36 +141,6 @@ Given('the intent of the execution commit has {string}', function (problem: stri
   const found = scene(this);
   serveIntent(found.github!, found.story!, problem);
 });
-
-/** The job on the branch `told` wrote, served through the API on the loopback, its push completing the entry. */
-async function stepBranch(world: LoopWorld, told: Story): Promise<void> {
-  const server = await startGitHub(world, REPOSITORY, told);
-  if (told.lastDocument) serveIntent(server, told);
-  const target = JSON.parse(readFileSync(join(REPOSITORY_ROOT, LAUNCHER_TARGET), 'utf8')) as Record<
-    string,
-    unknown
-  >;
-  world.state['loopCommand'] = {
-    event: { workflow_run: runOf(told.refs[BRANCH]!) },
-    story: told,
-    base: told.refs['main']!,
-    target,
-    github: server,
-    env: {
-      GITHUB_EVENT_PATH: '/run/event.json',
-      GITHUB_REPOSITORY: REPOSITORY,
-      GITHUB_TOKEN: server.token,
-      GITHUB_API_URL: server.api,
-      GITHUB_STEP_SUMMARY: '/run/summary.md',
-      GITHUB_OUTPUT: '/run/outputs',
-    },
-    argv: ['decide'],
-    stdout: '',
-    stderr: '',
-    summary: '',
-    outputs: '',
-  } satisfies Scene;
-}
 
 Given('the environment of the job has no {string}', function (name: string) {
   scene(this).env[name] = undefined;
@@ -317,18 +203,6 @@ Given('the API fails every read of a pull request', function () {
   scene(this).github!.faults.set(`/repos/${REPOSITORY}/pulls/`, { status: 502, body: '{}' });
 });
 
-function jobInputs(found: Scene) {
-  return {
-    env: found.env,
-    readText: (path: string) => {
-      if (path === '/run/event.json') return found.eventText ?? JSON.stringify(found.event);
-      if (path === (found.placed ?? LAUNCHER_TARGET)) return JSON.stringify(found.target);
-      if (path === 'tools/plan/intent-form.json') return readFileSync(join(REPOSITORY_ROOT, path), 'utf8');
-      throw new Error(`no file ${path}`);
-    },
-  };
-}
-
 When('the job runs the command', async function () {
   const found = scene(this);
   found.code = await runLoop({
@@ -347,106 +221,6 @@ When('the job runs the command', async function () {
     forge: found.forgeFailure === undefined ? githubForge : () => failing(found.forgeFailure!),
   });
 });
-
-Then(
-  /^the (Build|delivery) reread after "(.+)" returns "(.+)" without publishing a check$/,
-  async function (reader: string, change: string, result: string) {
-    const found = scene(this);
-    const github = found.github!;
-    const story = found.story!;
-    const plan = story.pulls[2]!;
-    const spec = story.pulls[1]!;
-    const original = {
-      step: 'demo',
-      base_sha: found.base!,
-      execution_sha: story.lastDocument!,
-      accepted_intent_v1: { source_sha256: digest(source), feature_sha256: digest(feature) },
-      provider: 'anthropic' as 'anthropic' | 'openai' | 'google',
-    };
-    const expected = structuredClone(original);
-    let delivered = 'b'.repeat(40);
-    const openBuild = () => {
-      story.open('main', story.refs[BRANCH]!, { paths: ['src/built.ts'], headRef: 'deliver/demo' });
-      return story.pulls.at(-1)!.headSha;
-    };
-    const changes: Record<string, () => void> = {
-      'its pull request opened': () => (delivered = openBuild()),
-      'another pull request opened': openBuild,
-      'main advances': () => story.push('main', ['main-advanced.md']),
-      'stale Plan approval': () => {
-        story.reviews[plan.number] = [{ reviewer: OPERATOR, state: 'APPROVED', commit: plan.mergeCommit! }];
-      },
-      'revoked Plan approval': () => {
-        story.reviews[plan.number] = [{ reviewer: OPERATOR, state: 'DISMISSED', commit: plan.headSha }];
-      },
-      'undeclared merger': () => {
-        story.pulls[2] = { ...plan, mergedBy: STRANGER };
-      },
-      'withdrawn Spec approval': () =>
-        story.reviews[spec.number]!.push({
-          reviewer: OPERATOR,
-          state: 'CHANGES_REQUESTED',
-          commit: spec.headSha,
-        }),
-      'new branch head': () => story.push(BRANCH, ['new.md']),
-      'wrong event': () => {
-        found.event = { workflow_run: { ...runOf(story.refs[BRANCH]!), event: 'pull_request' } };
-      },
-      'missing target accounts': () => {
-        delete found.target!['operators'];
-      },
-      'another step': () => {
-        expected.step = 'other';
-      },
-      'another execution': () => {
-        expected.execution_sha = story.refs[BRANCH]!;
-      },
-      'another base': () => {
-        expected.base_sha = plan.headSha;
-      },
-      'another source digest': () => {
-        expected.accepted_intent_v1.source_sha256 = digest(feature);
-      },
-      'another provider': () => {
-        expected.provider = 'openai';
-      },
-      'another feature digest': () => {
-        expected.accepted_intent_v1.feature_sha256 = digest(source);
-      },
-      'substituted intent': () => serveIntent(github, story, 'substituted content'),
-      'API failure': () => github.faults.set(`/repos/${REPOSITORY}/pulls/`, { status: 502, body: 'private' }),
-    };
-    changes[change]!();
-    const start = github.requests.length;
-    const inputs = jobInputs(found);
-    const reread =
-      reader === 'Build'
-        ? verifyBuildDispatch(expected, inputs)
-        : verifyBuildDispatch(expected, inputs, delivered);
-    if (result === 'verified') {
-      const actual = await reread;
-      assert.deepEqual(actual, original);
-      assert.notEqual(actual, expected);
-      assert.notEqual(actual.accepted_intent_v1, expected.accepted_intent_v1);
-      const requests = github.requests.slice(start);
-      for (const pull of story.pulls.slice(0, 3)) {
-        const prefix = '/repos/' + REPOSITORY + '/pulls/' + pull.number;
-        assert.ok(requests.some((r) => r.path === prefix));
-        assert.ok(requests.some((r) => r.path.startsWith(prefix + '/reviews?')));
-      }
-    } else {
-      const refused = await reread.then(
-        () => undefined,
-        (error: unknown) => error as Error,
-      );
-      assert.equal(refused?.message, result);
-      // The one refusal whose text a job may write in its log: it names a move, and nothing else.
-      const code = refused instanceof BuildDispatchRefusal ? refused.code : undefined;
-      assert.equal(code, result === 'LOOP_HEAD_SUPERSEDED' ? result : undefined);
-    }
-    assert.ok(github.requests.slice(start).every((r) => r.method === 'GET'));
-  },
-);
 
 /** A forge whose every read throws an error that is no refusal of the forge. */
 function failing(message: string): ReturnType<typeof githubForge> {
