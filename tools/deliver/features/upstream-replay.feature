@@ -167,3 +167,11 @@ Feature: The checks replayed on the commit proposed to a maintainer (tools/deliv
         | nothing | true                     |
         | a file  | touch ENVIRONMENT        |
         | a link  | ln -s /tmp ENVIRONMENT   |
+
+    Scenario Outline: the preparation ends when git cannot say what it changed: <case>
+      Then the preparation of <case> throws "TARGET_PREPARATION_CHANGED_FILES"
+
+      Examples:
+        | case                                         |
+        | a folder that is no checkout                 |
+        | a checkout by a program that does not exist  |

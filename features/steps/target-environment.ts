@@ -210,7 +210,7 @@ Then('the commands were told PATH, HOME, TMPDIR, LANG and CI alone', function ()
     'TMPDIR',
   ]);
   const home = seen.find((line) => line.startsWith('HOME='))!.slice('HOME='.length);
-  assert.ok(home.startsWith(target!.temp + '/prepare-home-'), home);
+  assert.ok(home.startsWith(target!.temp + '/prepare-') && home.endsWith('/home'), home);
   assert.deepEqual(readdirSync(home), []);
   for (const secret of [...Object.values(SECRETS), 'offline-only'])
     assert.ok(!(seen.join('\n') + installed!.stderr + installed!.stdout).includes(secret), secret);

@@ -71,10 +71,9 @@ export class GitAssembly implements Assembly {
     try {
       const own = { GIT_INDEX_FILE: join(folder, 'index') };
       this.run(['read-tree', parent], own);
-      // What is removed first: a file takes the place of a folder only once the folder is empty.
-      const entries = [...changes]
-        .sort((one, other) => Number(one.after !== undefined) - Number(other.after !== undefined))
-        .map(({ path, after }) => `${after?.mode ?? 0} ${after?.object ?? ABSENT}\t${path}\0`);
+      const entries = changes.map(
+        ({ path, after }) => `${after?.mode ?? 0} ${after?.object ?? ABSENT}\t${path}\0`,
+      );
       this.run(['update-index', '-z', '--index-info'], own, entries.join(''));
       return this.run(['write-tree'], own).trim();
     } finally {

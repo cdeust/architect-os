@@ -1,4 +1,4 @@
-import { lstatSync, mkdtempSync, readFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { quoted } from '@architect-os/sandbox';
 import { closedGitOptions, machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
@@ -12,7 +12,7 @@ export const MACHINE_PATH = '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/
 export interface PreparationPlace {
   /** The checkout of the project, where the commands run. */
   readonly root: string;
-  /** The folder of the job: the home, the temporary folder and the logs of the commands are new folders of it. */
+  /** The folder of the job: the home, the temporary folder and the log of the commands are in a new folder of it. */
   readonly temp: string;
   readonly git: string;
   readonly stderr: { write(text: string): unknown };
@@ -29,9 +29,10 @@ export async function prepareProject(
   { commands, environment }: Preparation,
   { root, temp, git, stderr }: PreparationPlace,
 ): Promise<void> {
-  const own = (name: string): string => mkdtempSync(join(temp, `prepare-${name}-`));
-  const told = { PATH: MACHINE_PATH, HOME: own('home'), TMPDIR: own('tmp'), LANG: 'C.UTF-8', CI: 'true' };
-  const log = join(own('log'), 'said');
+  const own = mkdtempSync(join(temp, 'prepare-'));
+  const [home, tmp, log] = [join(own, 'home'), join(own, 'tmp'), join(own, 'log')];
+  for (const folder of [home, tmp]) mkdirSync(folder);
+  const told = { PATH: MACHINE_PATH, HOME: home, TMPDIR: tmp, LANG: 'C.UTF-8', CI: 'true' };
   for (const command of commands) {
     const [program, ...args] = command as [string, ...string[]];
     const status = await runToFile(program, args, root, log, told);

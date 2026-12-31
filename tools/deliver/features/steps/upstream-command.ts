@@ -457,10 +457,7 @@ Then('the preparation saw {string} fixed, at home in the folder of the job', fun
   const { root } = scene(this);
   assert.equal(readFileSync(join(root, 'seen'), 'utf8'), 'fixed\n');
   const told = readFileSync(join(root, 'told'), 'utf8');
-  assert.ok(
-    told.includes(`\nHOME=${root}/prepare-home-`) || told.startsWith(`HOME=${root}/prepare-home-`),
-    told,
-  );
+  assert.ok(/^HOME=(.*)\/prepare-[^/]+\/home$/m.exec(told)?.[1] === root, told);
 });
 
 Then(

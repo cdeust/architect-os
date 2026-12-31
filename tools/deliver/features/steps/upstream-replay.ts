@@ -7,6 +7,7 @@ import type { Preparation } from '../../src/domain/target.js';
 import type { Replay, ReplayedCheck } from '../../src/domain/upstream-ports.js';
 import { Journal } from '../../src/infrastructure/in-memory-journal.js';
 import { InMemoryReplay } from '../../src/infrastructure/in-memory-replay.js';
+import { prepareProject } from '../../src/infrastructure/project-preparation.js';
 import { WorktreeReplay } from '../../src/infrastructure/worktree-replay.js';
 import { temporaryDirectory } from './fixtures.js';
 import { Given, Then, When, type DeliverWorld } from './support.js';
@@ -139,6 +140,18 @@ Given('the project is prepared by {string}', function (line: string) {
   });
 });
 
+Then(
+  /^the preparation of (a folder that is no checkout|a checkout by a program that does not exist) throws "([^"]*)"$/,
+  async function (this: DeliverWorld, where: string, message: string) {
+    const root = temporaryDirectory(this);
+    const environment = join(root, 'aos-environment');
+    mkdirSync(environment);
+    const git = where.startsWith('a folder') ? 'git' : '/no/such/git';
+    const place = { root, temp: root, git, stderr: { write: () => undefined } };
+    await assert.rejects(prepareProject({ environment, commands: [] }, place), { message });
+  },
+);
+
 Then('the environment holds nothing', function () {
   assert.deepEqual(readdirSync(environmentOf(replayScene(this))), []);
 });
@@ -165,7 +178,8 @@ Then(
       [HOME, 'home'],
       [TMPDIR, 'tmp'],
     ]) {
-      assert.ok(folder!.startsWith(join(s.temp, `prepare-${name}-`)), folder!);
+      assert.equal(dirname(dirname(folder!)), s.temp);
+      assert.match(folder!, new RegExp(`/prepare-[^/]+/${name}$`));
       assert.deepEqual(readdirSync(folder!), []);
     }
   },
