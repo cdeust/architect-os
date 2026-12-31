@@ -40,18 +40,19 @@ Feature: the two commands of upstream-branch.yml prepare the branch for a mainta
     Then the upstream command exited 1 and said "stopped: un contrôle a échoué sur le commit proposé"
     And the job received nothing, and its summary "check: un contrôle a échoué sur le commit proposé"
 
-  Scenario: the maintainer changed other lines of a file of the change
+  Scenario: the maintainer changed other lines of two files of the change
     Given the merge of the Build changes "docs/a.md" from "a b c d e" to "a B c d e", and the maintainer to "a b c d E"
+    And the merge of the Build changes "docs/b.md" from "a b c d e" to "a b c D e", and the maintainer to "A b c d e"
     When the upstream command "check step <before> <after>" runs without a token
     Then the upstream command exited 0
     And the commit follows "theirs" of the maintainer, and holds "a B c d E" in "docs/a.md"
     And the summary of the job is:
       """
-      check: <commit>, on another version of the maintainer: `"docs/a.md"`
+      check: <commit>, on another version of the maintainer: `"docs/a.md"`, `"docs/b.md"`
       """
     When the upstream command "create step <before> <after> 7 <base> <commit>" runs with a token in GH_TOKEN
     Then the upstream command exited 0
-    And the pull request 7 received a text that says 'the version of these files that was reviewed: `"docs/a.md"`.'
+    And the pull request 7 received a text that says 'the version of these files that was reviewed: `"docs/a.md"`, `"docs/b.md"`.'
 
   Scenario: a conflict names its files, whose names command nothing, and the job is played again once they moved
     Given the merge of the Build changes "docs/`a`.md" from "a b c" to "a B c", and the maintainer to "a X c"
