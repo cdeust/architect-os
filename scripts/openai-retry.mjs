@@ -111,17 +111,18 @@ export async function attempt(transport, url, options) {
 }
 
 /**
- * Waits before each new attempt: what the server asked for, or else a delay that doubles, drawn at random so that the
- * members of a panel do not come back together. No number of attempts ends it: `signal` does, with the turn. The first
+ * Waits before each new attempt: what the server asked for, and never less than a delay that doubles, drawn at random so
+ * that the members of a panel do not come back together. A server that always asks for a short delay is then not asked
+ * at that pace for the hours a session can last. No number of attempts ends it: `signal` does, with the turn. The first
  * delay is the one Claude Code documents (`CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS`).
  */
 export function patience(signal, sleep = delay) {
   let next = 500;
-  return async ({ wait }) => {
+  return async ({ wait = 0 }) => {
     const drawn = next * (0.5 + Math.random() / 2);
     next *= 2;
     // A longer timer of Node ends at once. A turn is always shorter.
-    await sleep(Math.min(wait ?? drawn, LONGEST_TIMER_SECONDS * 1000), undefined, { signal });
+    await sleep(Math.min(Math.max(wait, drawn), LONGEST_TIMER_SECONDS * 1000), undefined, { signal });
   };
 }
 

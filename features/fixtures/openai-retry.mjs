@@ -58,6 +58,8 @@ const lostAfter =
 const throws = (error) => () => {
   throw error;
 };
+/** Plays independent cases together: each one waits before it sends its request again. */
+const each = (cases, play) => Promise.all(cases.map(play));
 
 /** The endpoints, where the first requests to the one of this index fail one after the other. */
 function failing(env, index, failures, options) {
@@ -74,14 +76,15 @@ function failing(env, index, failures, options) {
 
 /** Each cut request has its own row, and is sent again on a new reservation with a new token. */
 async function resent() {
-  for (const failure of [
+  const cuts = [
     throws(failed('ECONNRESET')),
     throws(failed('UND_ERR_SOCKET', 'cause')),
     lostAfter('event: response.created\n'),
     lostAfter('', 'text/event-stream', failed('UND_ERR_SOCKET', 'cause')),
     answers(500),
     answers(503, { ...soon, 'x-should-retry': 'true' }),
-  ]) {
+  ];
+  await each(cuts, async (failure) => {
     const env = environment('generate-openai', 'plan');
     const { transport, tried, calls } = failing(env, 3, [failure, failure]);
     const host = openaiHost(env, transport);
@@ -100,7 +103,7 @@ async function resent() {
       answered(3, 'resp_1'),
     ]);
     assert.equal(await host.ready(build), true);
-  }
+  });
   assert.deepEqual(logged, []);
 }
 
@@ -110,8 +113,9 @@ async function rates() {
     limitedBy('rate_limit_exceeded', { headers: soon }),
     limitedBy('slow_down', { headers: soon }),
   ];
-  for (const failure of passing) {
-    for (const index of [2, 3]) {
+  await each(
+    passing.flatMap((failure) => [2, 3].map((index) => ({ failure, index }))),
+    async ({ failure, index }) => {
       const env = environment('generate-openai', 'plan');
       const { transport, tried, calls } = failing(env, index, [failure, failure]);
       const host = openaiHost(env, transport);
@@ -120,14 +124,14 @@ async function rates() {
       if (index === 2) {
         assert.deepEqual(calls, [0, 1, 2, 3]);
         assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_1')]);
-        continue;
+        return;
       }
       // Its reason is known: the input is not counted again.
       assert.deepEqual(calls, [0, 1, 2, 0, 1, 0, 1, 3]);
       const rows = [reserved(1), closed(1), reserved(2), closed(2), reserved(3), answered(3, 'resp_1')];
       assert.deepEqual(journalOf(env), rows);
-    }
-  }
+    },
+  );
   // Those of the two identity endpoints are about the rate alone, whatever they say.
   for (const index of [0, 1]) {
     for (const [headers, served] of [
@@ -179,13 +183,8 @@ async function lasting() {
 async function unexplained() {
   const saying = (value) => () => Response.json(value, { status: 429, headers: soon });
   const lost = () => new Response(lostAfter('{"error":{"co')().body, { status: 429, headers: soon });
-  for (const failure of [
-    answers(429),
-    lost,
-    saying(null),
-    saying({}),
-    saying({ error: { code: 'other' } }),
-  ]) {
+  const silent = [answers(429), lost, saying(null), saying({}), saying({ error: { code: 'other' } })];
+  await each(silent, async (failure) => {
     const env = environment('generate-openai', 'plan');
     const { transport, answers: served } = server(env);
     // The model refuses the first request of the panel, then the count refuses twice.
@@ -207,7 +206,7 @@ async function unexplained() {
     assert.equal(served.length, 2);
     const [one, two] = [answered(3, 'resp_1', review), answered(2, 'resp_2', review)];
     assert.deepEqual(journalOf(env), [reserved(1), reserved(2), closed(1), reserved(3), one, two]);
-  }
+  });
   // Another member of the panel counts first, when the one that met the 429 still waits.
   const env = environment('generate-openai', 'plan');
   const { transport, calls } = failing(env, 3, [answers(429, { 'retry-after': '20' })]);
@@ -252,12 +251,10 @@ async function definitive() {
 
 /** The identity and the count cost nothing: they are asked again without a reservation. */
 async function free() {
-  for (const index of [0, 1, 2])
-    for (const failure of [
-      throws(failed('ETIMEDOUT')),
-      answers(502),
-      lostAfter('{"val', 'application/json'),
-    ]) {
+  const cuts = [throws(failed('ETIMEDOUT')), answers(502), lostAfter('{"val', 'application/json')];
+  await each(
+    [0, 1, 2].flatMap((index) => cuts.map((failure) => ({ index, failure }))),
+    async ({ index, failure }) => {
       const env = environment('generate-openai', 'plan');
       const { transport, tried } = failing(env, index, [failure, failure]);
       const host = openaiHost(env, transport);
@@ -266,7 +263,8 @@ async function free() {
       assert.deepEqual(journalOf(env), [reserved(1)]);
       assert.equal((await turn()).text, 'A message');
       assert.deepEqual(journalOf(env), [reserved(1), answered(1, 'resp_1', review)]);
-    }
+    },
+  );
 }
 
 /** No number of attempts ends it: the turn does, the declaration, or a 429 met by another request. */
@@ -277,7 +275,8 @@ async function endings() {
   const down = failing(slow, 3, always(answers(503, { 'retry-after-ms': '100' })));
   const host = openaiHost(slow, down.transport);
   await assert.rejects(host.answer(build, 'p', 1), refused);
-  assert.ok(down.tried.length > 3 && down.tried.length <= 10, String(down.tried.length));
+  // Less than a second holds the two first delays at most, whatever shorter one the server asks for.
+  assert.ok(down.tried.length >= 2 && down.tried.length <= 3, String(down.tried.length));
   assert.equal(await host.ready(build), false);
   const rows = journalOf(slow);
   assert.deepEqual(rows.slice(0, 4), [reserved(1), closed(1), reserved(2), closed(2)]);
@@ -326,7 +325,7 @@ async function endings() {
   assert.equal(both.tried.length, 2);
 }
 
-/** What the server asks for, or else a delay that doubles; each is drawn in its upper half. */
+/** The longer of what the server asks for and of a delay that doubles, which is drawn in its upper half. */
 async function waits() {
   const waitOf = async (headers) => {
     const transport = async () => new Response('', { status: 503, headers });
@@ -355,16 +354,18 @@ async function waits() {
   const { signal } = new AbortController();
   const slept = [];
   const pause = patience(signal, async (wait, _value, options) => slept.push([wait, options.signal]));
-  for (const wait of [undefined, undefined, 7, undefined, 1e12]) await pause({ wait });
-  const [first, second, asked, fourth, longest] = slept.map(([wait]) => wait);
+  // A server that asks for less than the doubled delay each time does not set the pace.
+  for (const wait of [undefined, 1, 1, 60_000, 1, 1e12]) await pause({ wait });
+  const [first, second, third, asked, fifth, longest] = slept.map(([wait]) => wait);
   for (const [wait, most] of [
     [first, 500],
     [second, 1000],
-    [fourth, 4000],
+    [third, 2000],
+    [fifth, 8000],
   ])
     assert.ok(wait >= most / 2 && wait <= most, `${wait} for ${most}`);
   // A longer timer of Node would end at once.
-  assert.deepEqual([asked, longest], [7, 2_147_483_000]);
+  assert.deepEqual([asked, longest], [60_000, 2_147_483_000]);
   assert.ok(slept.every(([, given]) => given === signal));
   const drawn = [];
   for (let i = 0; i < 20; i++) await patience(signal, async (wait) => drawn.push(wait))({});

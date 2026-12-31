@@ -25,7 +25,7 @@ Feature: A passing failure costs the request it cut, not the session that asked 
   Scenario: The turn, the declaration or a limit met by another request ends the attempts
     Then a cut request on the OpenAI host passes the "endings" trial
 
-  Scenario: The wait is the one the server asks for, or else one that doubles
+  Scenario: The wait is the one the server asks for, and never less than one that doubles
     Then a cut request on the OpenAI host passes the "waits" trial
 
   Scenario: A tool call that came whole before the cut runs no command
