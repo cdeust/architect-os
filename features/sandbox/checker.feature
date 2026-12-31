@@ -40,3 +40,21 @@ Feature: the checker profile and the check of a step on the real srt adapter
     Given an srt runner over a throwaway git repository
     When the check of a step runs a command that exits with code 0 and leaves a detached descendant holding its outputs, its limit fired once the command has exited
     Then the check of the step gave the output "started", the exit code 0, stopped "true"
+
+  Scenario Outline: the host plays a check of a target for itself: <case>
+    Given an srt runner over a throwaway git repository
+    And the worktree holds a file "marker" containing "worktree"
+    When the host plays the target check "<command>" in the worktree
+    Then the target check was <verdict>, with the output "<output>"
+    And the worktree holds no file "written"
+
+    Examples:
+      | case                                | command                                                                                 | verdict | output   |
+      | a check that passes                 | node -e process.stdout.write(require('fs').readFileSync('marker','utf8'))               | passed  | worktree |
+      | a check that fails                  | node -e process.stdout.write('red');process.exit(3)                                     | failed  | red      |
+      | a check that tries to write         | node -e try{require('fs').writeFileSync('written','')}catch(e){process.stdout.write('kept');process.exit(1)} | failed  | kept     |
+
+  Scenario: the schedule given with a check of a target ends it
+    Given an srt runner over a throwaway git repository
+    When the host plays the target check "node -e setInterval(()=>{},1000)" in the worktree, its schedule fired at once
+    Then the target check was stopped, with the output ""

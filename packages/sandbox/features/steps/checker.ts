@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Sandbox, SandboxRunner } from '../../src/port.js';
+import { srtOptions } from '../../src/code-tool.js';
+import { SrtSandboxRunner } from '../../src/srt-runner.js';
 import type { CheckOutcome } from '../../src/step-checks.js';
 import { sandboxCheck } from '../../src/step-tool.js';
-import { Then, When, stored, type SandboxWorld } from './helpers.js';
+import { targetCheckPlayer, type Schedule } from '../../src/target-checks.js';
+import { INSTALLED_PKG, Then, When, stored, type SandboxWorld } from './helpers.js';
 
 /** A limit far beyond the scenario: only the scenario fires it. */
 const LIMIT_SECONDS = 600;
@@ -91,3 +94,45 @@ Then('the check of the step was stopped, with the output {string}', function (ou
   const result = outcome(this);
   assert.deepEqual({ output: result.output.trim(), stopped: result.stopped }, { output, stopped: true });
 });
+
+// The checks of a target, which the host plays on a published commit (packages/sandbox/src/target-checks.ts).
+
+/**
+ * The options are those a command gives from its process, but the canary, which comes from the installed
+ * package: the mutation tool plays the scenarios from a copy in the folder of the run, which the profile `checker` does
+ * not let a sandbox read.
+ */
+async function playTarget(world: SandboxWorld, command: string, schedule: Schedule): Promise<void> {
+  const canaryProbe = join(INSTALLED_PKG, 'src', 'canary-probe.mjs');
+  const runner = new SrtSandboxRunner({ ...srtOptions(process, {}), canaryProbe });
+  const check = { name: 'test', command: command.split(' '), limitSeconds: LIMIT_SECONDS };
+  world.state['targetCheck'] = await targetCheckPlayer(runner, stored<string>(world, 'cwd'))(check, schedule);
+}
+
+When('the host plays the target check {string} in the worktree', async function (command: string) {
+  await playTarget(this, command, (_fire, ms) => {
+    assert.equal(ms, LIMIT_SECONDS * 1000);
+    return () => undefined;
+  });
+});
+
+When(
+  'the host plays the target check {string} in the worktree, its schedule fired at once',
+  async function (command: string) {
+    await playTarget(this, command, (fire) => {
+      fire();
+      return () => undefined;
+    });
+  },
+);
+
+Then(
+  /^the target check was (passed|failed|stopped), with the output "([^"]*)"$/,
+  function (this: SandboxWorld, verdict: string, output: string) {
+    const report = stored<Awaited<ReturnType<ReturnType<typeof targetCheckPlayer>>>>(this, 'targetCheck');
+    assert.deepEqual(
+      [report.name, report.passed, report.stopped, report.output],
+      ['test', verdict === 'passed', verdict === 'stopped', output],
+    );
+  },
+);
