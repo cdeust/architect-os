@@ -191,6 +191,8 @@ export type StepCheck = (
 ) => Promise<CheckOutcome>;
 
 export interface StepDependencies {
+  /** True only after admission of this repository on the workstation Docker backend. */
+  readonly dockerTarget?: () => boolean;
   /** Les arguments après le nom du script. */
   readonly folderArguments: readonly string[];
   /** Le contenu d'un fichier, `undefined` s'il manque. */
@@ -464,6 +466,86 @@ const outputBound = () => 4000;
 
 type CheckConfig = StepFile['checks'][number];
 
+/**
+ * The repository-level checkout test exercises the two Step admission readers. It has no
+ * package neighbours in the ordinary scenarios check. Only the trusted host selects suites.
+ */
+export function admissionSelection(change: TreeChange): readonly string[] | undefined {
+  const checkout = 'features/repository/launcher-checkout.feature';
+  if (!change.files.some(({ path }) => path === 'features/steps/launcher-checkout.ts' || path === checkout))
+    return;
+  return [
+    checkout,
+    'packages/sandbox/features/authority-floor.feature',
+    'packages/sandbox/features/step-admission.feature',
+    'packages/sandbox/features/step-admission-next.feature',
+    'packages/sandbox/features/step-admission-issuer.feature',
+  ];
+}
+
+const hostScenarios = (config: CheckConfig) =>
+  readsChange(config.command) && config.command[2] === 'scenarios';
+
+/** The ordinary check must pass first. A supplement may only make it stricter. */
+export async function checkSelection(
+  deps: Pick<StepDependencies, 'check' | 'now'>,
+  config: CheckConfig,
+  change: TreeChange,
+  previous?: CheckReport,
+): Promise<CheckReport | undefined> {
+  const selectedFeatures = admissionSelection(change);
+  if (
+    !selectedFeatures ||
+    !hostScenarios(config) ||
+    (previous && checkOutcome(previous, change.tree) !== 'passed')
+  )
+    return previous;
+  const selected = { ...change, selectedFeatures };
+  const remaining = config.limitSeconds - (previous?.durationSeconds ?? 0);
+  const report: CheckReport =
+    remaining > 0
+      ? await runCheck(deps.check, deps.now, { ...config, limitSeconds: remaining }, undefined, selected)
+      : {
+          name: config.name,
+          command: config.command,
+          durationSeconds: 0,
+          exitCode: null,
+          stopped: true,
+          cut: false,
+          output: 'No time remained for the selected feature files.',
+        };
+  const outcome = checkOutcome(report, change.tree);
+  if (!previous) return !report.cut && outcome === 'passed' ? report : undefined;
+  const tail = outputTail(outputBound());
+  tail.push(Buffer.from(previous.output + '\n' + report.output));
+  const result = tail.result();
+  return {
+    ...report,
+    durationSeconds: previous.durationSeconds + report.durationSeconds,
+    cut: previous.cut || report.cut || result.cut,
+    output: result.output,
+    // The earlier tree in the combined output cannot prove that the second program answered.
+    exitCode: report.cut || outcome === 'not_established' ? exitOf('not_established') : report.exitCode,
+  };
+}
+
+/** A corrective Docker Build gets fresh evidence for its own starting tree. */
+async function correctionChecks(deps: StepDependencies, step: StepFile, origin: string, tree: string) {
+  if (!step.pass || step.build.provider !== 'openai' || !deps.dockerTarget?.()) return;
+  const config = step.checks.find(hostScenarios);
+  if (!config) return;
+  const change = deps.change(origin);
+  if (change.tree !== tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
+  const report = await checkSelection(deps, config, change);
+  if (deps.fingerprint().tree !== tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
+  if (!report) return;
+  return [
+    '## Host verification before this corrective Build',
+    'The host ran these commands on a verified copy of your starting tree. If the approved plan asks for a journal, record the observed commands and results there, identifying the host and the tested tree. These observations cover that tree only. The host checks the resulting files again before review. No installed dependencies are present in Docker.',
+    quoted(report.output),
+  ].join('\n\n');
+}
+
 /** Ce qu'un contrôle a dit du changement, tel que l'enregistrement et le résumé le gardent. */
 function saidBy(outcome: PassOutcome): Pick<RecordParts['checks'][number], 'passed' | 'established'> {
   return { passed: outcome === 'passed', ...(outcome === 'not_established' ? { established: false } : {}) };
@@ -482,7 +564,11 @@ async function playCheck(
   inputs?: string,
   change?: TreeChange,
 ): Promise<CheckReport> {
-  const report = await runCheck(deps.check, deps.now, config, inputs, change);
+  const ordinary = await runCheck(deps.check, deps.now, config, inputs, change);
+  const report =
+    kind === 'check' && change && deps.dockerTarget?.()
+      ? ((await checkSelection(deps, config, change, ordinary)) ?? ordinary)
+      : ordinary;
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   retain(
     deps,
@@ -1240,7 +1326,9 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ]),
     );
     const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
-    const forBuild = buildBrief(brief, verifiedFacts, errors('build'), skills);
+    const forBuild = withBlocks(buildBrief(brief, verifiedFacts, errors('build'), skills), [
+      await correctionChecks(deps, step, origin, tree.tree),
+    ]);
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
@@ -1327,7 +1415,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       fresh?.played,
       errors('review'),
       policy,
-      change && { ...change, pass: step.pass?.number, checked: step.checks.length > 0 },
+      change && {
+        ...change,
+        pass: step.pass?.number,
+        checked: step.checks.length > 0,
+        docker: deps.dockerTarget?.() === true && step.reviews.every(({ provider }) => provider === 'openai'),
+      },
     );
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {
@@ -1820,6 +1913,7 @@ export function stepDependencies(
   let target: AdmittedTarget | undefined;
   let nativeBackend: 'docker' | undefined;
   let nativePolicy: string | undefined;
+  let dockerBuild = false;
   let policy: ReturnType<typeof parseStepAdmissionPayload>['manifest']['policy_skills'];
   function admittedRoot() {
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
@@ -1918,6 +2012,7 @@ export function stepDependencies(
       if (admitted === undefined) throw new Refusal('STEP_ADMISSION_REQUIRED');
       return admittedDemands(admitted);
     },
+    dockerTarget: () => dockerBuild && target?.repository === 'cdeust/architect-os',
     admit: (subject) => {
       // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());
@@ -1941,6 +2036,7 @@ export function stepDependencies(
       // Commit host state only once every input of this admission holds.
       snapshot = freezeStepLauncher(subject.launcher, root());
       target = payload.target;
+      dockerBuild = nativeBackend === 'docker' && subject.step.build.provider === 'openai';
       policy = payload.manifest.policy_skills;
       return digest;
     },

@@ -866,6 +866,21 @@ The initial Plan failed Linux on the documentation path. The revised public tree
 ## Local Docker token accounting
 
 - [x] Trace the three interrupted Builds to cumulative token accounting on complete responses.
-- [ ] Preserve the other controls and verify explicit measurement without a cutoff on the approved subscription.
-- [ ] Requalify Build and Review, retain their evidence and readmit the approved Plan on the original clean base.
-- [ ] Verify the real outcome and record any remaining refusal.
+- [x] Preserve the other controls and verify explicit measurement without a cutoff on the approved subscription.
+- [x] Requalify Build and Review, retain their evidence and readmit the approved Plan on the original clean base.
+- [x] Verify the real outcome and record any remaining refusal.
+
+### Review
+
+All six observations passed their oracles. The Build completed with 678,392 tokens and the Review with 615,092. The Review refused AC-009 and AC-010 because the ordinary scenarios check did not run the companion suites. A separate local run passed all 443 scenarios and 1,406 steps. The running Build had no access to that result.
+
+## Host verification for the Docker checkout regression
+
+- [x] Trace the missing verification to the root feature's lack of package neighbours and the guest's missing dependencies.
+- [x] Exercise the ordinary checks, the selected files, the changed tree and negative cases independently.
+- [x] Run the isolated check on the third pass and confirm all 443 cases again from Cucumber events.
+- [ ] Qualify the updated Docker launcher and verify the live handoff before publishing a draft.
+
+### Review
+
+The broad check exposed four newly referenced runner files missing from the protected inventory. After adding all four with negative cases, 1,593 scenarios and 4,038 steps passed along with lint and the architecture check. The isolated host reported 443 scenarios and 1,406 steps on the third pass and independently confirmed the executed cases. The original three passes remain refused. No earlier decision qualifies a different launcher.

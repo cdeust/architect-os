@@ -82,4 +82,6 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Aim for one publication and one human approval per step. Check the proposed document tree before publishing a review branch, and present the review link only after both hosted checks pass. Record a repaired run separately from first-pass qualification.
 - A page quoting a script can pass scan-areas and fail decision-surface. Check both classifiers against the repository base before publishing any page.
 - Verify fixture bytes separately from a reader's decoded result. Give the offline reviewer only evidence available before publication. Keep the actual draft and approval checks in delivery and bind corrections to both the review page and the Build brief.
+- Start the local pass on a step/ branch. Deliver chooses its own publication branch.
+- When a Docker Build must record test results, supply a fresh check of its starting tree and check its changes again before review. An expected count or a separate successful run cannot establish what the reviewer received.
 - Distinguish account credit controls from local token accounting. A limit used for small qualification cases can reject valid multi-turn Builds as repeated inputs accumulate. Bind the owner's choice to a new policy and requalify both Docker roles when it changes.

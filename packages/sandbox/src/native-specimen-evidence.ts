@@ -123,6 +123,8 @@ const dockerHost = [
   'src/docker-runtime.ts',
   'src/docker-worktree.ts',
   'src/docker-context.ts',
+  'src/step-change.ts',
+  'src/change-check.ts',
   'src/committed-tree.ts',
   'src/tree-fingerprint.ts',
   'src/git-closed.ts',

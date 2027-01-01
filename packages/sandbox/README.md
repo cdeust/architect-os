@@ -264,6 +264,12 @@ Each observation records its launcher commit and a digest covering the host iden
 
 The approved Step receipt carries `host_policy_sha256` for both roles. Step compares it with the current private policy when reading the receipt and before opening the account for either role. Keep the same host and limits through execution. Older receipts without this binding cannot authorize a Step.
 
+### Host checks for a Docker correction
+
+A Docker session cannot run the repository's installed test packages in its guest. For this repository, when a change touches the launcher checkout regression or its steps, the local host also tests the authority floor and the Step admission readers. The launcher selects these companion files. A Build cannot add commands by writing them in its journal.
+
+The ordinary scenarios check runs first. On a verified copy under the same checker profile, the host also runs `./aos -- npm run typecheck` and `./aos -- npm run test:files`. It checks the complete scenario and step counts and independently replays the selection with the launcher's event recorder. A corrective Build receives fresh results from its starting tree so it can record the actual commands and outcomes. Review receives the results for the changed tree. Neither result grants approval or replaces Gate.
+
 ### Private worktree and cleanup
 
 The Mac adapter creates a Docker volume, checks the seed digest and removes the volume after the role ends. The Linux x64 adapter stages a private copy below the runtime root. On Linux, a root whose path holds a comma, a colon, a double quote or a line end is refused with `DOCKER_RUNTIME_ROOT_UNMOUNTABLE` before staging because the engine cannot mount it. The replay of an observation refuses it with `NATIVE_SPECIMEN_MOUNT_PATH`, before its slot is reserved. The host checks the image, mounts, network isolation and container exit before applying a completed build. It verifies the original tree and the returned changes, then keeps backups until the build stream accepts the bounded receipt. An output limit or a failed receipt write rolls back those changes.

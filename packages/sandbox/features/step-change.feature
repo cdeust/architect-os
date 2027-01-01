@@ -4,6 +4,25 @@ Feature: the change of a pass, read once by the host and given to what judges it
   `${launcher}`, the host plays its own frozen copy and writes the change on its input. The reviews get the same list, as
   data. The program itself is proven in `change-check.feature`, in its real sandbox in `features/integration`.
 
+  Rule: a corrective local Docker Build can cite the exact suite its host ran on the starting tree
+
+    Scenario: a check of the checkout covers its readers, its authority and its working tree
+      Then the launcher supplies the five admission features only to the relevant scenarios check
+
+    Scenario Outline: a second result cannot borrow the first one's proof (<case>)
+      Then the Docker admission result is "<result>" after "<case>"
+
+      Examples:
+        | case              | result          |
+        | passed            | passed          |
+        | other tree        | not_established |
+        | truncated         | not_established |
+        | deadline          | not_established |
+        | no time           | not_established |
+        | test failed       | refused         |
+        | ordinary refused  | refused         |
+        | ordinary unknown  | not_established |
+
   Rule: a check names the launcher only to judge the change, and only as the host plays it
 
     Scenario Outline: the check of a change is read: <mode>

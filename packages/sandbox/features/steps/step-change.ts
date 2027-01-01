@@ -6,10 +6,13 @@ import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { checkOutcome } from '../../src/pass-end.js';
 import { withInput } from '../../src/child-input.js';
 import { freezeStepLauncher } from '../../src/step-admission.js';
 import { checkSchema, parseStepFile } from '../../src/step-file.js';
 import {
+  admissionSelection,
+  checkSelection,
   checkInput,
   checkVariables,
   launcherFiles,
@@ -22,12 +25,109 @@ import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
 import { Given, PKG, stored, Then, When } from './helpers.js';
 import { startingCommit, stepChange } from './step-tool.js';
 
+const selectionConfig = {
+  name: 'scenarios',
+  command: ['node', '${launcher}/change-check.mjs', 'scenarios'],
+  limitSeconds: 60,
+};
+
 const unescaped = (text: string) => JSON.parse(`"${text.replaceAll('"', '\\"')}"`) as string;
 const changeOf = (...files: ChangedFile[]): TreeChange => ({
   start: 'c'.repeat(40),
   tree: 'd'.repeat(40),
   files,
 });
+
+const selectionChange = changeOf({ path: 'features/steps/launcher-checkout.ts', status: 'M' });
+
+Then(
+  'the launcher supplies the five admission features only to the relevant scenarios check',
+  async function () {
+    const paths =
+      'features/repository/launcher-checkout.feature packages/sandbox/features/authority-floor.feature packages/sandbox/features/step-admission.feature packages/sandbox/features/step-admission-next.feature packages/sandbox/features/step-admission-issuer.feature'.split(
+        ' ',
+      );
+    assert.deepEqual(admissionSelection(selectionChange), paths);
+    assert.deepEqual(admissionSelection(changeOf({ path: paths[0]!, status: 'M' })), paths);
+    assert.equal(
+      admissionSelection(changeOf({ path: 'docs/design/journal/524.md', status: 'A' })),
+      undefined,
+    );
+    const unused = { check: async () => assert.fail('unexpected extra check'), now: Date.now };
+    for (const command of [
+      ['npm', 'test'],
+      ['node', '${launcher}/change-check.mjs', 'witness'],
+    ]) {
+      assert.equal(await checkSelection(unused, { ...selectionConfig, command }, selectionChange), undefined);
+    }
+    const docker = reviewBrief('brief', undefined, [], undefined, undefined, undefined, undefined, {
+      ...selectionChange,
+      checked: true,
+      docker: true,
+    });
+    const combined = reviewBrief('brief', undefined, [], undefined, undefined, undefined, undefined, {
+      ...changeOf(
+        { path: 'features/a.feature', status: 'M' },
+        { path: 'steps/earlier/record.json', status: 'A' },
+      ),
+      checked: true,
+      pass: 2,
+      docker: true,
+    });
+    assert.ok(combined.includes('Project files across all passes: 1. Host records: 1.'));
+    assert.ok(combined.includes('steps/earlier/record.json'));
+    assert.match(docker, /omits installed dependencies/);
+    assert.doesNotMatch(docker, /with the packages installed/);
+  },
+);
+
+Then(
+  'the Docker admission result is {string} after {string}',
+  async function (expected: string, which: string) {
+    const { tree } = selectionChange;
+    let called = 0;
+    const deps = {
+      now: () => 0,
+      check: async (command: readonly string[], seconds: number, inputs?: string, change?: TreeChange) => {
+        called++;
+        assert.deepEqual(command, selectionConfig.command);
+        assert.equal(inputs, undefined);
+        assert.equal(seconds, called === 1 ? 50 : 60);
+        assert.deepEqual(
+          JSON.parse(checkInput(command, seconds, change, 0)).selectedFeatures,
+          admissionSelection(selectionChange),
+        );
+        return {
+          exitCode: which === 'test failed' ? 1 : 0,
+          stopped: which === 'deadline',
+          cut: which === 'truncated',
+          output: 'selection ' + (which === 'other tree' ? selectionChange.start : tree),
+        };
+      },
+    };
+    const ordinary = {
+      name: selectionConfig.name,
+      command: selectionConfig.command,
+      exitCode: which === 'ordinary refused' ? 1 : 0,
+      stopped: false,
+      cut: false,
+      durationSeconds: which === 'no time' ? 60 : 10,
+      output: 'ordinary ' + (which === 'ordinary unknown' ? '' : tree),
+    };
+    const result = await checkSelection(deps, selectionConfig, selectionChange, ordinary);
+    assert.ok(result);
+    assert.equal(checkOutcome(result, tree), expected);
+    assert.match(result.output, /ordinary/);
+    if (which.startsWith('ordinary') || which === 'no time') {
+      assert.equal(called, 0);
+      return;
+    }
+    assert.equal(called, 1);
+    assert.match(result.output, /selection/);
+    const before = await checkSelection(deps, selectionConfig, selectionChange);
+    assert.equal(before !== undefined, expected === 'passed');
+  },
+);
 
 // --- the schema ---------------------------------------------------------------------------------------------
 

@@ -184,7 +184,7 @@ When('the first git the host finds only says {string}', function (text: string) 
 interface Given_ {
   /** The time the host leaves, in milliseconds; an hour when the scenario does not say. */
   readonly leaves?: number;
-  readonly facts?: Partial<TreeChange>;
+  readonly facts?: Partial<TreeChange> & { selectedFeatures?: string[] };
   /** The check takes the clock and the programs itself, as its entry leaves it to. */
   readonly itself?: boolean;
   readonly now?: () => number;
@@ -255,6 +255,21 @@ function playOn(world: SandboxWorld, check: string, given: Given_ = {}): void {
   process.umask(mask);
   p.opened = files() - before;
 }
+
+When('the host verifies the selected features {string} on the copied project', function (paths: string) {
+  playOn(this, 'scenarios', { facts: { selectedFeatures: paths ? paths.split(' ') : [] } });
+});
+
+When(
+  'the host verifies the selected features {string} on the copied project with a timeout at typecheck',
+  function (path: string) {
+    const timeout = (() => ({
+      status: null,
+      error: Object.assign(Error('stopped'), { code: 'ETIMEDOUT' }),
+    })) as unknown as typeof spawnSync;
+    playOn(this, 'scenarios', { facts: { selectedFeatures: [path] }, runner: () => timeout });
+  },
+);
 
 When('the host plays the check {string} of the project', function (check: string) {
   playOn(this, check);
