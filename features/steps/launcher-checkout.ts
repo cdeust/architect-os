@@ -1,30 +1,99 @@
 import assert from 'node:assert/strict';
-import { dirname, join, resolve } from 'node:path';
+import { lstatSync, mkdtempDisposableSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Then, When } from './helpers.js';
+import { stored, Then, When } from './helpers.js';
 
-// The scenario of features/repository/launcher-checkout.feature. The expected root is counted from this file, two
-// directories above features/steps, never from the sandbox package whose constant is judged. Moving this file
-// changes it.
-const EXPECTED = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Count from features/steps, independently of the sandbox package whose constant is under test.
+const EXPECTED = realpathSync.native(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'));
 const SOURCE = join(EXPECTED, 'packages', 'sandbox', 'src', 'step-admission.ts');
 const COMPILED = join(EXPECTED, 'packages', 'sandbox', 'dist', 'src', 'step-admission.js');
 
-const checkoutOf = async (file: string): Promise<unknown> =>
-  ((await import(pathToFileURL(file).href)) as { LAUNCHER_CHECKOUT: unknown }).LAUNCHER_CHECKOUT;
+type Reader = (file: string, worktree: string, authority: string) => unknown;
+interface Admission {
+  LAUNCHER_CHECKOUT: string;
+  readStepAdmission: Reader;
+}
+
+async function load(file: string): Promise<Admission> {
+  // Check the artifact before the TS loader gets a chance to substitute another extension.
+  assert.strictEqual(realpathSync.native(file), file);
+  const url = pathToFileURL(file).href;
+  assert.strictEqual(import.meta.resolve(url), url);
+  return import(url) as Promise<Admission>;
+}
+
+const checkoutOf = (admission: Admission) => admission.LAUNCHER_CHECKOUT;
 
 When('the step admission is loaded from its source file and from its compiled file', async function () {
-  // No catch and no build: an absent compiled file fails here, at load.
-  this.state['launcherCheckout'] = { source: await checkoutOf(SOURCE), compiled: await checkoutOf(COMPILED) };
+  const source = await load(SOURCE);
+  const compiled = await load(COMPILED);
+  assert.notStrictEqual(source.readStepAdmission, compiled.readStepAdmission);
+  this.state['launcherCheckout'] = { source, compiled };
 });
 
-const read = (world: { state: Record<string, unknown> }, which: 'source' | 'compiled'): unknown =>
-  (world.state['launcherCheckout'] as Record<string, unknown>)[which];
+type Readers = { source: Admission; compiled: Admission };
 
 Then('the launcher checkout of the source file is the root of this checkout', function () {
-  assert.strictEqual(read(this, 'source'), EXPECTED, `LAUNCHER_CHECKOUT of ${SOURCE}`);
+  const { source } = stored<Readers>(this, 'launcherCheckout');
+  assert.strictEqual(checkoutOf(source), EXPECTED, `LAUNCHER_CHECKOUT of ${SOURCE}`);
 });
 
 Then('the launcher checkout of the compiled file is the root of this checkout', function () {
-  assert.strictEqual(read(this, 'compiled'), EXPECTED, `LAUNCHER_CHECKOUT of ${COMPILED}`);
+  const { compiled } = stored<Readers>(this, 'launcherCheckout');
+  assert.strictEqual(checkoutOf(compiled), EXPECTED, `LAUNCHER_CHECKOUT of ${COMPILED}`);
 });
+
+function privatePath(path: string): string {
+  const physical = realpathSync.native(path);
+  const stat = lstatSync(physical);
+  assert.strictEqual(stat.uid, process.getuid!());
+  assert.strictEqual(stat.mode & 0o077, 0);
+  return physical;
+}
+
+function fixture(root: string): string {
+  const file = join(root, 'fixture.json');
+  writeFileSync(file, '{ "fixture": true }\n', { flag: 'wx', mode: 0o600 });
+  assert.strictEqual(privatePath(file), file);
+  return file;
+}
+
+Then(
+  'both readers refuse the checkout authority but read the identical JSON from a separate authority',
+  function () {
+    const { source, compiled } = stored<Readers>(this, 'launcherCheckout');
+    // A writable or foreign ancestor would cause the same refusal even with packages as the root.
+    for (let dir = EXPECTED; ; dir = dirname(dir)) {
+      const { uid, mode } = lstatSync(dir);
+      assert.ok(uid === process.getuid!() || uid === 0, dir);
+      assert.ok((mode & 0o022) === 0 || (mode & 0o1000) !== 0, dir);
+      if (dirname(dir) === dir) break;
+    }
+
+    using inside = mkdtempDisposableSync(join(EXPECTED, '.launcher-authority-'));
+    using outside = mkdtempDisposableSync(join(tmpdir(), 'launcher-authority-'));
+    using tree = mkdtempDisposableSync(join(tmpdir(), 'launcher-worktree-'));
+    const negativeRoot = privatePath(inside.path);
+    const positiveRoot = privatePath(outside.path);
+    const worktree = privatePath(tree.path);
+    assert.strictEqual(dirname(negativeRoot), EXPECTED);
+    assert.strictEqual(dirname(positiveRoot), dirname(worktree));
+    assert.notStrictEqual(positiveRoot, worktree);
+    assert.ok(!positiveRoot.startsWith(EXPECTED + sep));
+    assert.ok(!worktree.startsWith(EXPECTED + sep));
+
+    const negativeFile = fixture(negativeRoot);
+    const positiveFile = fixture(positiveRoot);
+    const expectedObject = { fixture: true };
+    assert.deepStrictEqual(readFileSync(positiveFile), readFileSync(negativeFile));
+    for (const reader of [source.readStepAdmission, compiled.readStepAdmission]) {
+      assert.throws(
+        () => reader(negativeFile, worktree, negativeRoot),
+        (error: unknown) => error instanceof Error && error.message === 'STEP_ADMISSION_REQUIRED',
+      );
+      assert.deepStrictEqual(reader(positiveFile, worktree, positiveRoot), expectedObject);
+    }
+  },
+);
