@@ -8,11 +8,11 @@ Approval allows a checked Build and a draft pull request only.
 
 The plan the operator reads and approves before any work starts. Architect OS laid out this page without a model. Each text the plan quotes is shown as written, in an indented code block, and an invisible character shows as a code.
 
-The requirements, criteria and work items, the goal, how it will be checked, the files and the risks on this page were drafted by the model `openai gpt-6.3-astra` and reviewed by the model `openai gpt-6.2-sol`; no model reviewed a text it drafted.
+The original inputs to the revised instructions on this page were drafted by the model `openai gpt-6.3-astra` and reviewed by the model `openai gpt-6.2-sol`; no model reviewed a text it drafted.
 
 The questions for the scouts and the settings of how the work is carried out, the skills of the target apart, come from the operator's policy file, or the host's defaults where the file sets nothing; no review receipt binds them.
 
-- Plan fingerprint (SHA-256): `8f3fff50e0aa4cd0b3923b2e927a1a687542e34e97216295be285bd0fe13b5d3`
+- Plan fingerprint (SHA-256): `8edcb0ecda9f3b5e6d2c9207bd2c581157b6b2ff4c19450f722880dc182e9f41`
 - Planning run: `run_myd4f9m6_om3wqk`
 
 ## What will be done
@@ -25,7 +25,31 @@ The goal of the change, in the words of the plan.
 
 How the team will know that the change works.
 
-    1. Run the existing exported-root assertions through checkoutOf for both readers and compare each result with the independently determined physical launcher checkout, not merely with the other reader's result. 2. After a successful npm run typecheck, confirm that the regression loads and invokes readStepAdmission from packages/sandbox/src/step-admission.ts and the actual built packages/sandbox/dist/src/step-admission.js. Verify that the compiled module resolves to the physical JavaScript artifact rather than the TypeScript source. 3. In an isolated environment without the compiled artifact, attempt to load the compiled reader and confirm that the regression fails explicitly, with no source substitution, fallback or skipped scenario. Do not remove or modify existing generated output to perform this check. 4. Inspect both readers' refusal and control invocation sites and confirm that each passes exactly the fixture file path, a separate worktree and the authority directory, in that order. Confirm that the fourth argument is absent, filesystem reads are real, and the existing authorityFloor implementation runs without mocks or launcher path overrides. 5. For each reader, resolve the fixture's physical location and verify that its otherwise valid private authority is inside the expected physical checkout, outside packages and separate from the worktree. Check that reading the harmless JSON produces exactly STEP_ADMISSION_REQUIRED. Assert that success, any different refusal or an unrelated exception fails the regression. Confirm that the fixture would lie outside an incorrectly selected packages root, so acceptance under that incorrect root would fail the assertion. 6. Resolve the second private authority and confirm that it is outside both the physical checkout and the worktree. Compare its fixture bytes with the refusal fixture byte for byte. Require both readers to return the same harmless JSON bytes successfully and fail on any refusal or byte mismatch. 7. On Linux and macOS, inspect the resolved paths and ownership of the uniquely created disposable authorities, worktree and files. Confirm that only test-created fixtures are used and that no real host authority or delivery receipt is accessed. 8. Check cleanup after a successful run, a setup failure following partial fixture creation and an execution failure following completed setup. Confirm that every successfully created test-owned fixture is registered for cleanup immediately, that cleanup runs on every exit path, that all registered fixtures disappear and that unrelated neighboring files and directories remain unchanged. 9. Under the admitted launcher, run npm run typecheck followed by npm run test:files selecting the extended launcher checkout regression and existing launcher checkout, authority floor and Step admission scenarios. Confirm successful exit statuses, execution of both readers and both cases, and zero skipped selected scenarios. 10. Review docs/design/journal/524.md for a French description of the exact refusal and successful identical-byte control for both readers. Compare the recorded verification commands and results with the actual run outcomes. 11. Compare the plan's file list and final patch against the repository baseline. Require exactly features/repository/launcher-checkout.feature, features/steps/launcher-checkout.ts and docs/design/journal/524.md, with no dependency additions or changes to production code, providers, generated output, credentials, permissions, policies, existing journal entries or Gate. 12. Inspect the final pull request status and approval requirements. Confirm that the pull request remains in draft and that every existing human approval requirement remains intact.
+    1. Run the existing exported-root assertions through checkoutOf for both readers and compare each result with the independently determined physical launcher checkout, not merely with the other reader's result.
+
+    2. After a successful npm run typecheck, confirm that the regression loads and invokes readStepAdmission from packages/sandbox/src/step-admission.ts and the actual built packages/sandbox/dist/src/step-admission.js. Verify that the compiled module resolves to the physical JavaScript artifact rather than the TypeScript source.
+
+    3. In an isolated environment without the compiled artifact, attempt to load the compiled reader and confirm that the regression fails explicitly, with no source substitution, fallback or skipped scenario. Do not remove or modify existing generated output to perform this check.
+
+    4. Inspect both readers' refusal and control invocation sites and confirm that each passes exactly the fixture file path, a separate worktree and the authority directory, in that order. Confirm that the fourth argument is absent, filesystem reads are real, and the existing authorityFloor implementation runs without mocks or launcher path overrides.
+
+    5. For each reader, resolve the fixture's physical location and verify that its otherwise valid private authority is inside the expected physical checkout, outside packages and separate from the worktree. Check that reading the harmless JSON produces exactly STEP_ADMISSION_REQUIRED. Assert that success, any different refusal or an unrelated exception fails the regression. Confirm that the fixture would lie outside an incorrectly selected packages root, so acceptance under that incorrect root would fail the assertion.
+
+    6. Resolve the second private authority outside both the physical checkout and the worktree. Write the same harmless JSON object with spaces and a trailing newline to both fixtures. First compare the file bytes with assert.deepStrictEqual(readFileSync(positiveFile), readFileSync(negativeFile)). Then, for each real source and compiled reader, use assert.deepStrictEqual(reader(positiveFile, worktree, positiveRoot), expectedObject). The reader parses JSON. Any refusal, unequal input bytes or wrong decoded value must fail the test. Keep the existing API and pass exactly three arguments.
+
+    7. On Linux and macOS, inspect the resolved paths and ownership of the uniquely created disposable authorities, worktree and files. Confirm that only test-created fixtures are used and that no real host authority or delivery receipt is accessed.
+
+    8. Check cleanup after a successful run, a setup failure following partial fixture creation and an execution failure following completed setup. Confirm that every successfully created test-owned fixture is registered for cleanup immediately, that cleanup runs on every exit path, that all registered fixtures disappear and that unrelated neighboring files and directories remain unchanged.
+
+    9. Under the admitted launcher, run npm run typecheck followed by npm run test:files selecting the extended launcher checkout regression and existing launcher checkout, authority floor and Step admission scenarios. Confirm successful exit statuses, execution of both readers and both cases, and zero skipped selected scenarios.
+
+    10. Review docs/design/journal/524.md for a French description of the exact refusal and successful identical-byte control for both readers. Compare the recorded verification commands and results with the actual run outcomes.
+
+    11. Compare the plan's file list and final patch against the repository baseline. Require exactly features/repository/launcher-checkout.feature, features/steps/launcher-checkout.ts and docs/design/journal/524.md, with no dependency additions or changes to production code, providers, generated output, credentials, permissions, policies, existing journal entries or Gate.
+
+    12. Before delivery, check AC-012 locally. Compare the patch to the baseline and cite evidence that the approved configuration, draft-only delivery path and human review requirements are unchanged. Verify that publication rejects a ready PR or a different commit. Do not query GitHub during Build or report a live PR as verified before it exists.
+
+    After publication only, the delivery host must verify the open draft against the expected repository, base, branch and exact Build commit. Maintainers must verify the approval requirements before proceeding. The original delivery obligation for AC-012 remains mandatory. Given the final pull request, when maintainers inspect its status and approval requirements, then it remains in draft and all human approval requirements remain intact (FR-010).
 
 ## What is required
 
@@ -115,7 +139,7 @@ The statements a reviewer checks one by one before the change is accepted, each 
       Given the final plan and patch, when maintainers compare their scope against the repository baseline, then both cover exactly `features/repository/launcher-checkout.feature`, `features/steps/launcher-checkout.ts` and `docs/design/journal/524.md`, with no new dependencies or changes to production code, providers, generated output, credentials, permissions, policies, existing journal entries or Gate (FR-009).
 - `AC-012` (proves `FR-010`)
 
-      Given the final pull request, when maintainers inspect its status and approval requirements, then it remains in draft and all human approval requirements remain intact (FR-010).
+      Before publication, inspect the patch and cite local evidence that delivery still requires a draft and preserves all human approval requirements. Reject changes that permit publication as ready or bypass a review. The live GitHub check belongs to Deliver and remains outstanding at Build time.
 
 ## Files that will change
 
@@ -133,7 +157,7 @@ What could go wrong, in the words of the plan.
 - `Deriving the expected checkout solely from the readers could conceal a shared incorrect packages root.`
 - `A fixture inside packages or an authority invalid for an unrelated reason could produce a misleading refusal.`
 - `An explicit fourth argument, mock or launcher override could bypass the default checkout behavior that the regression must exercise.`
-- `An unconditional refusal could satisfy the negative case unless both positive controls verify the exact returned bytes.`
+- `An unconditional refusal can pass the negative case. Check both the identical fixture bytes and the decoded object returned by each reader in the positive case.`
 - `Linux and macOS temporary directory aliases or symlinks could invalidate containment checks unless physical paths are compared.`
 - `Fixture setup failures could leave private test data behind, while overly broad cleanup could remove unrelated checkout files.`
 - `Accidental use of a host authority or delivery receipt could expose sensitive data or make the regression depend on operator state.`
@@ -208,8 +232,10 @@ None stated in the plan.
 
 Which model drafted the specification and the plan's own text, and which other model reviewed each of them, as the receipt of their review records it.
 
-- The requirements, criteria and work items were drafted by `openai gpt-6.3-astra` and reviewed by `openai gpt-6.2-sol`: clear, no finding left open.
-- The goal, how it will be checked, the files and the risks were drafted by `openai gpt-6.3-astra` and reviewed by `openai gpt-6.2-sol`: clear, no finding left open.
+- The original specification texts were drafted by `openai gpt-6.3-astra` and reviewed by `openai gpt-6.2-sol`: clear, no finding left open.
+- The original plan texts were drafted by `openai gpt-6.3-astra` and reviewed by `openai gpt-6.2-sol`: clear, no finding left open.
+- The host clarified verification, risks and the timing of evidence after those reviews. The model reviews cover the original inputs only. The new human decision covers this page and its revised Build brief.
+- Original execution manifest (SHA-256) `8f3fff50e0aa4cd0b3923b2e927a1a687542e34e97216295be285bd0fe13b5d3`
 
 ## Words used on this page
 
