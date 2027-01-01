@@ -797,3 +797,13 @@ The launcher now uses the committed delivery target without any extra repository
 ### Review
 
 [Journal §522](../docs/design/journal/522.md) records the first three successful Builds, the Review refusal and the change to the Codex request. The simulated upstream saw one optional property before the change and none after. All 865 targeted scenarios passed, along with formatting, type checking and dependency rules.
+
+## Final Docker subscription qualification
+
+- [x] Run all three Builds and all three Reviews on b264ec65b with the subscription and no API key.
+- [x] Preserve the six observations together in bdacc9977 and verify the host witnesses, session independence and metering.
+- [x] Check production admission on committed evidence, verify empty Docker state and stop the dedicated VM.
+
+### Review
+
+[Journal §523](../docs/design/journal/523.md) records all six passing observations, 32 completed responses and the admitted local pair. The host displayed no credits before or after this series. The receipts do not give a dollar cost. No delivery review or hosted execution was performed.
