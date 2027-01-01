@@ -743,4 +743,15 @@ The first subscription Build was interrupted. The local receipt has no token cou
 
 ### Review
 
-[Journal §517](../docs/design/journal/517.md) records the new host path. Tests covered simulated GitHub reviews, the approved Plan, passing and refused builds, private proof files, draft publication and the Claude SRT contract. The workstation still lacks a qualified execution pair, the private review binding and a delivery App token in the launcher environment. No live GitHub transition or subscription delivery is claimed.
+[Journal §517](../docs/design/journal/517.md) records the first host path. Tests covered simulated GitHub reviews, the approved Plan, passing and refused builds, private proof files, draft publication and the Claude SRT contract. The execution pair and App access remained unverified for a live delivery. The review destination is corrected below.
+
+## Review on the delivery repository
+
+- [x] Compare the existing Claude publication rules with the workstation adapter.
+- [x] Use the verified target and its delivery App for all review pages, without a second repository or an extra prompt.
+- [x] Test the public target, private data isolation, changed identities and operator decisions. Keep existing Claude behavior and the failed subscription observation intact.
+- [x] Update the launcher guidance and document verification in [journal §518](../docs/design/journal/518.md).
+
+### Review
+
+The launcher now uses the committed delivery target without any extra repository setup. The four local test groups passed all 1,019 scenarios, including 30 on the review adapter. Formatting, type checking and dependency rules passed. The GitHub transport was simulated. The earlier subscription observation is unchanged and live publication remains unverified.

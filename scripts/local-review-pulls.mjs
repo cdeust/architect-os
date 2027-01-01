@@ -1,10 +1,9 @@
-// A local delivery publishes only the human-readable pages to the private review repository.
+// The human-readable pages go to the same repository as the final delivery.
 // The delivery target, operators and App come from the trusted launcher. No CLI reviewer, URL or decision.
 import { hash } from 'node:crypto';
-import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { unseenCharacters } from '@architect-os/contracts';
-import { readPrivateText } from '@architect-os/sandbox/private-text';
+import { findCredentialInBytes } from '@architect-os/sandbox';
 import { privateStateDirectory, StateJournal } from '@architect-os/sandbox/state-journal';
 import { committedLauncherTarget } from '../packages/sandbox/dist/src/planning-target.js';
 import { parseLoopTarget } from '../packages/sandbox/dist/src/delivery-target.js';
@@ -12,12 +11,14 @@ import { standingReviewRefusal } from '../tools/loop/src/domain/chain.ts';
 import delivery from '../tools/deliver/deliver.json' with { type: 'json' };
 
 const refusal = 'SPEC_REVIEW_PULL_REFUSED';
+// Immutable GitHub identity of the launcher's architect-os target (journal §345).
+const architectOsRepositoryId = 1221289132;
 const sha = (s) => typeof s === 'string' && /^[a-f0-9]{40}$/.test(s);
 function requireReview(ok) {
   if (!ok) throw Error(refusal);
 }
 
-export function workstationReviews(config, token, runtime) {
+export function workstationReviews(config, token, runtime, request = fetch) {
   const trusted = committedLauncherTarget();
   requireReview(
     config.drafter.route.provider === 'openai' &&
@@ -31,38 +32,41 @@ export function workstationReviews(config, token, runtime) {
   requireReview(
     target.ok && target.operators !== 'none' && target.operators.length && raw.requires.identity.app,
   );
-  const state = privateStateDirectory(runtime, ['openai']);
-  const setup = JSON.parse(readPrivateText(join(state, 'review-repository.json'), process.getuid(), refusal));
+  privateStateDirectory(runtime, ['openai']);
   const history = new StateJournal(runtime, '${state}/openai/reviews.jsonl');
-  return reviewPulls({
-    repository: setup.repository,
-    id: setup.id,
-    target,
-    step: config.plan_step,
-    app: raw.requires.identity.app,
-    token,
-    announce: (url) => process.stderr.write('Review ' + url + '\n'),
-    record: (event) => history.append(JSON.stringify(event) + '\n'),
-  });
+  return reviewPulls(
+    {
+      id: architectOsRepositoryId,
+      target,
+      privatePaths: [runtime, trusted.path, config.policy_source.worktree, config.intent_source.path],
+      step: config.plan_step,
+      app: raw.requires.identity.app,
+      token,
+      announce: (url) => process.stderr.write('Review ' + url + '\n'),
+      record: (event) => history.append(JSON.stringify(event) + '\n'),
+    },
+    request,
+  );
 }
 
 // GitHub REST API, Git database / trees, commits and references, Pull requests / reviews.
 // The body of a review and the user-editable pull title are never approval inputs.
 export function reviewPulls(
-  { repository, id, target, step, app, token, announce, record },
+  { id, target, step, app, token, announce, record, privatePaths = [] },
   request = fetch,
   wait = delay,
 ) {
+  const { repository, destination } = target;
   requireReview(
     typeof repository === 'string' &&
       /^[a-zA-Z0-9-]+\/[a-zA-Z0-9._-]+$/.test(repository) &&
       !['.', '..'].includes(repository.split('/')[1]) &&
-      repository.split('/')[0] === target.repository.split('/')[0] &&
       Number.isSafeInteger(id) &&
       id > 0,
   );
   const repo = '/repos/' + repository;
-  const matches = (r) => r?.private === true && r.id === id && r.full_name === repository;
+  let visibility;
+  const matches = (r) => r?.id === id && r.full_name === repository && r.private === visibility;
   async function api(path, body) {
     const viewer = path === '/graphql';
     const response = await request('https://api.github.com' + (viewer ? path : repo + path), {
@@ -108,9 +112,13 @@ export function reviewPulls(
       const viewer = await api('/graphql', { query: 'query { viewer { login } }' });
       requireReview(!viewer.errors && viewer.data.viewer.login === app + '[bot]');
       const info = await api('');
-      requireReview(matches(info) && info.archived === false && typeof info.default_branch === 'string');
-      const base = await api('/git/ref/heads/' + encodeURIComponent(info.default_branch));
-      requireReview(base.object.type === 'commit' && sha(base.object.sha));
+      requireReview(typeof info.private === 'boolean');
+      visibility ??= info.private;
+      requireReview(matches(info) && info.archived === false && info.default_branch === destination);
+      const base = await api('/git/ref/heads/' + encodeURIComponent(destination));
+      requireReview(
+        base.ref === 'refs/heads/' + destination && base.object.type === 'commit' && sha(base.object.sha),
+      );
       const start = base.object.sha;
       const snapshot = await api('/git/commits/' + start);
       requireReview(snapshot.sha === start && sha(snapshot.tree.sha));
@@ -130,6 +138,9 @@ export function reviewPulls(
         '',
         content,
       ].join('\n');
+      requireReview(
+        !findCredentialInBytes(Buffer.from(text)) && !privatePaths.some((path) => text.includes(path)),
+      );
       const tree = await api('/git/trees', {
         base_tree: snapshot.tree.sha,
         tree: [

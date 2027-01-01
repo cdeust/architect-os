@@ -4,13 +4,23 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
   Scenario: The host passes one review session from the two planning decisions to the Plan issuer
     Then the noninteractive launcher binds the reviewed planning sources to the same review session
 
-  Scenario Outline: Review only the page that the private launcher committed
-    Then the private review forge handles "<case>" without interactive input
+  Scenario: Only the launcher's committed delivery target can receive a workstation page
+    Then the launcher needs no separate review repository and blocks disclosure of its private paths
+
+  Scenario Outline: Review only the page that the trusted launcher committed
+    Then the delivery repository handles "<case>" without interactive input
 
     Examples:
       | case                 |
       | three approvals      |
-      | public repository    |
+      | private repository   |
+      | changed visibility   |
+      | missing visibility   |
+      | wrong destination    |
+      | wrong ref            |
+      | credential in page   |
+      | credential in title  |
+      | archived             |
       | renamed repository   |
       | transferred name     |
       | wrong owner          |
@@ -19,6 +29,7 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
       | head changed         |
       | base changed         |
       | fork                 |
+      | foreign base         |
       | closed               |
       | stale approval       |
       | dismissed            |

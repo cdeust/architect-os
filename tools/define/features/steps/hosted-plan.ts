@@ -520,7 +520,8 @@ Then<PlanningWorld>(
               async reviewPull(stage, page, commit) {
                 assert.equal(commit, localStageCommit(directory, stage));
                 assert.equal(stage, reviewed.length ? 'spec' : 'intent');
-                assert.ok(page.includes(stage === 'intent' ? feature : 'Reviewed specification'));
+                if (stage === 'intent') assert.equal(page, feature);
+                else assert.ok(page.includes('Reviewed specification'));
                 assert.deepEqual(turns, stage === 'intent' ? [] : ['author']);
                 reviewed.push(stage);
                 if (change === 'OpenAI pull refusal' && stage === 'spec')

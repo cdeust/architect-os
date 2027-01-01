@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { hash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LocalReview } from '@architect-os/sandbox';
@@ -70,9 +71,70 @@ Then(
   },
 );
 
-Then('the private review forge handles {string} without interactive input', async function (kind: string) {
+Then(
+  'the launcher needs no separate review repository and blocks disclosure of its private paths',
+  async function () {
+    const { workstationReviews } = await import(
+      new URL('../../scripts/local-review-pulls.mjs', import.meta.url).href
+    );
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'target-pulls-')));
+    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'state'), { mode: 0o700 });
+    const path = realpathSync(join(import.meta.dirname, '../../tools/deliver/targets/architect-os.json'));
+    const proof = { target_sha256: hash('sha256', readFileSync(path)) };
+    const config = {
+      plan_step: 'audit',
+      drafter: { route: { provider: 'openai' } },
+      policy_source: { path, proof, worktree: '/private/checkout' },
+      intent_source: { path: '/private/intent.md' },
+    };
+    const calls: string[] = [];
+    const send = async (url: string, init: RequestInit) => {
+      calls.push(url);
+      if (url === 'https://api.github.com/graphql')
+        return Response.json({ data: { viewer: { login: 'aos-livraison-cdeust[bot]' } } });
+      const repo = 'https://api.github.com/repos/cdeust/architect-os';
+      const sha = '1'.repeat(40);
+      if (url === repo)
+        return Response.json({
+          id: 1221289132,
+          full_name: 'cdeust/architect-os',
+          private: false,
+          default_branch: 'main',
+          archived: false,
+        });
+      if (url === repo + '/git/ref/heads/main')
+        return Response.json({ ref: 'refs/heads/main', object: { type: 'commit', sha } });
+      if (url === repo + '/git/commits/' + sha) return Response.json({ sha, tree: { sha } });
+      if (url === repo + '/git/trees') calls.push(String(init.body));
+      throw Error('end of fixture');
+    };
+    const bind = () => workstationReviews(config, 'test-host-only', root, send);
+    const review = bind();
+    const refused = { message: 'SPEC_REVIEW_PULL_REFUSED' };
+    for (const page of [root, path, config.policy_source.worktree, config.intent_source.path]) {
+      await assert.rejects(review('intent', page, '2'.repeat(40)), refused);
+      assert.ok(!calls.some((call) => call.endsWith('/git/trees')));
+    }
+    await assert.rejects(review('intent', 'Canonical feature', '2'.repeat(40)), refused);
+    assert.equal(calls.at(-2), 'https://api.github.com/repos/cdeust/architect-os/git/trees');
+    assert.match(calls.at(-1)!, /Canonical feature/);
+    assert.doesNotMatch(calls.at(-1)!, /private|test-host-only|target_sha256/);
+    proof.target_sha256 = '0'.repeat(64);
+    assert.throws(bind, refused);
+  },
+);
+
+Then('the delivery repository handles {string} without interactive input', async function (kind: string) {
   const { reviewPulls } = await import(new URL('../../scripts/local-review-pulls.mjs', import.meta.url).href);
-  const repo = { id: 42, full_name: 'owner/reviews', private: true, default_branch: 'main', archived: false };
+  const repo = {
+    id: 42,
+    full_name: 'owner/code',
+    private: kind === 'private repository',
+    default_branch: 'main',
+    archived: false,
+  };
+  const credential = 'ghp_' + 'a'.repeat(20);
   const base = '1'.repeat(40);
   const original = '2'.repeat(40);
   const tree = '3'.repeat(40);
@@ -91,7 +153,7 @@ Then('the private review forge handles {string} without interactive input', asyn
       assert.equal(JSON.parse(String(init.body)).query, 'query { viewer { login } }');
       return Response.json({ data: { viewer: { login: kind === 'personal token' ? 'owner' : 'app[bot]' } } });
     }
-    const prefix = 'https://api.github.com/repos/owner/reviews';
+    const prefix = 'https://api.github.com/repos/owner/code';
     assert.ok(url.startsWith(prefix));
     assert.equal(init.redirect, 'error');
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer test-host-only');
@@ -102,12 +164,20 @@ Then('the private review forge handles {string} without interactive input', asyn
       if (kind === 'unavailable') throw Error('private upstream text');
       return reply({
         ...repo,
-        private: kind !== 'public repository',
+        ...(kind === 'archived' && { archived: true }),
+        ...(kind === 'missing visibility' && { private: undefined }),
+        ...(kind === 'changed visibility' && pages.length && { private: true }),
+        ...(kind === 'wrong destination' && { default_branch: 'other' }),
+        ...(kind === 'wrong owner' && { full_name: 'other/code' }),
         ...(kind === 'renamed repository' && { full_name: 'owner/renamed' }),
         ...(kind === 'transferred name' && { id: 43 }),
       });
     }
-    if (path === '/git/ref/heads/main') return reply({ object: { type: 'commit', sha: base } });
+    if (path === '/git/ref/heads/main')
+      return reply({
+        ref: kind === 'wrong ref' ? 'refs/heads/other' : 'refs/heads/main',
+        object: { type: 'commit', sha: base },
+      });
     if (path === '/git/commits/' + base) return reply({ sha: base, tree: { sha: original } });
     if (path === '/git/trees') {
       assert.equal(data.base_tree, original);
@@ -144,6 +214,11 @@ Then('the private review forge handles {string} without interactive input', asyn
       if (kind === 'closed') return reply({ ...pull, state: 'closed' });
       if (kind === 'fork')
         return reply({ ...pull, head: { ...(pull.head as object), repo: { ...repo, id: 43 } } });
+      if (kind === 'foreign base')
+        return reply({
+          ...pull,
+          base: { ...(pull.base as object), repo: { ...repo, full_name: 'owner/reviews' } },
+        });
       if (kind === 'head changed') return reply({ ...pull, head: { ...(pull.head as object), sha: base } });
       if (kind === 'base changed') return reply({ ...pull, base: { ...(pull.base as object), sha: head } });
       return reply(pull);
@@ -164,9 +239,8 @@ Then('the private review forge handles {string} without interactive input', asyn
   const flow = async () => {
     const review = reviewPulls(
       {
-        repository: kind === 'wrong owner' ? 'other/reviews' : repo.full_name,
         id: repo.id,
-        step: 'audit',
+        step: kind === 'credential in title' ? credential : 'audit',
         app: 'app',
         token: 'test-host-only',
         target: { repository: 'owner/code', destination: 'main', operators: [user.id] },
@@ -182,14 +256,14 @@ Then('the private review forge handles {string} without interactive input', asyn
     const stages = kind === 'unexpected order' ? ['plan'] : ['intent', 'spec', 'plan'];
     for (const [index, stage] of stages.entries()) {
       const commit = String(index + 5).repeat(40);
-      await review(stage, 'Page ' + stage + '\u202e', commit);
+      await review(stage, kind === 'credential in page' ? credential : 'Page ' + stage + '\u202e', commit);
       assert.ok(pages[index]!.includes(commit));
       assert.ok(pages[index]!.includes('Page ' + stage + '\\u{202e}'));
-      assert.equal(announced[index], 'https://github.com/owner/reviews/pull/' + (index + 1));
+      assert.equal(announced[index], 'https://github.com/owner/code/pull/' + (index + 1));
       assert.equal(history.at(-1)?.commit, commit);
     }
   };
-  if (kind === 'three approvals' || kind === 'approval on page two') {
+  if (['three approvals', 'approval on page two', 'private repository'].includes(kind)) {
     await flow();
     assert.deepEqual(
       history.map((entry) => entry.state),
@@ -199,12 +273,23 @@ Then('the private review forge handles {string} without interactive input', asyn
     assert.ok(pages[2]!.includes('draft pull request only'));
   } else {
     await assert.rejects(flow(), { message: 'SPEC_REVIEW_PULL_REFUSED' });
-    assert.ok(!history.some((entry) => entry.state === 'approved'));
+    if (kind === 'changed visibility') {
+      assert.equal(pages.length, 1);
+      assert.deepEqual(
+        history.map((entry) => entry.state),
+        ['proposed', 'approved'],
+      );
+    } else assert.ok(!history.some((entry) => entry.state === 'approved'));
     if (
       [
         'wrong owner',
         'personal token',
-        'public repository',
+        'archived',
+        'missing visibility',
+        'wrong destination',
+        'wrong ref',
+        'credential in page',
+        'credential in title',
         'renamed repository',
         'transferred name',
         'unexpected order',

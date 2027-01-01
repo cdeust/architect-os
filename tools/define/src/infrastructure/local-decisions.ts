@@ -51,9 +51,14 @@ export function localDecisions(
     async confirm() {
       const { source_sha256 } = verifyIntent(config);
       intent = recordLocalStage(home, 'intent', intentFiles, null);
-      const page = config.feature_description + '\n\nSource SHA-256: ' + source_sha256;
-      if (reviewPull) await reviewPull('intent', page, intent);
-      else await decide(terminal, 'intent', page, intent);
+      if (reviewPull) await reviewPull('intent', config.feature_description, intent);
+      else
+        await decide(
+          terminal,
+          'intent',
+          config.feature_description + '\n\nSource SHA-256: ' + source_sha256,
+          intent,
+        );
       verifyIntent(config);
       verifyLocalStage(home, 'intent', intentFiles, null, intent);
       acceptLocalStage(home, 'intent', intent);
