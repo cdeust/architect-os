@@ -4,6 +4,10 @@ import { hash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { unseenCharacters } from '@architect-os/contracts';
 import { findCredentialInBytes } from '@architect-os/sandbox';
+import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
+import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
+import { filesOf } from '../tools/watch/dist/src/domain/scan.js';
+import { parseScans } from '../tools/watch/dist/src/infrastructure/scan-schema.js';
 import { privateStateDirectory, StateJournal } from '@architect-os/sandbox/state-journal';
 import { committedLauncherTarget } from '../packages/sandbox/dist/src/planning-target.js';
 import { parseLoopTarget } from '../packages/sandbox/dist/src/delivery-target.js';
@@ -17,6 +21,39 @@ const architectOsRepositoryId = 1221289132;
 const sha = (s) => typeof s === 'string' && /^[a-f0-9]{40}$/.test(s);
 function requireReview(ok) {
   if (!ok) throw Error(refusal);
+}
+
+// Check the proposed Git tree before either branch exists. Use the same classifier as scan-areas
+// and the rules of the actual base commit, which can differ from the launcher's own checkout.
+export function checkReviewTree(worktree, base, candidate, path, text) {
+  const git = (args, input) =>
+    hostGit('review tree', worktree, args, machineIndependentGitEnvironment(), 60_000, input).toString();
+  requireReview(sha(base) && git(['rev-parse', 'HEAD']).trim() === base);
+  const { areas, unscanned } = parseScans(git(['show', base + ':tools/watch/scans.json']));
+  const expected = new Map();
+  for (const row of git(['ls-tree', '-r', '-z', base]).split('\0').filter(Boolean)) {
+    const tab = row.indexOf('\t');
+    requireReview(tab > 0);
+    expected.set(row.slice(tab + 1), row.slice(0, tab));
+  }
+  requireReview(!expected.has(path) && new RegExp(unscanned).test(path));
+  const blob = git(['hash-object', '--stdin', '--no-filters'], Buffer.from(text)).trim();
+  expected.set(path, '100644 blob ' + blob);
+  requireReview(candidate.truncated === false && Array.isArray(candidate.tree));
+  const files = candidate.tree.filter((entry) => entry.type !== 'tree');
+  for (const entry of files) {
+    requireReview(expected.get(entry.path) === [entry.mode, entry.type, entry.sha].join(' '));
+    expected.delete(entry.path);
+  }
+  requireReview(expected.size === 0);
+  const remaining = new Set(files.map((entry) => entry.path));
+  for (const area of areas) {
+    const covered = filesOf(area, unscanned, files);
+    requireReview(covered.length > 0);
+    for (const entry of covered) requireReview(remaining.delete(entry.path));
+  }
+  const documents = new RegExp(unscanned);
+  for (const name of remaining) requireReview(documents.test(name));
 }
 
 export function workstationReviews(config, token, runtime, request = fetch) {
@@ -43,6 +80,7 @@ export function workstationReviews(config, token, runtime, request = fetch) {
       step: config.plan_step,
       app: raw.requires.identity.app,
       token,
+      worktree: config.policy_source.worktree,
       announce: (url) => process.stderr.write('Review ' + url + '\n'),
       prior: (commit) =>
         history
@@ -61,7 +99,7 @@ export function workstationReviews(config, token, runtime, request = fetch) {
 // GitHub REST API, Git database / trees, commits and references, Pull requests / reviews.
 // The body of a review and the user-editable pull title are never approval inputs.
 export function reviewPulls(
-  { id, target, step, app, token, announce, record, privatePaths = [], prior = () => undefined },
+  { id, target, step, app, token, worktree, announce, record, privatePaths = [], prior = () => undefined },
   request = fetch,
   wait = delay,
 ) {
@@ -231,6 +269,9 @@ export function reviewPulls(
         tree: [{ path, mode: '100644', type: 'blob', content: text }],
       });
       requireReview(sha(tree.sha) && tree.sha !== snapshot.tree.sha);
+      const candidate = await api('/git/trees/' + tree.sha + '?recursive=1');
+      requireReview(candidate.sha === tree.sha);
+      checkReviewTree(worktree, start, candidate, path, text);
       const document = hash('sha256', text);
       const saved = prior(commit);
       let head, pull, relocatedFrom;
@@ -295,21 +336,11 @@ export function reviewPulls(
         ...(relocatedFrom && { relocatedFrom }),
       };
       record({ ...binding, state: 'proposed' });
-      announce('https://github.com/' + repository + '/pull/' + number);
+      let announced = false;
       for (;;) {
         const decisions = await reviews(number);
         verify(await api('/pulls/' + number));
         const reason = standingReviewRefusal(decisions, target.operators, head);
-        const verdict = !reason && (await gate(binding, review, root));
-        if (verdict) {
-          const current = await reviews(number);
-          verify(await api('/pulls/' + number));
-          requireReview(!standingReviewRefusal(current, target.operators, head));
-          record({ ...binding, state: 'approved', decisions: current, gate: verdict });
-          previous = commit;
-          next++;
-          return;
-        }
         const staleMove =
           reason === 'APPROVAL_STALE' &&
           relocatedFrom &&
@@ -319,6 +350,21 @@ export function reviewPulls(
             ((reason === 'NO_APPROVAL' || staleMove) &&
               !decisions.some((r) => r.state === 'DISMISSED' && r.commit !== relocatedFrom)),
         );
+        const verdict = (!announced || !reason) && (await gate(binding, review, root));
+        if (verdict && !announced) {
+          verify(await api('/pulls/' + number));
+          announce('https://github.com/' + repository + '/pull/' + number);
+          announced = true;
+        }
+        if (verdict && !reason) {
+          const current = await reviews(number);
+          verify(await api('/pulls/' + number));
+          requireReview(!standingReviewRefusal(current, target.operators, head));
+          record({ ...binding, state: 'approved', decisions: current, gate: verdict });
+          previous = commit;
+          next++;
+          return;
+        }
         await wait(delivery.pollSeconds * 1000);
       }
     } catch {

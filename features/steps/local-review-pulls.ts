@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { hash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -135,7 +136,18 @@ Then('the delivery repository handles {string} without interactive input', async
     archived: false,
   };
   const credential = 'ghp_' + 'a'.repeat(20);
-  const base = '1'.repeat(40);
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+  const base = git('rev-parse', 'HEAD').trim();
+  const entries = git('ls-tree', '-r', '-z', base)
+    .split('\0')
+    .filter(Boolean)
+    .map((row) => {
+      const [info, path] = row.split('\t');
+      const [mode, type, sha] = info!.split(' ');
+      return { mode, type, sha, path };
+    });
+  let pagePath = '';
+  let publications = 0;
   const original = '2'.repeat(40);
   const tree = '3'.repeat(40);
   const head = '4'.repeat(40);
@@ -199,6 +211,7 @@ Then('the delivery repository handles {string} without interactive input', async
       const commit = String(pages.length + 5).repeat(40);
       assert.equal(file.path, 'tasks/reviews/' + commit + '/' + stage + '.txt');
       assert.match(file.path, new RegExp(unscanned));
+      pagePath = file.path;
       branch = 'aos-local/' + commit + '/review';
       gateReads = 0;
       reads = 0;
@@ -214,6 +227,22 @@ Then('the delivery repository handles {string} without interactive input', async
         };
       return reply({ sha: tree });
     }
+    if (path === '/git/trees/' + tree + '?recursive=1') {
+      const bytes = Buffer.from(pages.at(-1)!);
+      const blob = hash('sha1', Buffer.concat([Buffer.from('blob ' + bytes.length + '\0'), bytes]));
+      return reply({
+        sha: tree,
+        truncated: kind === 'truncated tree',
+        tree: [
+          ...entries.slice(kind === 'missing file' ? 1 : 0),
+          { mode: '100644', type: 'blob', sha: kind === 'wrong document' ? original : blob, path: pagePath },
+          ...(kind === 'extra file'
+            ? [{ mode: '100644', type: 'blob', sha: original, path: 'tasks/other.txt' }]
+            : []),
+        ],
+      });
+    }
+    if (data) publications++;
     if (recovery && data) throw Error('recovery cannot create a PR or commit');
     if (
       path ===
@@ -304,6 +333,7 @@ Then('the delivery repository handles {string} without interactive input', async
     if (kind === 'approval on page two' && reads === 1)
       return reply(Array(30).fill({ ...approvals, state: 'COMMENTED' }));
     if (kind === 'three approvals' && reads === 1) return reply([]);
+    if (kind === 'approval after green' && announced.length < pages.length) return reply([]);
     if (kind === 'moved page' && reads === 1) return reply([{ ...approvals, commit_id: original }]);
     if (kind === 'approval withdrawn' && reads > 1)
       return reply([{ ...approvals, state: 'CHANGES_REQUESTED' }]);
@@ -322,6 +352,7 @@ Then('the delivery repository handles {string} without interactive input', async
         step: kind === 'credential in title' ? credential : 'audit',
         app: 'app',
         token: 'test-host-only',
+        worktree: ROOT,
         target: { repository: 'owner/code', destination: 'main', operators: [user.id] },
         prior: (commit: string) =>
           recovery
@@ -341,12 +372,20 @@ Then('the delivery repository handles {string} without interactive input', async
               }
             : undefined,
         record: (entry: (typeof history)[number]) => history.push(entry),
-        announce: (url: string) => announced.push(url),
+        announce: (url: string) => {
+          assert.ok(gateReads >= 2);
+          assert.ok(gateJobs >= pages.length);
+          announced.push(url);
+        },
       },
       send,
       async () => {
         waits++;
-        if (!['three approvals', 'gate still running', 'moved page'].includes(kind) || waits > 3)
+        if (kind === 'gate still running') assert.equal(announced.length, pages.length - 1);
+        if (
+          !['three approvals', 'gate still running', 'moved page', 'approval after green'].includes(kind) ||
+          waits > 3
+        )
           throw Error('end of fixture');
       },
     );
@@ -368,6 +407,7 @@ Then('the delivery repository handles {string} without interactive input', async
       'gate still running',
       'moved page',
       'existing page',
+      'approval after green',
     ].includes(kind)
   ) {
     await flow();
@@ -375,13 +415,35 @@ Then('the delivery repository handles {string} without interactive input', async
       history.map((entry) => entry.state),
       Array(3).fill(['proposed', 'approved']).flat(),
     );
-    assert.equal(waits, ['three approvals', 'gate still running', 'moved page'].includes(kind) ? 3 : 0);
-    assert.equal(gateJobs, 3);
+    assert.equal(
+      waits,
+      ['three approvals', 'gate still running', 'moved page', 'approval after green'].includes(kind) ? 3 : 0,
+    );
+    assert.equal(gateJobs, ['three approvals', 'moved page', 'approval after green'].includes(kind) ? 6 : 3);
     for (const entry of history.filter((x) => x.state === 'approved'))
       assert.deepEqual(entry.gate, { run: 25, attempt: 2 });
     assert.ok(pages[2]!.includes('draft pull request only'));
   } else {
     await assert.rejects(flow(), { message: 'SPEC_REVIEW_PULL_REFUSED' });
+    if (['truncated tree', 'extra file', 'wrong document', 'missing file'].includes(kind)) {
+      assert.equal(pages.length, 1);
+      assert.equal(publications, 0);
+    }
+    if (
+      [
+        'old run green',
+        'failed Linux',
+        'skipped macOS',
+        'missing macOS',
+        'red rerun',
+        'changed attempt',
+        'truncated tree',
+        'extra file',
+        'wrong document',
+        'missing file',
+      ].includes(kind)
+    )
+      assert.deepEqual(announced, []);
     if (kind === 'changed visibility') {
       assert.equal(pages.length, 1);
       assert.deepEqual(

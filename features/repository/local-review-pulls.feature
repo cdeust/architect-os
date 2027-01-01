@@ -55,3 +55,8 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
       | moved page           |
       | changed page         |
       | wrong parent         |
+      | truncated tree       |
+      | extra file           |
+      | wrong document       |
+      | missing file         |
+      | approval after green |

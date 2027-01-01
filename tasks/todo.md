@@ -831,3 +831,13 @@ The private planning regression failed with RESPONSES_STREAM before the fix. Wit
 The GitHub Linux jobs of the original #467 and #468 both failed scan-areas. The two corrected pages retain the same blobs on a16662d18 and 54b5765f9. The App could read the Gate runs and their jobs with its existing permissions. The host now waits for the operator and both successful Gate jobs. The local sessions never treat an old approval as a new decision.
 
 Two steps timed out when the first tests ran concurrently. The sequential runs passed 250 scenarios for reviews, scan coverage and Define recovery, then 648 for delivery and compatibility. Lint, type checking and the architecture check passed. The hosted verdicts and the next human approvals are distinct from these checks.
+
+## One review per new planning page
+
+- [x] Check the candidate tree against the committed scan rules before creating a branch.
+- [x] Announce the review only after both hosted Gate jobs have succeeded, even when the owner has not yet reviewed.
+- [x] Test malformed trees, early approvals, late approvals, changed attempts and the two corrected documents.
+
+### Review
+
+The final targeted suite passed 263 scenarios and 498 steps, plus lint, types and architecture checks. The host accepted the two corrected GitHub trees and refused the previous path. Both PRs needed corrective commits. Only a fresh publication can demonstrate a first-pass result.
