@@ -182,7 +182,13 @@ Then(
     await assert.rejects(run());
     await assert.rejects(run(), { message: 'RESPONSES_TOKEN' });
     assert.equal(f.sent(), kind === 'account failure' ? 0 : 1);
-    assert.deepEqual(f.failures, [{ stage, ...(status && { status: Number(status) }) }]);
+    assert.deepEqual(f.failures, [
+      {
+        stage,
+        ...(status && { status: Number(status) }),
+        ...(kind === 'wrong type' && { envelope: 'json' }),
+      },
+    ]);
     assert.deepEqual(f.log, [
       kind === 'token excess'
         ? { model, request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 }
@@ -558,33 +564,71 @@ Then('the host refuses an invalid UTF-8 request before retrieving the account to
   assert.equal(f.sent(), 0);
   f.proxy.revoke();
 });
-Then('a response with {string} is refused and its source is disposed', async function (kind: string) {
-  let cancelled = 0;
+Then('a mixed-case Responses stream reaches the client unchanged', async () => {
   const f = fixture();
   f.proxy.revoke();
+  const raw = terminal('completed');
   const proxy = new ResponsesProxy(
     model,
     { requests: 1, bytes: 65536, tokens: 5, seconds: 5 },
     async () => 'fixture',
     () => {},
-    async () =>
-      new Response(
-        kind === 'empty body'
-          ? null
-          : new ReadableStream({
-              cancel() {
-                cancelled++;
-              },
-            }),
-        kind === 'empty body' ? { headers: { 'content-type': 'text/event-stream' } } : undefined,
-      ),
+    async () => new Response(raw, { headers: { 'content-type': 'Text/Event-Stream ; Charset=UTF-8' } }),
   );
-  await assert.rejects(proxy.relay({ ...f.request, token: proxy.token }, f.downstream), {
-    message: 'RESPONSES_STREAM',
-  });
-  assert.deepEqual(f.starts, []);
-  assert.equal(cancelled, kind === 'empty body' ? 0 : 1);
+  const result = await proxy.relay({ ...f.request, token: proxy.token }, f.downstream);
+  assert.equal(result.terminal, 'completed');
+  assert.deepEqual(Buffer.concat(f.observed), Buffer.from(raw));
+  assert.deepEqual(f.starts, [
+    { status: 200, headers: { 'content-type': 'text/event-stream; Charset=UTF-8' } },
+  ]);
+  proxy.revoke();
 });
+Then(
+  'a response with {string} is disposed with only {string} in the private diagnostic',
+  async function (kind: string, reason: string) {
+    let cancelled = 0;
+    const failures: ResponseFailure[] = [];
+    const receipts: ResponseReceipt[] = [];
+    const f = fixture();
+    f.proxy.revoke();
+    const proxy = new ResponsesProxy(
+      model,
+      { requests: 1, bytes: 65536, tokens: 5, seconds: 5 },
+      async () => 'fixture',
+      (receipt, failure) => {
+        receipts.push(receipt);
+        if (failure) failures.push(failure);
+      },
+      async () =>
+        new Response(
+          kind === 'empty body'
+            ? null
+            : new ReadableStream({
+                cancel() {
+                  cancelled++;
+                },
+              }),
+          kind === 'missing content type'
+            ? undefined
+            : {
+                headers: {
+                  'content-type':
+                    kind === 'empty body' ? 'text/event-stream' : kind + '; private-marker=secret',
+                },
+              },
+        ),
+    );
+    await assert.rejects(proxy.relay({ ...f.request, token: proxy.token }, f.downstream), {
+      message: 'RESPONSES_STREAM',
+    });
+    assert.deepEqual(f.starts, []);
+    assert.equal(cancelled, kind === 'empty body' ? 0 : 1);
+    assert.deepEqual(failures, [{ stage: 'envelope', status: 200, envelope: reason }]);
+    assert.deepEqual(receipts, [
+      { model, request: 1, terminal: 'interrupted', inputTokens: null, outputTokens: null },
+    ]);
+  },
+);
 
 import { withResponsesHttp } from '../../src/responses-http.js';
 Then('the HTTP Responses listener observes {string} at the host boundary', async function (kind: string) {

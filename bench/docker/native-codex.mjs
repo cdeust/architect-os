@@ -71,7 +71,7 @@ function settings(role){
         {type:'response.created',response:{...response,status:'in_progress'}},
         {type:'response.output_item.done',output_index:0,item},
         {type:'response.completed',response:{...response,status:'completed',output:[item],usage:{input_tokens:5,output_tokens:3,total_tokens:8}}},
-      ].map(e=>'event: '+e.type+'\ndata: '+JSON.stringify(e)+'\n\n').join(''),{headers:{'content-type':'text/event-stream'}});
+      ].map(e=>'event: '+e.type+'\ndata: '+JSON.stringify(e)+'\n\n').join(''),{headers:{'content-type':role==='build'?'Text/Event-Stream; charset=utf-8':'text/event-stream'}});
     },
   };
   return {value,receipts,count:()=>calls};

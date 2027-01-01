@@ -4,7 +4,7 @@ Feature: The host relays the native Responses protocol
   Scenario: Native tool calls, results and a new notification retain their wire bytes
     Then the host relays two native Responses requests byte for byte
 
-  Scenario Outline: A refusal records only its phase and observed HTTP status outside the receipt
+  Scenario Outline: A refusal records bounded diagnostics outside the receipt
     Then only the host sees the failure at "<phase>" with HTTP status "<status>" for "<case>"
 
     Examples:
@@ -129,13 +129,23 @@ Feature: The host relays the native Responses protocol
   Scenario: Malformed UTF-8 in a native request cannot dispatch
     Then the host refuses an invalid UTF-8 request before retrieving the account token
 
+  Scenario: Event stream media types are case-insensitive
+    Then a mixed-case Responses stream reaches the client unchanged
+
   Scenario Outline: Only an SSE response with a body can begin delivery
-    Then a response with "<envelope>" is refused and its source is disposed
+    Then a response with "<envelope>" is disposed with only "<reason>" in the private diagnostic
 
     Examples:
-      | envelope |
-      | missing content type |
-      | empty body |
+      | envelope                            | reason       |
+      | missing content type                | missing-type |
+      | empty body                          | missing-body |
+      | application/json                    | json         |
+      | TEXT/HTML                           | html         |
+      | text/plain                          | plain        |
+      | application/octet-stream            | binary       |
+      | text/event-stream-other             | other        |
+      | text/event-stream, application/json | other        |
+      | application/private-marker          | other        |
 
   Scenario Outline: The scoped host listener authenticates before admitting a body
     Then the HTTP Responses listener observes "<case>" at the host boundary

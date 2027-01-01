@@ -46,6 +46,24 @@ export interface ResponseFailure {
     | 'tokens';
   status?: number;
   stop?: 'revoked' | 'timeout';
+  envelope?: 'missing-body' | 'missing-type' | 'json' | 'plain' | 'html' | 'binary' | 'other';
+}
+// A response header is untrusted. Only a fixed classification can enter the private journal.
+function rejectedType(type: string): NonNullable<ResponseFailure['envelope']> {
+  switch (type) {
+    case '':
+      return 'missing-type';
+    case 'application/json':
+      return 'json';
+    case 'text/plain':
+      return 'plain';
+    case 'text/html':
+      return 'html';
+    case 'application/octet-stream':
+      return 'binary';
+    default:
+      return 'other';
+  }
 }
 type AccountAccess = (signal: AbortSignal) => Promise<string>;
 const digest = (value: string) => createHash('sha256').update(value).digest();
@@ -237,6 +255,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
     };
     let stage: ResponseFailure['stage'] = 'account';
     let status: number | undefined;
+    let envelope: ResponseFailure['envelope'];
     let failure: ResponseFailure | undefined;
     try {
       const access = await this.access(this.signal);
@@ -259,14 +278,23 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       status = response.status;
       stage = status === 200 ? 'envelope' : 'http';
       this.signal.throwIfAborted();
-      if (!response.body) throw Error();
-      const mediaType = response.headers.get('content-type')?.split(';')[0]!.trim();
+      if (!response.body) {
+        if (stage === 'envelope') envelope = 'missing-body';
+        throw Error();
+      }
+      // RFC 9110 §8.3.1. Only the type and subtype are case-insensitive.
+      const contentType = response.headers.get('content-type') ?? '';
+      const [type, ...parameters] = contentType.split(';');
+      const mediaType = type!.trim().toLowerCase();
       if (response.status !== 200 || mediaType !== 'text/event-stream') {
+        if (stage === 'envelope') envelope = rejectedType(mediaType);
         await response.body.cancel();
         throw Error();
       }
       stage = 'client';
-      await downstream.start(response.status, select(response.headers, responseHeaders));
+      const forwarded = select(response.headers, responseHeaders);
+      forwarded['content-type'] = [mediaType, ...parameters].join(';');
+      await downstream.start(response.status, forwarded);
       const observer = new TerminalObserver(this.model);
       stage = 'stream';
       try {
@@ -298,6 +326,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       if (error instanceof ModelMismatch) stage = 'model';
       if (error === tokenLimit) stage = 'tokens';
       failure = { stage };
+      if (envelope) failure.envelope = envelope;
       if (status !== undefined && Number.isSafeInteger(status)) failure.status = status;
       if (this.signal.aborted) failure.stop = this.stop.signal.aborted ? 'revoked' : 'timeout';
       this.revoke();

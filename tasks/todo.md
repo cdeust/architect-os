@@ -755,3 +755,14 @@ The first subscription Build was interrupted. The local receipt has no token cou
 ### Review
 
 The launcher now uses the committed delivery target without any extra repository setup. The four local test groups passed all 1,019 scenarios, including 30 on the review adapter. Formatting, type checking and dependency rules passed. The GitHub transport was simulated. The earlier subscription observation is unchanged and live publication remains unverified.
+
+## Local subscription qualification on the verified Docker image
+
+- [x] Verify the existing spending confirmation, dedicated VM, model catalogue and new six-slot series.
+- [x] Run in order until the first failure. Retain the interrupted observation and the earlier reservation.
+- [x] Reproduce the HTTP 200 stream refusal offline. Distinguish invalid envelopes without recording header values or bodies. Keep the stream, model and usage checks.
+- [x] Verify the relay and native Docker fixture. Check that the test containers and volumes have gone.
+
+### Review
+
+[Journal §519](../docs/design/journal/519.md) records the first Build refusal. The extended relay suite first failed 11 of 98 scenarios and then passed all 98. The 510-scenario transport and qualification group and the 269-scenario repository group both include these 98. The native Docker client wrote the fixture patch and enforced read-only review with simulated upstream responses. No live success or usage amount can be inferred from that test.
