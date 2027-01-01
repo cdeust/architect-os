@@ -25,6 +25,15 @@ for(const name of ['steps','reflection','.claude','.codex'])mkdirSync(join(works
 writeFileSync(join(workspace,'.git'),'fixture metadata');
 writeFileSync(join(workspace,'existing.txt'),'original');
 const [model,reviewModel]=codexModels;
+// A login shell in the Debian guest replaces the client's PATH. Exercise the
+// actual Codex helper and verify that the independent reviewer cannot append.
+const writeCommand = portable
+  ? "test ! -w .git && test ! -w steps && test ! -w .claude && test ! -w .codex && test ! -w reflection && " +
+    "printf '%s\\n' '*** Begin Patch' '*** Add File: nested/result.txt' '+native docker patch' '*** End Patch' | apply_patch && printf 'build-write-ok'"
+  : "mkdir -p nested && printf 'native docker patch' > nested/result.txt && printf 'build-write-ok'";
+const reviewCommand = "test \"$(cat nested/result.txt)\" = 'native docker patch' && test ! -w nested/result.txt && " +
+  (portable ? "! (printf forbidden >> nested/result.txt) 2>/dev/null && " : "") + "printf 'review-readonly-ok'";
+const expectedText = portable ? 'native docker patch\n' : 'native docker patch';
 // All that the pinned client offers a model. A sub-agent or a question to a user would be a request that the host refuses.
 const offered=[['functions',['exec','wait','send_message_to_user_async']],['clock',['sleep']]];
 const request={config:{provider:'openai',model,effort:'medium',limitSeconds:120},worktree:workspace,systemPrompt:'Offline fixture. Only the requested change.',brief:'Write result.txt with native docker patch.',maxBytes:2*1024*1024,onOutput:bytes=>{const evidence=JSON.parse(String(bytes));console.log(JSON.stringify({fixture_backend:evidence.backend,requests:evidence.requests,guest_completed:evidence.guest?.completed,guest_exit:evidence.guest?.exitCode,delta_changes:evidence.dockerDelta?.changes}));}};
@@ -54,7 +63,7 @@ function settings(role){
       }
       assert.ok(calls<=2);
       const item=calls===1?{
-        type:'function_call',name:'exec_command',call_id:callId,id:'fc_1',arguments:JSON.stringify({cmd:role==='build'?"mkdir -p nested && printf 'native docker patch' > nested/result.txt && printf 'build-write-ok'":"test \"$(cat nested/result.txt)\" = 'native docker patch' && test ! -w nested/result.txt && printf 'review-readonly-ok'"}),
+        type:'function_call',name:'exec_command',call_id:callId,id:'fc_1',arguments:JSON.stringify({...(portable && {login:false}),cmd:role==='build'?writeCommand:reviewCommand}),
       }:{type:'message',role:'assistant',id:'msg_1',content:[{type:'output_text',text:role==='review'?'{"verdict":"accept"}':'Done.',annotations:[]}]};
       const id='resp_fixture_'+calls;
       const response={id,object:'response',model:selected};
@@ -73,7 +82,7 @@ try {
   assert.equal(built.provider,'openai');assert.equal(built.backend,'docker');
   assert.equal(built.measure.completed,true,JSON.stringify({exitCode:built.exitCode,stopped:built.stopped,requests:b.count()}));
   assert.equal(b.count(),2);
-  assert.equal(readFileSync(join(workspace,'nested/result.txt'),'utf8'),'native docker patch');
+  assert.equal(readFileSync(join(workspace,'nested/result.txt'),'utf8'),expectedText);
   assert.equal(readFileSync(join(workspace,'existing.txt'),'utf8'),'original');
   assert.equal(readFileSync(join(workspace,'.git'),'utf8'),'fixture metadata');
   const r=settings('review');
@@ -82,5 +91,6 @@ try {
   assert.equal(reviewed.measure.completed,true,JSON.stringify({exitCode:reviewed.exitCode,stopped:reviewed.stopped,requests:r.count()}));
   assert.deepEqual(reviewed.measure.structuredOutput,{verdict:'accept'});
   assert.ok(reviewed.sessionId);assert.equal(r.count(),2);
+  assert.equal(readFileSync(join(workspace,'nested/result.txt'),'utf8'),expectedText);
   console.log(JSON.stringify({backend:portable?'docker-mac-arm64':'docker-rootless',builder_requests:b.count(),review_requests:r.count(),independent_review:true,distinct_models:true,nested_stage_cleanup:true,review_readonly_tool:true,fixture:true,real_model_calls:0,protected_unchanged:true}));
 }finally{rmSync(source,{recursive:true,force:true});}

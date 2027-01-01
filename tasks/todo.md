@@ -712,3 +712,14 @@ The [integration record](../docs/design/journal/477.md) covers the positive exch
 ### Review
 
 [Journal §515](../docs/design/journal/515.md) records the correction. The host recognizes Apple Silicon and stops before account access when the image receipt is absent. The local adapter tests replace the daemon and model service. The manual workflow and the separate Mac probe still need a real engine.
+
+## Local ARM64 image qualification
+
+- [x] Use a private Docker engine on the external volume with no Mac directory mounts.
+- [x] Build and export the pinned guest, exercise Codex with a local fixture and check the archive.
+- [x] Reload and test through the production controller, including Build and read-only Review.
+- [x] Record the outcome and remove temporary resources. No account use or publication.
+
+### Review
+
+[Journal §516](../docs/design/journal/516.md) records the verified local ARM64 image. After a reload and a VM restart, the production controller checked the installation, Build applied a patch and Review failed to append to it as expected. No test container, volume or recovery script remained. The verified image and archive belong to the separate local test runtime. The six subscription observations and the GitHub release remain pending.
