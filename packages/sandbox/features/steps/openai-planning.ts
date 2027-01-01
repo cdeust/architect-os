@@ -91,28 +91,40 @@ function fixture(kind: string) {
               tools: [],
               ...(review && { reasoning: { effort: 'high' } }),
             });
-            return new Response(
+            const created =
               'data: ' +
-                JSON.stringify({
-                  type: 'response.completed',
-                  response: {
-                    id: 'resp_fixture_1',
-                    model,
-                    status: 'completed',
-                    usage: { input_tokens: 4, output_tokens: 5, total_tokens: 9 },
-                    output: [
-                      {
-                        type: 'message',
-                        role: 'assistant',
-                        status: 'completed',
-                        content: [{ type: 'output_text', text: 'Native answer' }],
-                      },
-                    ],
-                  },
-                }) +
-                '\n\n',
-              { headers: { 'content-type': 'text/event-stream' } },
-            );
+              JSON.stringify({
+                type: 'response.created',
+                response: { object: 'response', id: 'resp_fixture_1', model, status: 'in_progress' },
+              }) +
+              '\n\n';
+            const completed =
+              'data: ' +
+              JSON.stringify({
+                type: 'response.completed',
+                response: {
+                  object: 'response',
+                  id: kind === 'different id' ? 'resp_other' : 'resp_fixture_1',
+                  model,
+                  status: 'completed',
+                  usage: { input_tokens: 4, output_tokens: 5, total_tokens: 9 },
+                  output: [
+                    {
+                      type: 'message',
+                      role: 'assistant',
+                      status: 'completed',
+                      content: [{ type: 'output_text', text: 'Native answer' }],
+                    },
+                  ],
+                },
+              }) +
+              '\n\n';
+            if (['untyped', 'incomplete', 'different id', 'wrong type'].includes(kind))
+              return new Response(
+                Buffer.from(created + (kind === 'incomplete' ? '' : completed)),
+                kind === 'wrong type' ? { headers: { 'content-type': 'application/json' } } : undefined,
+              );
+            return new Response(completed, { headers: { 'content-type': 'text/event-stream' } });
           },
         },
         prompt,
@@ -121,6 +133,24 @@ function fixture(kind: string) {
   );
   return { root, dir, session, model, counters: () => ({ opens, closes, reads, inferences }) };
 }
+
+Then(
+  'the subscription planner processes a {string} stream with result {string}',
+  async (kind: string, result: string) => {
+    const f = fixture(kind);
+    try {
+      const reply = f.session.answer(f.model, 'Spec request', 10);
+      if (result === 'accepted') assert.equal((await reply).text, 'Native answer');
+      else await assert.rejects(reply);
+      assert.equal(f.counters().inferences, 1);
+      const entry = JSON.parse(usageJournal('spec.json', f.root).read().toString('utf8'));
+      assert.equal(entry.billing, 'subscription');
+      assert.equal(entry.terminal, result === 'accepted' ? 'completed' : 'interrupted');
+    } finally {
+      rmSync(f.root, { recursive: true, force: true });
+    }
+  },
+);
 
 Then('the OpenAI planning host uses the admitted account and a private usage journal', async () => {
   const f = fixture('normal');

@@ -807,3 +807,13 @@ The launcher now uses the committed delivery target without any extra repository
 ### Review
 
 [Journal §523](../docs/design/journal/523.md) records all six passing observations, 32 completed responses and the admitted local pair. The host displayed no credits before or after this series. The receipts do not give a dollar cost. No delivery review or hosted execution was performed.
+
+## Local subscription planning on the qualified host
+
+- [x] Reproduce the response without a declared media type on the private planning client.
+- [x] Apply the same complete event verification there and verify that explicit wrong types and truncated streams remain refused.
+- [x] Verify the actual producer pins, account routes, target checkout and the admission of the six existing Docker observations before opening the Intent.
+
+### Review
+
+The private planning regression failed with RESPONSES_STREAM before the fix. With event verification scoped to local subscription planning, 582 scenarios and 961 steps passed. Lint, type checking and architecture checks passed. The pinned Codebase producer found three symbols at 984a86bdb. All three planning roles were ready. These checks do not establish the outcome of a live delivery.

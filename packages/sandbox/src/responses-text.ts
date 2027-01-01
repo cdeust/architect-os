@@ -19,6 +19,7 @@ export interface TextResponseSettings {
   readonly access: (signal: AbortSignal) => Promise<string>;
   readonly record: (receipt: ResponseReceipt<string>) => void;
   readonly upstream?: ModelCall;
+  readonly streamType?: 'declared' | 'verify-events';
 }
 
 /** The one completed answer a buffered stream must carry, for the model in the usage receipt. */
@@ -138,11 +139,11 @@ export const responsesBody = (fields: object) =>
 
 /** One host-only, bounded call of the API, its answer buffered. No guest or model tool receives a credential. */
 export async function responsesCall<Answer>(
-  { model, budget, access, record, upstream }: Omit<TextResponseSettings, 'instructions'>,
+  { model, budget, access, record, upstream, streamType }: Omit<TextResponseSettings, 'instructions'>,
   body: Buffer,
   read: (bytes: Uint8Array, receipt: ResponseReceipt<string>) => Answer,
 ): Promise<Answer> {
-  const proxy = new ResponsesProxy(model, { ...budget, requests: 1 }, access, record, upstream);
+  const proxy = new ResponsesProxy(model, { ...budget, requests: 1 }, access, record, upstream, streamType);
   const chunks: Buffer[] = [];
   try {
     const receipt = await proxy.relay(

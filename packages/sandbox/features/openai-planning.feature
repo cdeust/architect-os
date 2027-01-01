@@ -1,5 +1,15 @@
 Feature: Only the host's private OpenAI planning policy can select subscription models
 
+  Scenario Outline: An untyped planning stream must satisfy the full subscription protocol
+    Then the subscription planner processes a "<stream>" stream with result "<result>"
+
+    Examples:
+      | stream       | result   |
+      | untyped      | accepted |
+      | incomplete   | refused  |
+      | wrong type   | refused  |
+      | different id | refused  |
+
   Scenario: A native planning turn uses the registered host account and the bounded private policy
     Then the OpenAI planning host uses the admitted account and a private usage journal
 

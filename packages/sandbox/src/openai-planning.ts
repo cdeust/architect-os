@@ -99,6 +99,9 @@ function subscriptionTextSession(
           {
             model,
             instructions,
+            // The same subscription service as Docker can omit Content-Type. Verify the complete
+            // event stream before reading text. Other callers keep their declared-type policy.
+            ...(purpose === 'planning' && { streamType: 'verify-events' as const }),
             budget: { seconds: limitSeconds, bytes: policy.bytes, tokens: policy.tokens },
             access: (signal) => session.access(signal),
             record: (receipt) =>
