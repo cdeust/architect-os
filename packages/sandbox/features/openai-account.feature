@@ -75,6 +75,9 @@ Feature: Host-only subscription account for a Step
       | large limits | 0 |
       | invalid limits | 0 |
       | zero tokens | 0 |
+      | missing token policy | 0 |
+      | unknown token policy | 0 |
+      | measure tokens only | 1 |
       | invalid host id | 0 |
       | invalid registration | 0 |
       | broken pin | 0 |

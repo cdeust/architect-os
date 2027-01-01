@@ -856,9 +856,16 @@ The pinned producer retains a run for 30 minutes. After the run expired, the ear
 
 - [x] Validate both repository classifications before publishing a review page, including a Plan that quotes a script.
 - [x] Preserve the sealed model output and bind the two corrections to both the page under review and the execution brief.
-- [ ] Resume the completed Plan through the two approved parents with no further generation.
-- [ ] Check the amended tree, both hosted Gates and the human approval boundary.
+- [x] Resume the completed Plan through the two approved parents with no further generation.
+- [x] Check the amended tree, both hosted Gates and the human approval boundary.
 
 ### Review
 
 The initial Plan failed Linux on the documentation path. The revised public tree adds only the corrected Plan page. The three actual pages passed independent classification against the base. The launcher also needs the review adapter, delivery settings and approval rules in its own protected inventory. Removing each path in isolation restored its refusal. The live results belong to the delivery record for session oa307-0t0fo9sx.
+
+## Local Docker token accounting
+
+- [x] Trace the three interrupted Builds to cumulative token accounting on complete responses.
+- [ ] Preserve the other controls and verify explicit measurement without a cutoff on the approved subscription.
+- [ ] Requalify Build and Review, retain their evidence and readmit the approved Plan on the original clean base.
+- [ ] Verify the real outcome and record any remaining refusal.

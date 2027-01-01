@@ -479,7 +479,19 @@ Then(
             ? ' '.repeat(1048577)
             : kind === 'invalid limits'
               ? 'invalid-payload-marker'
-              : JSON.stringify({ ...settings, tokens: kind === 'zero tokens' ? 0 : 7 }),
+              : JSON.stringify({
+                  ...settings,
+                  tokens:
+                    kind === 'zero tokens'
+                      ? 0
+                      : kind === 'measure tokens only'
+                        ? 'measure-only'
+                        : kind === 'missing token policy'
+                          ? undefined
+                          : kind === 'unknown token policy'
+                            ? 'unlimited'
+                            : 7,
+                }),
           { mode: 0o600 },
         );
       if (kind === 'hardlinked limits') linkSync(limits, join(root, 'other'));
@@ -530,7 +542,12 @@ Then(
                   launched++;
                   assert.equal(received, request);
                   assert.deepEqual(settings.docker.policy, pin);
-                  assert.deepEqual(settings.budget, { requests: 2, tokens: 7, bytes: 4096 });
+                  assert.deepEqual(
+                    settings.budget,
+                    kind === 'measure tokens only'
+                      ? { requests: 2, bytes: 4096 }
+                      : { requests: 2, tokens: 7, bytes: 4096 },
+                  );
                   assert.equal(settings.docker.archive, join(root, 'cache/openai', pin.archive));
                   assert.equal(settings.docker.guest, join(snapshot, 'docker/codex-guest.py'));
                   if (['temporary account transport', 'non-error refusal'].includes(kind)) {
@@ -552,7 +569,9 @@ Then(
               }),
           kind === 'native backend mismatch' ? ('unknown' as 'docker') : undefined,
         );
-      if (['existing registration', 'sibling launcher', 'padded host'].includes(kind)) {
+      if (
+        ['existing registration', 'sibling launcher', 'padded host', 'measure tokens only'].includes(kind)
+      ) {
         assert.equal(await run(), result);
         assert.deepEqual(JSON.parse(readFileSync(join(state, 'registration.json'), 'utf8')), reg);
         assert.equal(readFileSync(join(state, 'usage.jsonl'), 'utf8'), JSON.stringify(receipt) + '\n');

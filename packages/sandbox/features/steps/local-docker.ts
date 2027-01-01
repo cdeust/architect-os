@@ -185,6 +185,7 @@ Then(
     const { systemPrompt, brief } = dockerSessionInput(request, role);
     assert.ok(brief.includes(request.brief));
     assert.match(brief, /Committed project rules/);
+    assert.match(systemPrompt, /Group related inspections/);
     assert.doesNotMatch(systemPrompt, /git show HEAD:CLAUDE\.md|You run inside srt/);
     assert.doesNotMatch(systemPrompt, /Original task|Committed project rules|tracked\.ts|before-the-change/);
     assert.doesNotMatch(

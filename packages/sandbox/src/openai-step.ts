@@ -47,7 +47,8 @@ function localAccount(runtime: string): typeof storedAccount {
 const budgetSchema = z.strictObject({
   bytes: z.int().positive(),
   requests: z.int().positive(),
-  tokens: z.int().positive(),
+  // An explicit choice is required. A missing or malformed field must never lift a limit.
+  tokens: z.union([z.int().positive(), z.literal('measure-only')]),
 });
 function policyDigest(host: HostAccount, budget: z.infer<typeof budgetSchema>, image?: MacImage) {
   return createHash('sha256')
@@ -124,6 +125,19 @@ export function replayApproval(runtime: string) {
   return { launcher_commit, host_policy_sha256: current.digest, build, review };
 }
 
+/** A host can preview the exact inputs of a new series before it has an active
+ * decision for this policy. Reading this proposal grants no execution rights. */
+export function proposedReplayPair(runtime: string, root: string, build: string, review: string) {
+  const engine = selectedNativeBackend(runtime);
+  return replayDecision().parse({
+    previous: lastDecision(ledger(runtime, engine))?.digest ?? null,
+    launcher_commit: replayCommit(root, runtime),
+    host_policy_sha256: installedPolicy(runtime),
+    build,
+    review,
+  });
+}
+
 export async function approveReplayPair(
   runtime: string,
   root: string,
@@ -143,13 +157,7 @@ export async function approveReplayPair(
     } catch {
       throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
     }
-    return replayDecision().parse({
-      previous: lastDecision(chain)?.digest ?? null,
-      launcher_commit: replayCommit(root, runtime),
-      host_policy_sha256: installedPolicy(runtime),
-      build,
-      review,
-    });
+    return proposedReplayPair(runtime, root, build, review);
   }
   const text = JSON.stringify(proposal());
   const digest = sha256(text);
@@ -334,7 +342,10 @@ async function runOpenAIStep<T>(
     let signInRequired = false;
     const outcome = await use({
       docker,
-      budget,
+      budget:
+        budget.tokens === 'measure-only'
+          ? { requests: budget.requests, bytes: budget.bytes }
+          : { ...budget, tokens: budget.tokens },
       access: async (signal) => {
         try {
           return await session.access(signal);
