@@ -766,3 +766,13 @@ The launcher now uses the committed delivery target without any extra repository
 ### Review
 
 [Journal §519](../docs/design/journal/519.md) records the first Build refusal. The extended relay suite first failed 11 of 98 scenarios and then passed all 98. The 510-scenario transport and qualification group and the 269-scenario repository group both include these 98. The native Docker client wrote the fixture patch and enforced read-only review with simulated upstream responses. No live success or usage amount can be inferred from that test.
+
+## Subscription response without a declared media type
+
+- [x] Run the requested qualification on 6baa5e632 and verify the missing-type observation against the private witness.
+- [x] Check the actual Responses events on the isolated subscription route before forwarding any untyped response. Preserve the HTTP, model, event, budget and usage checks.
+- [x] Verify refusal cases and the native client in Docker. Keep the failed slot, qualification record and the quota observation separate.
+
+### Review
+
+[Journal §520](../docs/design/journal/520.md) records the first Build and the scope of the correction. All 539 targeted scenarios and 171 repository scenarios passed, along with formatting, type checking and dependency rules. The Docker ARM64 fixture passed for both roles with simulated responses, no inference and no protected file changes. The live qualification requires a new binding to this launcher.

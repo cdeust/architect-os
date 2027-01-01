@@ -630,6 +630,138 @@ Then(
   },
 );
 
+function subscriptionWire(kind: string) {
+  const event = (type: string, fields: object, label = type) =>
+    (kind === 'data only' ? '' : 'event: ' + label + '\r\n') + wire({ type, ...fields });
+  const response = { object: 'response', id: 'resp_fixture', model };
+  const usage = { input_tokens: 3, output_tokens: 2, total_tokens: 5 };
+  const start = (overrides = {}) =>
+    event('response.created', { response: { ...response, status: 'in_progress', ...overrides } });
+  const delta = event('response.output_text.delta', { delta: 'α' });
+  const end = (overrides = {}, status = 'completed') =>
+    event('response.' + status, { response: { ...response, usage, status, ...overrides } });
+  const full = start() + delta + end();
+  const cases: Record<string, string | Buffer> = {
+    'empty stream': '',
+    'JSON body': JSON.stringify({ detail: 'private-marker' }),
+    'HTML body': '<html>private-marker</html>',
+    'non-SSE prefix': 'private-marker\n\n' + full,
+    'missing start': delta + end(),
+    'wrong start status': start({ status: 'completed' }) + end(),
+    'wrong object': start({ object: 'private-marker' }) + end(),
+    'empty id': start({ id: '' }) + end({ id: '' }),
+    'wrong start model': start({ model: 'other' }) + end(),
+    'wrong label': start() + event('response.output_text.delta', { delta: 'α' }, 'response.failed') + end(),
+    'foreign event': start() + event('vendor.event', {}) + end(),
+    'missing terminal': start() + delta,
+    'duplicate terminal': full + end(),
+    'changed id': start() + end({ id: 'resp_other' }),
+    'changed model': start() + end({ model: 'other' }),
+    'invalid usage': start() + end({ usage: { ...usage, total_tokens: 0 } }),
+    'error event': start() + event('error', { message: 'private-marker' }) + end(),
+    failed: start() + end({}, 'failed'),
+    incomplete: start() + end({}, 'incomplete'),
+    'invalid UTF-8': Buffer.concat([Buffer.from(full), Buffer.from([0xff])]),
+  };
+  return Buffer.from(cases[kind] ?? full);
+}
+
+Then(
+  'the subscription relay handles {string} as {string} before exposing any bytes',
+  async (kind: string, expected: string) => {
+    const f = fixture();
+    f.proxy.revoke();
+    const bytes = subscriptionWire(kind);
+    let offset = 0;
+    let eof = false;
+    // Disable read-ahead so a client write before the final read is observable.
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (offset < bytes.length) return controller.enqueue(Uint8Array.of(bytes[offset++]!));
+          if (kind === 'cut after terminal') return controller.error(new CutRequest());
+          eof = true;
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const headers = new Headers({
+      'set-cookie': 'private-marker',
+      'x-codex-safety-buffering-enabled': 'true',
+    });
+    if (kind === 'explicit JSON') headers.set('content-type', 'application/json');
+    if (kind === 'explicit empty type') headers.set('content-type', '');
+    if (kind === 'compressed') headers.set('content-encoding', 'gzip');
+    const proxy = new ResponsesProxy(
+      model,
+      {
+        requests: 1,
+        seconds: 5,
+        tokens: kind === 'token limit' ? 4 : 5,
+        bytes: f.request.body.length + bytes.length - (kind === 'byte limit' ? 1 : 0),
+      },
+      async () => 'fixture',
+      (receipt, failure) => {
+        f.log.push(receipt);
+        if (failure) f.failures.push(failure);
+      },
+      async () => new Response(stream, { status: kind === 'HTTP refusal' ? 403 : 200, headers }),
+      'verify-events',
+    );
+    let premature = false;
+    const attempt = proxy.relay(
+      { ...f.request, token: proxy.token },
+      {
+        async start(status, selected) {
+          premature ||= !eof;
+          await f.downstream.start(status, selected);
+        },
+        async write(chunk) {
+          premature ||= !eof;
+          await f.downstream.write(chunk);
+        },
+      },
+    );
+    if (expected === 'completed') {
+      const receipt = await attempt;
+      assert.deepEqual(receipt, {
+        model,
+        request: 1,
+        terminal: 'completed',
+        inputTokens: 3,
+        outputTokens: 2,
+      });
+      assert.deepEqual(f.log, [receipt]);
+      assert.deepEqual(f.failures, []);
+      assert.deepEqual(f.starts, [
+        {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream', 'x-codex-safety-buffering-enabled': 'true' },
+        },
+      ]);
+      assert.deepEqual(Buffer.concat(f.observed), bytes);
+    } else {
+      await assert.rejects(attempt, (error: Error) => {
+        assert.doesNotMatch(error.message, /private-marker/);
+        return true;
+      });
+      assert.deepEqual(f.starts, []);
+      assert.deepEqual(f.observed, []);
+      assert.equal(f.log.length, 1);
+      assert.doesNotMatch(JSON.stringify([f.log, f.failures]), /private-marker/);
+      if (kind === 'empty stream') assert.equal(f.failures[0]?.stream, 'empty');
+      if (kind === 'missing start') assert.equal(f.failures[0]?.stream, 'first-event');
+      if (kind === 'missing terminal') assert.equal(f.failures[0]?.stream, 'events');
+      if (kind === 'cut after terminal') assert.equal(f.failures[0]?.stream, 'terminal');
+      if (kind === 'explicit empty type') assert.equal(f.failures[0]?.stage, 'envelope');
+      assert.ok(proxy.signal.aborted);
+    }
+    assert.equal(premature, false);
+    proxy.revoke();
+  },
+);
+
 import { withResponsesHttp } from '../../src/responses-http.js';
 Then('the HTTP Responses listener observes {string} at the host boundary', async function (kind: string) {
   const f = fixture(kind === 'cut response' ? 'cut' : kind === 'token limit' ? 'token excess' : 'completed');

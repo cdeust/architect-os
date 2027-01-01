@@ -250,6 +250,7 @@ async function executeOpenAI(
       receipts.push(r);
     },
     upstream,
+    'verify-events',
   );
   const start = now();
   const run = async () => {

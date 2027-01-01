@@ -147,6 +147,41 @@ Feature: The host relays the native Responses protocol
       | text/event-stream, application/json | other        |
       | application/private-marker          | other        |
 
+  Scenario Outline: A subscription response without a declared type must be verified before delivery
+    Then the subscription relay handles "<case>" as "<result>" before exposing any bytes
+
+    Examples:
+      | case                 | result    |
+      | named events         | completed |
+      | data only            | completed |
+      | empty stream         | refused   |
+      | JSON body            | refused   |
+      | HTML body            | refused   |
+      | non-SSE prefix       | refused   |
+      | missing start        | refused   |
+      | wrong start status   | refused   |
+      | wrong object         | refused   |
+      | empty id             | refused   |
+      | wrong start model    | refused   |
+      | wrong label          | refused   |
+      | foreign event        | refused   |
+      | missing terminal     | refused   |
+      | duplicate terminal   | refused   |
+      | changed id           | refused   |
+      | changed model        | refused   |
+      | invalid usage        | refused   |
+      | error event          | refused   |
+      | failed               | refused   |
+      | incomplete           | refused   |
+      | cut after terminal   | refused   |
+      | invalid UTF-8        | refused   |
+      | byte limit           | refused   |
+      | token limit          | refused   |
+      | explicit JSON        | refused   |
+      | explicit empty type  | refused   |
+      | compressed           | refused   |
+      | HTTP refusal         | refused   |
+
   Scenario Outline: The scoped host listener authenticates before admitting a body
     Then the HTTP Responses listener observes "<case>" at the host boundary
 

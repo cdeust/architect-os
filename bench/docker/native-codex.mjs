@@ -67,11 +67,13 @@ function settings(role){
       }:{type:'message',role:'assistant',id:'msg_1',content:[{type:'output_text',text:role==='review'?'{"verdict":"accept"}':'Done.',annotations:[]}]};
       const id='resp_fixture_'+calls;
       const response={id,object:'response',model:selected};
-      return new Response([
+      const events=[
         {type:'response.created',response:{...response,status:'in_progress'}},
         {type:'response.output_item.done',output_index:0,item},
         {type:'response.completed',response:{...response,status:'completed',output:[item],usage:{input_tokens:5,output_tokens:3,total_tokens:8}}},
-      ].map(e=>'event: '+e.type+'\ndata: '+JSON.stringify(e)+'\n\n').join(''),{headers:{'content-type':role==='build'?'Text/Event-Stream; charset=utf-8':'text/event-stream'}});
+      ].map(e=>'event: '+e.type+'\ndata: '+JSON.stringify(e)+'\n\n').join('');
+      // The first tool call in each role has no Content-Type. Its result uses the declared SSE path.
+      return new Response(Buffer.from(events),calls===1?undefined:{headers:{'content-type':role==='build'?'Text/Event-Stream; charset=utf-8':'text/event-stream'}});
     },
   };
   return {value,receipts,count:()=>calls};
