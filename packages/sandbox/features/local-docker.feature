@@ -1,4 +1,7 @@
 Feature: A local OpenAI delivery is confined to the Docker host
+  Scenario: Codex receives only closed alternatives of the host verdict
+    Then every property of each Docker verdict alternative is required and correctness retains its scenario
+
   Scenario: Unsupported machines are stopped before looking at private state
     Then a local OpenAI launch rejects Mac x64 and Linux arm64 before reading private state
 

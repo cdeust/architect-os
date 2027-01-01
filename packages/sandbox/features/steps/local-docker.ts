@@ -115,12 +115,47 @@ import { portableInspect, imageId } from './docker-contract.js';
 import { buildOpenAIStep, nativeHostPolicy } from '../../src/openai-step.js';
 import { freezeStepLauncher } from '../../src/step-admission.js';
 import { nativeSpecimenPorts, runNativeSpecimens } from '../../src/native-specimens.js';
-import { dockerSessionInput } from '../../src/docker-context.js';
+import { dockerReviewSchema, dockerSessionInput } from '../../src/docker-context.js';
+import { verdictJsonSchema } from '../../src/review-verdict.js';
 import { commitAllInFixture } from '../git-fixture.js';
 import { throwawayRepository } from './pass-repository.js';
 
 const mac = { platform: 'darwin', arch: 'arm64', getuid: () => 501 } as const;
 const source = (file: string) => readFileSync(join(PKG, file), 'utf8');
+
+Then(
+  'every property of each Docker verdict alternative is required and correctness retains its scenario',
+  function () {
+    const raw = verdictJsonSchema();
+    const shared = JSON.parse(raw);
+    const wire = JSON.parse(dockerReviewSchema(raw));
+    function allRequired(value: unknown) {
+      if (!value || typeof value !== 'object') return;
+      if ('properties' in value) {
+        assert.ok('additionalProperties' in value && value.additionalProperties === false);
+        assert.ok('required' in value);
+        assert.deepEqual(value.required, Object.keys(value.properties as object));
+      }
+      for (const child of Object.values(value)) allRequired(child);
+    }
+    allRequired(wire);
+    const original = shared.properties.findings.items;
+    const [plain, cited] = wire.properties.findings.items.anyOf;
+    const { scenario, ...fields } = original.properties;
+    assert.deepEqual(cited.properties, { scenario, ...fields });
+    assert.deepEqual(plain.properties, {
+      ...fields,
+      level: { type: 'string', enum: ['rule', 'contradiction', 'proposal'] },
+    });
+    assert.equal(wire.properties.findings.items.anyOf.length, 2);
+    assert.equal(Object.keys(cited.properties)[0], 'scenario');
+    wire.properties.findings.items = original;
+    delete shared.$schema;
+    assert.deepEqual(wire, shared);
+    assert.equal(verdictJsonSchema(), raw);
+    assert.equal(dockerReviewSchema('{"type":"object"}'), '{"type":"object"}');
+  },
+);
 
 const sessionRequest = (worktree: string, role: 'build' | 'review') => ({
   worktree,

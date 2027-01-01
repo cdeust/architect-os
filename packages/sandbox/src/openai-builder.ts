@@ -15,7 +15,7 @@ import {
   type DockerContainer,
 } from './docker-runtime.js';
 import { applyDockerDelta, dockerDeltaSchema, type DockerDeltaReceipt } from './docker-worktree.js';
-import { dockerSessionInput } from './docker-context.js';
+import { dockerReviewSchema, dockerSessionInput } from './docker-context.js';
 import { withResponsesHttp, type OpenAINetwork } from './responses-http.js';
 import type { ModelCall } from './model-call.js';
 import {
@@ -99,7 +99,7 @@ async function nativeTurn(
       effort: request.config.effort,
       brief: request.brief,
       systemPrompt: request.systemPrompt,
-      ...(review && { schema: (request as OpenAIReviewRequest).reviewSchema }),
+      ...(review && { schema: dockerReviewSchema((request as OpenAIReviewRequest).reviewSchema) }),
       version: policy.clientVersion,
       digest: policy.clientSha256,
       token: proxy.token,

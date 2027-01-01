@@ -782,8 +782,18 @@ The launcher now uses the committed delivery target without any extra repository
 - [x] Preserve the completed session with no file change on 8df3a08fe. Verify the missing predicates independently.
 - [x] Resolve the Git reads required by the shared prompts on the host. Keep Git metadata, protected paths and credentials out of the guest.
 - [x] Check the actual prompts, committed rules, untracked additions and previous file versions. Run the Docker fixture.
-- [ ] Repeat the subscription qualification on the pinned correction.
+- [x] Repeat the subscription qualification on the pinned correction.
 
 ### Review
 
 [Journal §521](../docs/design/journal/521.md) records the failed Build and the Docker context checks. All 583 targeted scenarios passed, along with formatting, type checking and dependency rules. The isolated native client submitted the expected context to a simulated service for both roles.
+
+## Strict structured output on the Docker reviewer
+
+- [x] Preserve three successful Builds and the first Review HTTP 400 on 6688b22ce. Check the actual request offline for optional properties.
+- [x] Encode findings with and without a scenario as closed alternatives. Leave the host verdict parser, Claude prompt and qualification thresholds unchanged.
+- [x] Verify the actual client request with the shared verdict schema on ARM64 and check the new binding before resuming the series.
+
+### Review
+
+[Journal §522](../docs/design/journal/522.md) records the first three successful Builds, the Review refusal and the change to the Codex request. The simulated upstream saw one optional property before the change and none after. All 865 targeted scenarios passed, along with formatting, type checking and dependency rules.

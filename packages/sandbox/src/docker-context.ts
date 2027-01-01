@@ -1,10 +1,29 @@
 import type { BuildRequest } from './builder.js';
+import { z } from 'zod';
+import { ReviewVerdictSchema, verdictJsonSchema } from './review-verdict.js';
 import { committedTree, type CommittedEntry } from './committed-tree.js';
 import { reservedDockerPaths } from './docker-worktree.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
 import { hostGit, readChange } from './tree-fingerprint.js';
 
 const rulesPath = 'CLAUDE.md';
+
+// Codex app-server requests strict Structured Outputs. Each object must require all its fields.
+// https://developers.openai.com/api/docs/guides/structured-outputs/#all-fields-must-be-required
+// Keep the original wire verdict (no synthetic nulls) and leave other output contracts untouched.
+export function dockerReviewSchema(schema: string) {
+  if (schema !== verdictJsonSchema()) return schema;
+  const { scenario, ...fields } = ReviewVerdictSchema.shape.findings.element.shape;
+  const finding = z.union([
+    z.strictObject({ ...fields, level: fields.level.exclude(['correctness']) }),
+    z.strictObject({ scenario: scenario.unwrap(), ...fields }),
+  ]);
+  const { $schema: _, ...strict } = z.toJSONSchema(
+    ReviewVerdictSchema.extend({ findings: z.array(finding) }),
+    { target: 'draft-07' },
+  );
+  return JSON.stringify(strict);
+}
 const readRules = '`git show HEAD:CLAUDE.md`';
 const readChangeInstruction =
   'The change under review is the output of `git diff HEAD` plus the untracked files listed by `git status --short`. Read it with your own tools.';
