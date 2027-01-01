@@ -347,6 +347,12 @@ Feature: GitHub workflows
       | gate-run.yml  | cdeust/architect-os/.github/workflows/gate-proof.yml@main  |
       | gate-push.yml | ./.github/workflows/gate-proof.yml                         |
 
+  # GitHub gives the account 20 runners at once, and no job a priority: a gate that holds them all keeps the reviews
+  # waiting (docs/design/journal/486.md). The two beside the 16 of the matrices are gate-macos and gate-linux-proof.
+  Scenario: a run of the gate leaves runners to the reviews, whichever of its jobs overlap
+    Then a run of the gate holds 18 runners at most, and 26 if the lanes did not wait for the suite
+    And a run of the gate would hold 34 runners if each lane opened a matrix of 2 jobs
+
   Scenario Outline: the divisions of <workflow> are those its own jobs derive, and its judge derives the plan again
     Given the committed workflow "<workflow>"
     Then a gate workflow that starts or judges lanes outside the plan it derives is rejected

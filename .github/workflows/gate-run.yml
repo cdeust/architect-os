@@ -133,6 +133,9 @@ jobs:
     timeout-minutes: 35
     strategy:
       fail-fast: false
+      # The matrices of the gate take 16 of the 20 runners of the account (`runners` of tools/test-gate/hosted-work.json)
+      # and leave the others to the reviews (docs/design/journal/486.md). This one and the first run share the 16.
+      max-parallel: 8
       matrix:
         shard: ${{ fromJSON(needs.gate-linux-plan.outputs.suite) }}
     steps:
@@ -229,6 +232,7 @@ jobs:
     needs: gate-linux-plan
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix:
         part: ${{ fromJSON(needs.gate-linux-plan.outputs.first) }}
     uses: ./.github/workflows/gate-lane.yml
@@ -242,7 +246,8 @@ jobs:
   gate-linux-evidence:
     name: gate-linux-evidence
     runs-on: ubuntu-24.04
-    needs: [gate-linux-plan, gate-linux-first]
+    # The suite too: the lanes start after this job, and would take their runners beside those of the last shards.
+    needs: [gate-linux-plan, gate-linux-cucumber, gate-linux-first]
     env:
       AOS_GATE_JOB: gate-linux-evidence
     timeout-minutes: 15
@@ -358,6 +363,7 @@ jobs:
     needs: [gate-linux-plan, gate-linux-evidence]
     strategy:
       fail-fast: false
+      max-parallel: 16
       matrix:
         lane: ${{ fromJSON(needs.gate-linux-plan.outputs.lanes) }}
     uses: ./.github/workflows/gate-lane.yml
@@ -495,6 +501,7 @@ jobs:
     needs: [gate-linux-plan, gate-linux-evidence, gate-linux-units]
     strategy:
       fail-fast: false
+      max-parallel: 16
       matrix:
         unit: ${{ fromJSON(needs.gate-linux-units.outputs.units) }}
     uses: ./.github/workflows/gate-lane.yml

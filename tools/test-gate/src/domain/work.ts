@@ -16,7 +16,7 @@ export interface WorkPolicy {
   readonly runStartMs: number;
   /** The slowest runner over the fastest, on the same commit. */
   readonly runnerRatio: number;
-  /** The jobs GitHub runs at once for the account. */
+  /** The jobs one run of the gate has at once: fewer than GitHub gives the account, the rest is for other workflows. */
   readonly runners: number;
   /** The jobs a matrix can hold. */
   readonly maxJobs: number;

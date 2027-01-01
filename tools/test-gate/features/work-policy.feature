@@ -5,7 +5,7 @@ Feature: The numbers the hosted gate divides its work by are measured, sourced a
   Scenario: the committed file loads, without its prose
     Then the committed work policy is:
       | jobMs  | jobStartMs | scenarioMs | mutantMs | runStartMs | runnerRatio | runners | maxJobs |
-      | 600000 | 90000      | 91         | 27000    | 1940       | 1.995       | 20      | 256     |
+      | 600000 | 90000      | 91         | 27000    | 1940       | 1.995       | 16      | 256     |
 
   Scenario: what the committed file says of each number is the number it holds
     Then the cost of a scenario is the mean of the Cucumber lots that were measured, to the next millisecond
@@ -36,7 +36,8 @@ Feature: The numbers the hosted gate divides its work by are measured, sourced a
       | docs/technical-reference.md    | of {jobMs min} minutes of work at most until a matrix is full at {maxJobs} jobs                                                                                                          |
       | docs/technical-reference.md    | where the plan counts {mutantMs s}                                                                                                                                                       |
       | docs/testing.md                | after three times the {jobMs s} s that a job is given at most, plus ten seconds                                                                                                          |
-      | docs/design/platform-v3-srt.md | GitHub lance {runners} jobs à la fois (`runners`), et un job coûte `jobStartMs`, {jobStartMs s} s                                                                                        |
+      | docs/design/platform-v3-srt.md | La porte en lance {runners} à la fois (`runners`, tenu par `max-parallel` dans `gate-run.yml`)                                                                                        |
+      | docs/design/platform-v3-srt.md | Un job coûte `jobStartMs`, {jobStartMs s} s |
       | docs/design/platform-v3-srt.md | Aucun job ne reçoit plus que `jobMs`, {jobMs s} s                                                                                                                                        |
       | docs/design/platform-v3-srt.md | Une matrice en tient {maxJobs}                                                                                                                                                           |
       | docs/design/platform-v3-srt.md | {gate-linux-cucumber-<n>} minutes pour un lot de suite, {gate-linux-first-<n>} pour un lot du premier run, {gate-linux-lane-<n>} pour des regards, {gate-linux-unit-<n>} pour des restes |
