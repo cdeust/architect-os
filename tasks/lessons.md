@@ -85,3 +85,4 @@ A provider terminal and its token counts establish inference. Before releasing i
 - Start the local pass on a step/ branch. Deliver chooses its own publication branch.
 - When a Docker Build must record test results, supply a fresh check of its starting tree and check its changes again before review. An expected count or a separate successful run cannot establish what the reviewer received.
 - Distinguish account credit controls from local token accounting. A limit used for small qualification cases can reject valid multi-turn Builds as repeated inputs accumulate. Bind the owner's choice to a new policy and requalify both Docker roles when it changes.
+- Write a sealed journal entry once its verification is available. Check both the full change against the destination and the last pass against its own parent. Trial 53181233706 rejected the second edit to 524.md even though the file was new relative to main.

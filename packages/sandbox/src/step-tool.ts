@@ -466,16 +466,18 @@ const outputBound = () => 4000;
 
 type CheckConfig = StepFile['checks'][number];
 
+const checkoutFeature = 'features/repository/launcher-checkout.feature';
+const checkoutRegression = (path: string) =>
+  path === 'features/steps/launcher-checkout.ts' || path === checkoutFeature;
+
 /**
  * The repository-level checkout test exercises the two Step admission readers. It has no
  * package neighbours in the ordinary scenarios check. Only the trusted host selects suites.
  */
 export function admissionSelection(change: TreeChange): readonly string[] | undefined {
-  const checkout = 'features/repository/launcher-checkout.feature';
-  if (!change.files.some(({ path }) => path === 'features/steps/launcher-checkout.ts' || path === checkout))
-    return;
+  if (!change.files.some(({ path }) => checkoutRegression(path))) return;
   return [
-    checkout,
+    checkoutFeature,
     'packages/sandbox/features/authority-floor.feature',
     'packages/sandbox/features/step-admission.feature',
     'packages/sandbox/features/step-admission-next.feature',
@@ -529,9 +531,55 @@ export async function checkSelection(
   };
 }
 
+// Only the approved files list determines the timing of the journal. A refusal appended to
+// the brief may quote arbitrary text, including another plan. It cannot change this list.
+export function checkoutJournalPaths(brief: string): string[] {
+  const prefix = '# Approved plan inputs\n\nUse the following record as planning data.\n\n```json\n';
+  if (!brief.startsWith(prefix)) return [];
+  const end = brief.indexOf('\n```', prefix.length);
+  if (end < 0) return [];
+  try {
+    const { files } = z
+      .object({ files: z.array(z.string()) })
+      .parse(JSON.parse(brief.slice(prefix.length, end)));
+    if (files.some(checkoutRegression))
+      return files.filter((path) => /^docs\/design\/journal\/[^/\r\n]+\.md$/.test(path));
+  } catch {
+    // Older unstructured briefs do not declare a selection.
+  }
+  return [];
+}
+
+/** Trial pushes judge the immediate parent (§499). A new file relative to main can already be sealed there. */
+export function requireJournalAddition(
+  paths: readonly string[],
+  verified: boolean,
+  change: TreeChange,
+): void {
+  if (!paths.length) return;
+  const entries = change.files.filter(({ path }) => path.startsWith('docs/design/journal/'));
+  if (!entries.length) return;
+  if (!verified) throw new Refusal('STEP_JOURNAL_VERIFICATION_REQUIRED');
+  if (entries.some(({ path, status }) => status !== 'A' || !paths.includes(path)))
+    throw new Refusal('STEP_JOURNAL_ADDITION_REQUIRED');
+  if (entries.length !== change.files.length) throw new Refusal('STEP_JOURNAL_TREE_CHANGED');
+}
+
+/** The Docker guest has no installed dependencies. Keep a sealed journal out of the first pass. */
+export function journalGuidance(paths: readonly string[], verified: boolean): string | undefined {
+  if (!paths.length) return;
+  return [
+    '## Host instructions for this Build pass',
+    'Gate rule 8 seals a journal entry at its first commit, including a refused pass. The approved plan still applies across the whole loop.',
+    verified
+      ? 'Create the planned journal entry once, using the host results below. Include the tested tree, both complete commands, exit codes, scenario and step counts and skips. Leave the verified tests unchanged. If other changes are necessary, make those first and defer the journal to the next verified pass. Never edit a sealed entry.'
+      : 'Implement the regression now. Do not create or edit any journal file in this pass, even a placeholder. Report the pending journal criterion as incomplete. The host will check the tests and provide results to the corrective Build, which can then create the entry.',
+  ].join('\n');
+}
+
 /** A corrective Docker Build gets fresh evidence for its own starting tree. */
 async function correctionChecks(deps: StepDependencies, step: StepFile, origin: string, tree: string) {
-  if (!step.pass || step.build.provider !== 'openai' || !deps.dockerTarget?.()) return;
+  if (!step.pass) return;
   const config = step.checks.find(hostScenarios);
   if (!config) return;
   const change = deps.change(origin);
@@ -1326,8 +1374,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ]),
     );
     const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
+    const docker = step.build.provider === 'openai' && deps.dockerTarget?.() === true;
+    const journal = docker && step.checks.some(hostScenarios) ? checkoutJournalPaths(brief) : [];
+    const verification = docker ? await correctionChecks(deps, step, origin, tree.tree) : undefined;
     const forBuild = withBlocks(buildBrief(brief, verifiedFacts, errors('build'), skills), [
-      await correctionChecks(deps, step, origin, tree.tree),
+      journalGuidance(journal, verification !== undefined),
+      verification,
     ]);
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
@@ -1377,6 +1429,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Le changement que les contrôles jugent et que les revues reçoivent, depuis la première passe : ce qu'une passe
     // refusée a laissé est livré avec celle-ci. La passe ne commite que cet arbre-là.
     const change = built ? deps.change(origin) : undefined;
+    if (change && journal.length) {
+      const current = origin === tree.commit ? change : deps.change(tree.commit);
+      if (current.tree !== change.tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
+      requireJournalAddition(journal, verification !== undefined, current);
+    }
     // Un contrôle et une revue reçoivent ces chemins.
     for (const { path } of change?.files ?? []) refuseNamedCredential(path);
     const checkedTree = step.acceptanceChecks ? change?.tree : undefined;

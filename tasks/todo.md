@@ -879,8 +879,21 @@ All six observations passed their oracles. The Build completed with 678,392 toke
 - [x] Trace the missing verification to the root feature's lack of package neighbours and the guest's missing dependencies.
 - [x] Exercise the ordinary checks, the selected files, the changed tree and negative cases independently.
 - [x] Run the isolated check on the third pass and confirm all 443 cases again from Cucumber events.
-- [ ] Qualify the updated Docker launcher and verify the live handoff before publishing a draft.
+- [x] Qualify the updated Docker launcher and verify the live handoff before publishing a draft.
 
 ### Review
 
 The broad check exposed four newly referenced runner files missing from the protected inventory. After adding all four with negative cases, 1,593 scenarios and 4,038 steps passed along with lint and the architecture check. The isolated host reported 443 scenarios and 1,406 steps on the third pass and independently confirmed the executed cases. The original three passes remain refused. No earlier decision qualifies a different launcher.
+
+## Write the sealed journal once after host verification
+
+The six Docker observations on 964fd2af1 passed. The two Builds and their reviews received the expected evidence. All 12 criteria passed on 32f52e730. Both jobs of trial 53181233706 rejected the correction of the journal added in the first pass under rule 8.
+
+- [x] Keep the approved files and existing Gate unchanged. Schedule the entry for the corrective Build after verification of the regression on its starting tree.
+- [x] Check the actual patch against its immediate parent before committing, including early creation and edits to a sealed entry.
+- [x] Exercise the Docker path, unrelated plans, other providers and the recorded failure. Verify formatting, types, test scenarios and architecture.
+- [ ] Qualify the corrected launcher and deliver from the original approved revision. Record the observed verdicts.
+
+### Review
+
+The host rejected premature creation on a9507954e and the edit on 32f52e730. The unchanged rule 8 classified the second delta as a violation and the cumulative change as an addition. The focused run passed 971 scenarios and 3,969 steps. Formatting and type checking passed. The architecture check covered 892 modules and 4,884 dependencies without violations. These tests precede the new subscription qualification.

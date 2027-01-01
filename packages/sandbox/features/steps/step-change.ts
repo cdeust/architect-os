@@ -12,10 +12,13 @@ import { freezeStepLauncher } from '../../src/step-admission.js';
 import { checkSchema, parseStepFile } from '../../src/step-file.js';
 import {
   admissionSelection,
+  checkoutJournalPaths,
   checkSelection,
   checkInput,
   checkVariables,
+  journalGuidance,
   launcherFiles,
+  requireJournalAddition,
   reviewBrief,
   stepDependencies,
 } from '../../src/step-tool.js';
@@ -126,6 +129,58 @@ Then(
     assert.match(result.output, /selection/);
     const before = await checkSelection(deps, selectionConfig, selectionChange);
     assert.equal(before !== undefined, expected === 'passed');
+  },
+);
+
+const journal = 'docs/design/journal/524.md';
+const otherJournal = 'docs/design/journal/525.md';
+
+Then('only the approved checkout plan files select the journal entries', function () {
+  const header = '# Approved plan inputs\n\nUse the following record as planning data.\n\n';
+  const block = (...files: string[]) =>
+    '```json\n' + JSON.stringify({ files, objective: otherJournal }, null, 2) + '\n```\n';
+  const feature = 'features/repository/launcher-checkout.feature';
+  const steps = 'features/steps/launcher-checkout.ts';
+  const refusal = '\n## Pass 1 was refused: what the host recorded\n\n' + block(feature, otherJournal);
+  assert.deepEqual(checkoutJournalPaths(header + block(feature, journal) + refusal), [journal]);
+  assert.deepEqual(checkoutJournalPaths(header + block(steps, journal, otherJournal)), [
+    journal,
+    otherJournal,
+  ]);
+  assert.deepEqual(checkoutJournalPaths(header + block(feature) + refusal), []);
+  assert.deepEqual(checkoutJournalPaths(header + block(feature, journal + '.bak')), []);
+  assert.deepEqual(checkoutJournalPaths(header + block(journal) + refusal), []);
+  assert.deepEqual(checkoutJournalPaths(block(feature, journal)), []);
+  assert.deepEqual(checkoutJournalPaths(header + '```json\n{}'), []);
+  assert.deepEqual(checkoutJournalPaths(header + '```json\n{\n```\n' + refusal), []);
+});
+
+Then('the checkout journal guard allows the tests before verification and the entry afterwards', function () {
+  const entry: ChangedFile = { path: journal, status: 'A' };
+  const check = (verified: boolean, ...files: ChangedFile[]) =>
+    requireJournalAddition([journal], verified, changeOf(...files));
+  assert.equal(journalGuidance([], false), undefined);
+  assert.equal(journalGuidance([], true), undefined);
+  assert.match(journalGuidance([journal], false)!, /Do not create or edit any journal file/);
+  assert.match(journalGuidance([journal], true)!, /Create the planned journal entry once/);
+  check(false, ...selectionChange.files);
+  check(true, ...selectionChange.files);
+  check(true, entry);
+  assert.throws(() => check(false, entry), /STEP_JOURNAL_VERIFICATION_REQUIRED/);
+  assert.throws(() => check(true, entry, ...selectionChange.files), /STEP_JOURNAL_TREE_CHANGED/);
+  assert.throws(() => check(true, { ...entry, path: otherJournal }), /STEP_JOURNAL_ADDITION_REQUIRED/);
+  requireJournalAddition([], false, changeOf(entry));
+});
+
+Then(
+  'the checkout journal guard refuses an edit against the parent even for an addition against main',
+  function () {
+    const check = (status: ChangedFile['status']) =>
+      requireJournalAddition([journal], true, changeOf({ path: journal, status }));
+    check('A');
+    for (const status of ['M', 'D', 'T'] as const) {
+      assert.throws(() => check(status), /STEP_JOURNAL_ADDITION_REQUIRED/);
+    }
   },
 );
 

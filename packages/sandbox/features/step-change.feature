@@ -23,6 +23,17 @@ Feature: the change of a pass, read once by the host and given to what judges it
         | ordinary refused  | refused         |
         | ordinary unknown  | not_established |
 
+  Rule: a sealed checkout journal is added once the host has verified the starting tree
+
+    Scenario: a refusal appended to the brief cannot change the approved journal paths
+      Then only the approved checkout plan files select the journal entries
+
+    Scenario: the first pass can change the tests and the verified correction can add the journal alone
+      Then the checkout journal guard allows the tests before verification and the entry afterwards
+
+    Scenario: trial 53181233706 changed an entry already added by the preceding pass
+      Then the checkout journal guard refuses an edit against the parent even for an addition against main
+
   Rule: a check names the launcher only to judge the change, and only as the host plays it
 
     Scenario Outline: the check of a change is read: <mode>
