@@ -52,6 +52,8 @@ export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'> {
   checkStartup(): Promise<void>;
   verifyIntent?(): Promise<AcceptedIntent>;
   readGrounding?(feature: string): Promise<DefineGrounding>;
+  /** Available only when both Define projections were already committed for a workstation review. */
+  readCommittedDefine?(): HostedPlanSource;
   /** One workstation request has one allowance, even across two separate producer homes. */
   readonly priorReservations?: readonly string[];
   readPolicy?(
@@ -586,6 +588,22 @@ async function drive(
     }
     return reviewedOutcome;
   }
+  const reviewedDefine = ({ define, review }: HostedPlanSource) => {
+    const { handoff } = checkedDefine({ define, review }, config, accepted, groundingDigest);
+    if (handoff.run_id !== run_id) throw Error('SPEC_DEFINE_REVIEW_MISMATCH');
+    return { status: 'define_reviewed' as const, run_id, step: config.plan_step, define, review };
+  };
+  if (host.readCommittedDefine) {
+    const last = existing?.history.at(-1);
+    if (
+      stage !== 'define' ||
+      last?.phase !== 'pending' ||
+      last.action.kind !== 'done' ||
+      last.action.outcome.status !== 'passed'
+    )
+      throw Error('SPEC_RUN_JOURNAL_MISMATCH');
+    return reviewedDefine(host.readCommittedDefine());
+  }
   for (;;) {
     const action = await pendingAction(host, run_id);
     if (stage && action.kind === 'ask_user') throw Error('SPEC_UNEXPECTED_QUESTION');
@@ -633,9 +651,7 @@ async function drive(
             format: 'define_review_v1',
             plan_step: config.plan_step,
           })) + '\n';
-        const { handoff } = checkedDefine({ define, review }, config, accepted, groundingDigest);
-        if (handoff.run_id !== run_id) throw Error('SPEC_DEFINE_REVIEW_MISMATCH');
-        return { status: 'define_reviewed' as const, run_id, step: config.plan_step, define, review };
+        return reviewedDefine({ define, review });
       }
       if (planSource && define !== planSource.files.define_handoff_v1)
         throw Error('SPEC_PLAN_DEFINE_CHANGED');

@@ -555,8 +555,12 @@ Then<PlanningWorld>(
         writeFileSync(join(directory, '.host.json'), before);
         const page = read('spec.md');
         writeFileSync(join(directory, 'spec.md'), 'different');
-        await assert.rejects(start(), { message: 'SPEC_APPROVAL_CHANGED' });
+        await assert.rejects(start(), { message: 'LOCAL_STAGE_INVALID' });
         writeFileSync(join(directory, 'spec.md'), page);
+        const handoff = read('define.json');
+        writeFileSync(join(directory, 'define.json'), handoff + ' ');
+        await assert.rejects(start(), { message: 'LOCAL_STAGE_INVALID' });
+        writeFileSync(join(directory, 'define.json'), handoff);
         assert.deepEqual(reviewed, ['intent', 'spec']);
         assert.deepEqual(turns, ['author']);
         checks = 0;

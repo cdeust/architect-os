@@ -3,9 +3,11 @@ import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DEFAULT_SESSION_PROVIDER,
+  localStageCommit,
   parseStepPolicy,
   readPlanningPolicy,
   recordLocalStage,
+  verifyLocalStage,
   type LocalReview,
 } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
@@ -136,7 +138,22 @@ function completedDefine(host: SpecHost, home: string, state: SpecHostJournal): 
       if (!Buffer.from(host.readArtifact(name)).equals(Buffer.from(text)))
         throw Error('SPEC_ARTIFACT_CONFLICT');
     },
-    call: (tool, args) => (tool === 'get_pipeline_state' ? host.call(tool, args) : refuse()),
+    // The producer can expire its transient run while GitHub is still judging the page. Only
+    // the already committed handoff and review are eligible. No producer RPC on this path.
+    readCommittedDefine() {
+      const read = (name: string) => Buffer.from(host.readArtifact(name)).toString('utf8');
+      const define = read('define.json');
+      const review = read('define-review.json');
+      verifyLocalStage(
+        home,
+        'spec',
+        { 'spec.md': read('spec.md'), 'define.json': define, 'define-review.json': review },
+        localStageCommit(home, 'intent'),
+        localStageCommit(home, 'spec'),
+      );
+      return { define, review };
+    },
+    call: refuse,
     checkStartup: refuse,
     save: refuse,
     authorize: refuse,

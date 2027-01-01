@@ -24,11 +24,7 @@ function schemaForTest() {
 
 async function serve() {
   const replay = existsSync(__dirname + '/projection.json') && require('./projection.json');
-  // Reopening a completed Define reads its projection without starting the producer again.
-  let localDefine =
-    replay?.review &&
-    existsSync('spec-started') &&
-    JSON.parse(readFileSync('spec-started', 'utf8')).planning_stage === 'define';
+  let localDefine = false;
   let client;
   let submission;
   for await (const line of createInterface({ input: process.stdin })) {

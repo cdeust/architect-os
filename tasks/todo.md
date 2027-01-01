@@ -841,3 +841,13 @@ Two steps timed out when the first tests ran concurrently. The sequential runs p
 ### Review
 
 The final targeted suite passed 263 scenarios and 498 steps, plus lint, types and architecture checks. The host accepted the two corrected GitHub trees and refused the previous path. Both PRs needed corrective commits. Only a fresh publication can demonstrate a first-pass result.
+
+## Completed Define after the producer retention window
+
+- [x] Diagnose the empty producer store and verify the completed journal and original committed projections.
+- [x] Verify both committed files and the rendered page, with the original parent, input, graph, receipts, run identity and policy. Block all producer calls during this read.
+- [x] Cover a changed handoff, changed page, partial state, attempted quota reuse and Plan already started.
+
+### Review
+
+The pinned producer retains a run for 30 minutes. After the run expired, the earlier reentry failed at get_pipeline_state without reserving any new call. The private stage repository still contains the original accepted Intent and the complete proposed Spec. Recovery now verifies those exact projections with the same Define checker used on first publication.
