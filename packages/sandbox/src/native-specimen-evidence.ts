@@ -122,6 +122,11 @@ const dockerHost = [
   'src/docker-contract.ts',
   'src/docker-runtime.ts',
   'src/docker-worktree.ts',
+  'src/docker-context.ts',
+  'src/committed-tree.ts',
+  'src/tree-fingerprint.ts',
+  'src/git-closed.ts',
+  'git-closed.json',
   'src/local-docker.ts',
   'src/docker-portable.ts',
 ];

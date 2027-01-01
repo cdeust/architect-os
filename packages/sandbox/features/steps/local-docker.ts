@@ -99,7 +99,7 @@ Then('a local engine mismatch stops both proof and issuance before opening the a
   }
 });
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, symlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
@@ -115,9 +115,77 @@ import { portableInspect, imageId } from './docker-contract.js';
 import { buildOpenAIStep, nativeHostPolicy } from '../../src/openai-step.js';
 import { freezeStepLauncher } from '../../src/step-admission.js';
 import { nativeSpecimenPorts, runNativeSpecimens } from '../../src/native-specimens.js';
+import { dockerSessionInput } from '../../src/docker-context.js';
+import { commitAllInFixture } from '../git-fixture.js';
+import { throwawayRepository } from './pass-repository.js';
 
 const mac = { platform: 'darwin', arch: 'arm64', getuid: () => 501 } as const;
 const source = (file: string) => readFileSync(join(PKG, file), 'utf8');
+
+const sessionRequest = (worktree: string, role: 'build' | 'review') => ({
+  worktree,
+  systemPrompt: source('prompts/' + role + '.md'),
+  brief: 'Original task from the host.',
+  maxBytes: 1_048_576,
+});
+
+Then(
+  'the Docker {string} gets the committed rules and only the context for its role',
+  function (role: 'build' | 'review') {
+    const root = throwawayRepository(this, 'step/docker', ['tracked.ts']);
+    const write = (file: string, text: string) => writeFileSync(join(root, file), text + '\n');
+    const reserved = ['.claude', '.codex', 'steps', 'reflection', 'nested/node_modules'];
+    write('CLAUDE.md', 'Committed project rules');
+    write('tracked.ts', 'before-the-change');
+    for (const dir of reserved) {
+      mkdirSync(join(root, dir), { recursive: true });
+      write(dir + '/private', 'private-before');
+    }
+    commitAllInFixture(root, 'commit the rules and original sources');
+    write('CLAUDE.md', 'Untrusted working copy rules');
+    write('tracked.ts', 'after-the-change');
+    write('untracked.ts', 'new-working-copy-source');
+    for (const dir of reserved) write(dir + '/private', 'private-after');
+    const request = sessionRequest(root, role);
+    const { systemPrompt, brief } = dockerSessionInput(request, role);
+    assert.ok(brief.includes(request.brief));
+    assert.match(brief, /Committed project rules/);
+    assert.doesNotMatch(systemPrompt, /git show HEAD:CLAUDE\.md|You run inside srt/);
+    assert.doesNotMatch(systemPrompt, /Original task|Committed project rules|tracked\.ts|before-the-change/);
+    assert.doesNotMatch(
+      systemPrompt + brief,
+      /Untrusted working copy rules|after-the-change|new-working-copy-source|private-before|private-after/,
+    );
+    if (role === 'build') {
+      assert.match(systemPrompt, /login"?\s*:\s*false/);
+      assert.doesNotMatch(brief, /tracked\.ts|before-the-change/);
+    } else {
+      assert.match(brief, /\buntracked\.ts\b/);
+      assert.match(brief, /\btracked\.ts\b/);
+      assert.match(brief, /before-the-change/);
+    }
+  },
+);
+
+Then(
+  'the Docker session refuses {string} rules at HEAD despite a readable working copy',
+  function (kind: string) {
+    const root = throwawayRepository(this, 'step/docker', ['ordinary.md']);
+    const path = join(root, 'CLAUDE.md');
+    const request = sessionRequest(root, 'build');
+    if (kind !== 'missing') {
+      if (kind === 'symlink') symlinkSync('ordinary.md', path);
+      else writeFileSync(path, 'x'.repeat(request.maxBytes + 1));
+      commitAllInFixture(root, 'invalid committed rules');
+      rmSync(path);
+    }
+    writeFileSync(path, 'Valid rules only in the working copy\n');
+    for (const role of ['build', 'review'] as const) {
+      assert.throws(() => dockerSessionInput(sessionRequest(root, role), role));
+    }
+  },
+);
+
 const digest = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
 const receipt = () => ({
   source: 'b'.repeat(40),

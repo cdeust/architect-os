@@ -32,3 +32,18 @@ Feature: A local OpenAI delivery is confined to the Docker host
     And the issuance is changed by "an OpenAI build"
     And the Plan was approved with grounding for "this worktree and target"
     Then a local engine mismatch stops both proof and issuance before opening the account
+
+  Scenario Outline: A Docker guest without Git metadata can follow the committed rules
+    Then the Docker "<role>" gets the committed rules and only the context for its role
+    Examples:
+      | role   |
+      | build  |
+      | review |
+
+  Scenario Outline: The working copy cannot supply missing or invalid committed rules
+    Then the Docker session refuses "<case>" rules at HEAD despite a readable working copy
+    Examples:
+      | case      |
+      | missing   |
+      | symlink   |
+      | oversized |

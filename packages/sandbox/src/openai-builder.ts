@@ -15,6 +15,7 @@ import {
   type DockerContainer,
 } from './docker-runtime.js';
 import { applyDockerDelta, dockerDeltaSchema, type DockerDeltaReceipt } from './docker-worktree.js';
+import { dockerSessionInput } from './docker-context.js';
 import { withResponsesHttp, type OpenAINetwork } from './responses-http.js';
 import type { ModelCall } from './model-call.js';
 import {
@@ -240,6 +241,7 @@ async function executeOpenAI(
   }
   checkDockerWorktree(request.worktree);
   if (!docker.image) await requireNativeArchive(docker.archive, admittedPolicy.archiveSha512);
+  const prepared = { ...request, ...dockerSessionInput(request, role) };
   const receipts: ResponseReceipt[] = [];
   const proxy = new ResponsesProxy(
     model,
@@ -256,11 +258,11 @@ async function executeOpenAI(
   const run = async () => {
     if (!docker.image)
       return withResponsesHttp(proxy, budget.bytes, (port) =>
-        runDockerNative(runContainer, docker, role, request, proxy, port, budget.bytes),
+        runDockerNative(runContainer, docker, role, prepared, proxy, port, budget.bytes),
       );
     try {
       return {
-        result: await runDockerNative(runContainer, docker, role, request, proxy, { port: 0 }, budget.bytes),
+        result: await runDockerNative(runContainer, docker, role, prepared, proxy, { port: 0 }, budget.bytes),
         refused: false,
       };
     } finally {

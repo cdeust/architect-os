@@ -122,6 +122,7 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/features/steps/step-record.ts                 | checks container client evidence and the frozen host assets |
         | packages/sandbox/features/steps/step-tool.ts                   | tests preservation of the launch assets and backend in a Step |
         | packages/sandbox/src/builder.ts                                | names the backend in the native build result type |
+        | packages/sandbox/src/docker-context.ts                         | supplies committed rules and review context while Git metadata stays outside Docker |
         | packages/sandbox/src/docker-contract.ts                        | defines the closed rootless launch contract including network denial |
         | packages/sandbox/src/docker-portable.ts                        | restricts the local Mac controller to a named Docker volume |
         | packages/sandbox/src/docker-runtime.ts                         | starts, inspects and removes only the per-run guest under that contract |

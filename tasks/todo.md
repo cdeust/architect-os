@@ -776,3 +776,14 @@ The launcher now uses the committed delivery target without any extra repository
 ### Review
 
 [Journal §520](../docs/design/journal/520.md) records the first Build and the scope of the correction. All 539 targeted scenarios and 171 repository scenarios passed, along with formatting, type checking and dependency rules. The Docker ARM64 fixture passed for both roles with simulated responses, no inference and no protected file changes. The live qualification requires a new binding to this launcher.
+
+## Committed project rules for the isolated Docker client
+
+- [x] Preserve the completed session with no file change on 8df3a08fe. Verify the missing predicates independently.
+- [x] Resolve the Git reads required by the shared prompts on the host. Keep Git metadata, protected paths and credentials out of the guest.
+- [x] Check the actual prompts, committed rules, untracked additions and previous file versions. Run the Docker fixture.
+- [ ] Repeat the subscription qualification on the pinned correction.
+
+### Review
+
+[Journal §521](../docs/design/journal/521.md) records the failed Build and the Docker context checks. All 583 targeted scenarios passed, along with formatting, type checking and dependency rules. The isolated native client submitted the expected context to a simulated service for both roles.

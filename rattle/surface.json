@@ -77,6 +77,8 @@
   "packages/sandbox/src/child-input.ts",
   "packages/sandbox/src/cited-trees.ts",
   "packages/sandbox/src/code-tool.ts",
+  "packages/sandbox/src/committed-tree.ts",
+  "packages/sandbox/src/docker-context.ts",
   "packages/sandbox/src/docker-contract.ts",
   "packages/sandbox/src/docker-portable.ts",
   "packages/sandbox/src/docker-runtime.ts",
