@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { createHash } from 'node:crypto';
 import { Then } from '@cucumber/cucumber';
 import { produceNativeReviewPart } from '../../src/native-pr-review.js';
@@ -12,10 +13,10 @@ Then('malformed native PR review requests never reach the provider', async () =>
   for (const fields of [
     { part: 0 },
     { part: 1.5 },
-    { part: 257 },
     { limitSeconds: 0 },
     { limitSeconds: 1.5 },
-    { limitSeconds: 7201 },
+    // Beyond the longest timer of Node, which would fire at once.
+    { limitSeconds: LONGEST_TIMER_SECONDS + 1 },
     { model: 'invalid model' },
   ]) {
     await assert.rejects(
@@ -32,10 +33,10 @@ Then('malformed native PR review requests never reach the provider', async () =>
 Then('the native PR review part fixture {string} keeps only observed evidence', async (kind: string) => {
   const prompt = 'trusted policy and bounded input part';
   const expected = {
-    part: kind === 'upper limits' ? 256 : 1,
+    part: kind === 'a very large change' ? 100_000 : 1,
     input_sha256: digest(prompt),
     model: 'fixture-model',
-    limitSeconds: kind === 'upper limits' ? 7200 : kind === 'lower limits' ? 1 : 10,
+    limitSeconds: kind === 'a very large change' ? LONGEST_TIMER_SECONDS : kind === 'lower limits' ? 1 : 10,
   };
   const text = '{"verdict":"approve","summary":"fixture","blockers":[],"notes":[]}';
   let preflight = 0,
@@ -49,10 +50,9 @@ Then('the native PR review part fixture {string} keeps only observed evidence', 
   };
   const session = {
     account: kind === 'foreign account' ? 'other' : 'openai-subscription',
-    ready: async (model: string, limit: number) => {
+    ready: async (model: string) => {
       preflight++;
       assert.equal(model, expected.model);
-      assert.equal(limit, expected.limitSeconds);
       return kind !== 'account refused';
     },
     answer: async (model: string, input: string, limit: number, effort?: string) => {
@@ -76,7 +76,7 @@ Then('the native PR review part fixture {string} keeps only observed evidence', 
       };
     },
   };
-  if (['complete', 'lower limits', 'upper limits'].includes(kind)) {
+  if (['complete', 'lower limits', 'a very large change'].includes(kind)) {
     const evidence = await produceNativeReviewPart(expected, prompt, session);
     assert.deepEqual(evidence, {
       part: expected.part,

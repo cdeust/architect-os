@@ -158,8 +158,9 @@ Given('a credential command with no argv', function () {
 
 Given('a credential command that prints a valid credential padded to {int} bytes', function (size: number) {
   const json = JSON.stringify({ claudeAiOauth: { accessToken: 'a' } });
-  const padded = json + ' '.repeat(size - json.length);
-  this.state['source'] = commandCredential(script(this, `process.stdout.write(${JSON.stringify(padded)});`));
+  // The spaces stand before the last brace: an output cut short is no JSON any more.
+  const program = `process.stdout.write(${JSON.stringify(json.slice(0, -1))} + ' '.repeat(${size - json.length}) + '}');`;
+  this.state['source'] = commandCredential(script(this, program));
 });
 
 Given(

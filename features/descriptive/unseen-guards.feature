@@ -1,5 +1,5 @@
 Feature: every guard reads a text as it reads: what renders as nothing is removed, a line ending cuts
-  Journal §285, gap C-2. Four readers look for a credential or a verdict in a text a model wrote:
+  Journal §285, C-2. Four readers look for a credential or a verdict in a text a model wrote:
   packages/sandbox/src/credential-shapes.ts (`findCredential`, for the host and every file of the repository), the guard
   of the comments of the CI review (.github/claude-review/comment-guard.py), the guard of the @claude bot
   (.github/claude/bot-guard.py) and the publisher of the security review (.github/claude-security-review/publish.py).

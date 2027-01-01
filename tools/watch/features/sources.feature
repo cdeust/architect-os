@@ -1,5 +1,5 @@
 Feature: Reading a source (the Sources port and its real adapter, over a fetch the scenario gives)
-  The adapter reads HTTPS on a closed list of hosts, follows a redirect by hand, and gives up on a time or a size limit.
+  The adapter reads HTTPS on a closed list of hosts, follows a redirect by hand, and reads an answer whole.
   No scenario touches the network: the fetch is a function of the scenario.
 
   Rule: both adapters honour the port
@@ -80,7 +80,7 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
       Then the watch reading is unreadable because "protocole refusé"
       And the watch sources made 0 requests
 
-  Rule: a redirect is followed only inside the list, three times at most
+  Rule: a redirect is followed only inside the list, to where it ends
 
     Scenario: a redirect to another page of the list is followed
       Given the watch source "https://code.claude.com/old.md" redirects to "/docs/new.md"
@@ -114,24 +114,23 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
       Then the watch reading is unreadable because "redirection refusée"
       And the watch sources made 1 requests
 
-    Scenario: three redirects are followed
-      Given the watch source "https://code.claude.com/a" redirects to "https://code.claude.com/b"
-      And the watch source "https://code.claude.com/b" redirects to "https://code.claude.com/c"
-      And the watch source "https://code.claude.com/c" redirects to "https://code.claude.com/d"
-      And the watch source "https://code.claude.com/d" answers "end"
-      When I read "https://code.claude.com/a" through the watch sources
-      Then the watch reading is the text "end"
-      And the watch sources made 4 requests
-
-    Scenario: more than three redirects are refused
+    Scenario: redirects are followed to their end
       Given the watch source "https://code.claude.com/a" redirects to "https://code.claude.com/b"
       And the watch source "https://code.claude.com/b" redirects to "https://code.claude.com/c"
       And the watch source "https://code.claude.com/c" redirects to "https://code.claude.com/d"
       And the watch source "https://code.claude.com/d" redirects to "https://code.claude.com/e"
-      And the watch source "https://code.claude.com/e" answers "end"
+      And the watch source "https://code.claude.com/e" redirects to "https://code.claude.com/f"
+      And the watch source "https://code.claude.com/f" answers "end"
+      When I read "https://code.claude.com/a" through the watch sources
+      Then the watch reading is the text "end"
+      And the watch sources made 6 requests
+
+    Scenario: redirects that come back to an address already asked are refused
+      Given the watch source "https://code.claude.com/a" redirects to "https://code.claude.com/b"
+      And the watch source "https://code.claude.com/b" redirects to "https://code.claude.com/a"
       When I read "https://code.claude.com/a" through the watch sources
       Then the watch reading is unreadable because "redirection refusée"
-      And the watch sources made 4 requests
+      And the watch sources made 2 requests
 
     Scenario: a redirect whose target cannot be parsed is refused, and not asked again
       Given the watch source "https://code.claude.com/a" redirects to "http://["
@@ -153,7 +152,7 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
       When I read "https://code.claude.com/a" through the watch sources
       Then the watch reading is unreadable because "redirection refusée"
 
-  Rule: a source that fails, is slow or is large is unreadable, with a fixed reason
+  Rule: a source that fails is unreadable, with a fixed reason
 
     Scenario: an answer 200 without a body reads as an empty text
       Given the watch source "https://code.claude.com/docs/empty.md" answers with the status 200
@@ -171,23 +170,10 @@ Feature: Reading a source (the Sources port and its real adapter, over a fetch t
       When I read "https://code.claude.com/docs/partial.md" through the watch sources
       Then the watch reading is unreadable because "statut 206"
 
-    Scenario: a source that never answers ends on the time limit
-      Given the watch fetch adapter is limited to 20 milliseconds and 1024 bytes
-      And the watch source "https://code.claude.com/slow.md" never answers
-      When I read "https://code.claude.com/slow.md" through the watch sources
-      Then the watch reading is unreadable because "délai dépassé"
-
-    Scenario: a body over the size limit
-      Given the watch fetch adapter is limited to 5000 milliseconds and 100 bytes
-      And the watch source "https://code.claude.com/big.md" answers with 101 bytes
+    Scenario: a body of 9 MiB is read whole
+      Given the watch source "https://code.claude.com/big.md" answers with 9437184 bytes
       When I read "https://code.claude.com/big.md" through the watch sources
-      Then the watch reading is unreadable because "trop volumineux"
-
-    Scenario: a body of exactly the size limit is read
-      Given the watch fetch adapter is limited to 5000 milliseconds and 100 bytes
-      And the watch source "https://code.claude.com/big.md" answers with 100 bytes
-      When I read "https://code.claude.com/big.md" through the watch sources
-      Then the watch reading is the text "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      Then the watch reading is a text of 9437184 characters
 
     Scenario: a fetch that throws, whatever its text
       Given the watch source "https://code.claude.com/x.md" fails with the error "::error::boom"

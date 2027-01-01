@@ -8,8 +8,10 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
   of the list: the entries of the gate choose which one judges, and give its verdict its name. So have the workflows whose
   run is evidence for the merge, that of the review and that of the approval; the workflows that one of the list calls, and
   the files that it names in its steps, whether it starts them or reads them; and each file that one of these loads or
-  reads: they say what a decision is told. What describes them has none: the documents, and the features with their steps.
+  reads: they say what a decision is told. What describes them has none: the documents, those of a delivery under
+  `steps/` included, whose Plan names the checks that the host plays, and the features with their steps.
   The areas of the scan name every folder, so what they name says nothing: they have their part because the scan reads them.
+  A rule `Edit(...)` of the settings of Claude Code says who may write a file, and reads none: it gives no part either.
 
   What reads a table can be a module: who asks it then writes an import, and never the path of a table (journal §453).
   So a file also has a part when it imports a module that names the programs: TypeScript writes `.js` for its `.ts`, and a
@@ -108,12 +110,14 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/src/cited-trees.ts                         |
       | packages/sandbox/src/code-tool.ts                           |
       | packages/sandbox/src/error-base.ts                          |
+      | packages/sandbox/src/frames.ts                              |
       | packages/sandbox/src/git-closed.ts                          |
       | packages/sandbox/src/git-worktree.ts                        |
       | packages/sandbox/src/measure.ts                             |
       | packages/sandbox/src/pass-commit.ts                         |
       | packages/sandbox/src/pass-end.ts                            |
       | packages/sandbox/src/proved-decisions.ts                    |
+      | packages/sandbox/src/responses-agent.ts                     |
       | packages/sandbox/src/review-policy.ts                       |
       | packages/sandbox/src/review-verdict.ts                      |
       | packages/sandbox/src/step-change.ts                         |
@@ -124,6 +128,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/src/step-report.ts                         |
       | packages/sandbox/src/step-tool.ts                           |
       | packages/sandbox/src/target-skills.ts                       |
+      | packages/sandbox/src/tool-guest-main.mjs                    |
       | packages/sandbox/src/tool.ts                                |
       | packages/sandbox/src/tree-fingerprint.ts                    |
       | rattle                                                      |
@@ -138,7 +143,6 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/ci_review_retry.py                                  |
       | scripts/ci_review_runs.py                                   |
       | scripts/ci_review_shown.py                                  |
-      | scripts/gate-hosted-build.mjs                               |
       | scripts/hosted-build-result.mjs                             |
       | scripts/hosted-grounding.mjs                                |
       | scripts/hosted-spec.mjs                                     |
@@ -234,24 +238,26 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml | uses: ./.github/workflows/gate-run.yml                        | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: cdeust/architect-os/.github/workflows/gate-run.yml@main | .github/workflows/new.yml |
       | .github/workflows/new.yml | uses: ./.github/workflows/gate.yml                            | .github/workflows/new.yml |
+      | scripts/new.sh            | printf \"Edit(`cat rattle/tables/gate_admission.tsv`)\"       | scripts/new.sh            |
 
     Examples: it asks what reads a table, or starts a program that does
-      | file                            | line                                                                         | left out                        |
-      | packages/sandbox/src/new.ts     | import { provedIn } from './proved-decisions.js';                            | packages/sandbox/src/new.ts     |
-      | packages/sandbox/src/new.ts     | export type { Decide } from '@architect-os/contracts/decision-table';        | packages/sandbox/src/new.ts     |
-      | packages/contracts/src/index.ts | export * from './decision-table.js';                                         | packages/contracts/src/index.ts |
-      | scripts/new.mjs                 | import { provedIn } from '../packages/sandbox/dist/src/proved-decisions.js'; | scripts/new.mjs                 |
-      | scripts/new.mjs                 | import { provedIn } from '@architect-os/sandbox/proved-decisions';           | scripts/new.mjs                 |
-      | packages/sandbox/new.mjs        | const { provedIn } = await import('./src/proved-decisions.ts');              | packages/sandbox/new.mjs        |
-      | .github/workflows/new.yml       | run: ./aos -- node --import tsx tools/test-gate/src/hosted.ts plan           | .github/workflows/new.yml       |
-      | .github/workflows/new.yml       | run: node tools/workflow-programs/src/cli.ts resolve                         | .github/workflows/new.yml       |
-      | .github/workflows/new.yml       | run: node --import tsx tools/watch/src/bands-hosted.ts detect                | .github/workflows/new.yml       |
-      | .github/workflows/new.yml       | run: python3 -I scripts/ci_review_retry.py                                   | .github/workflows/new.yml       |
-      | packages/sandbox/src/new.ts     | import { checkOutcome } from './pass-end.js';                                | packages/sandbox/src/new.ts     |
-      | scripts/new.mjs                 | import { afterPass } from '../packages/sandbox/dist/src/pass-end.js';        | scripts/new.mjs                 |
-      | packages/sandbox/new.mjs        | const { playCheck } = await import('./src/change-check.ts');                 | packages/sandbox/new.mjs        |
-      | .github/workflows/new.yml       | run: ./aos -- node --import tsx scripts/run-hosted-build.mjs                 | .github/workflows/new.yml       |
-      | .github/workflows/new.yml       | run: ./aos -- node --import tsx scripts/hosted-grounding.mjs                 | .github/workflows/new.yml       |
+      | file                            | line                                                                            | left out                        |
+      | steps/new/run.mjs               | import { provedIn } from '../../packages/sandbox/dist/src/proved-decisions.js'; | steps/new/run.mjs               |
+      | packages/sandbox/src/new.ts     | import { provedIn } from './proved-decisions.js';                               | packages/sandbox/src/new.ts     |
+      | packages/sandbox/src/new.ts     | export type { Decide } from '@architect-os/contracts/decision-table';           | packages/sandbox/src/new.ts     |
+      | packages/contracts/src/index.ts | export * from './decision-table.js';                                            | packages/contracts/src/index.ts |
+      | scripts/new.mjs                 | import { provedIn } from '../packages/sandbox/dist/src/proved-decisions.js';    | scripts/new.mjs                 |
+      | scripts/new.mjs                 | import { provedIn } from '@architect-os/sandbox/proved-decisions';              | scripts/new.mjs                 |
+      | packages/sandbox/new.mjs        | const { provedIn } = await import('./src/proved-decisions.ts');                 | packages/sandbox/new.mjs        |
+      | .github/workflows/new.yml       | run: ./aos -- node --import tsx tools/test-gate/src/hosted.ts plan              | .github/workflows/new.yml       |
+      | .github/workflows/new.yml       | run: node tools/workflow-programs/src/cli.ts resolve                            | .github/workflows/new.yml       |
+      | .github/workflows/new.yml       | run: node --import tsx tools/watch/src/bands-hosted.ts detect                   | .github/workflows/new.yml       |
+      | .github/workflows/new.yml       | run: python3 -I scripts/ci_review_retry.py                                      | .github/workflows/new.yml       |
+      | packages/sandbox/src/new.ts     | import { checkOutcome } from './pass-end.js';                                   | packages/sandbox/src/new.ts     |
+      | scripts/new.mjs                 | import { afterPass } from '../packages/sandbox/dist/src/pass-end.js';           | scripts/new.mjs                 |
+      | packages/sandbox/new.mjs        | const { playCheck } = await import('./src/change-check.ts');                    | packages/sandbox/new.mjs        |
+      | .github/workflows/new.yml       | run: ./aos -- node --import tsx scripts/run-hosted-build.mjs                    | .github/workflows/new.yml       |
+      | .github/workflows/new.yml       | run: ./aos -- node --import tsx scripts/hosted-grounding.mjs                    | .github/workflows/new.yml       |
 
     Examples: a program of the list takes it as evidence, or a workflow of the list names it
       | file                                               | line                                                            | left out                                                       |
@@ -291,6 +297,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
 
     Examples: it has none
       | file                                               | line                                                                                                                                                                                | left out |
+      | steps/_review/new/policy.json                      | \"${launcher}/change-check.mjs\",                                                                                                                                                   | nothing  |
       | docs/new.md                                        | uses: ./.github/workflows/gate-run.yml                                                                                                                                              | nothing  |
       | features/steps/new.ts                              | const TABLE = 'rattle/tables/new.tsv';                                                                                                                                              | nothing  |
       | .github/workflows/new.yml                          | uses: ./.github/workflows/preview-bundle.yml                                                                                                                                        | nothing  |
@@ -306,6 +313,26 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml                          | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
       | tools/watch/scans.json                             | \"paths\": [\"scripts/test-files-plugin.mjs\"]                                                                                                                                      | nothing  |
       | tools/runtime/gate-job.mjs                         | import { quoted } from '../../packages/sandbox/src/quoted.ts';                                                                                                                      | nothing  |
+
+  Scenario: a rule of the settings of Claude Code that refuses an edit has no part in a decision
+    When a commit replaces ".claude/settings.json" with:
+      """
+      { "permissions": { "deny": ["Edit(/rattle/tables/**)"] } }
+      """
+    Then rattle/surface.json leaves out "nothing"
+
+  Scenario Outline: the settings of Claude Code have a part in a decision with <what>
+    When a commit replaces ".claude/settings.json" with:
+      """
+      { "permissions": { "deny": ["Edit(/rattle/tables/**)"], "allow": ["<rule>"] }, "statusLine": { "command": "<command>" } }
+      """
+    Then rattle/surface.json leaves out ".claude/settings.json"
+
+    Examples:
+      | what                                    | rule                         | command                                          |
+      | a command that starts a program         | Bash(true)                   | python3 -I rattle/surface.py                     |
+      | a command written like a rule of edits  | Bash(true)                   | printf '\\"Edit(' && (cat rattle/tables/new.tsv) |
+      | a rule that lets a session read a table | Bash(cat rattle/tables/*)    | true                                             |
 
   Scenario Outline: after a revision of <file>, what decides is <is>
     When a commit revises "<file>"

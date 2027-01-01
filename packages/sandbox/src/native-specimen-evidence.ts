@@ -3,10 +3,11 @@
  */
 import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
-import { sha256 } from './step-record.js';
+import { answeredInFull, sha256 } from './step-record.js';
 import { provedIn } from './proved-decisions.js';
 import { dockerPolicySchema } from './docker-contract.js';
 import { sbxPolicySchema } from './sbx-vm.js';
+import { cohortSchema, sameCohort, type Cohort, type VerifiedQualification } from './openai-qualification.js';
 import {
   bindingOf,
   evidenceRefusal,
@@ -18,8 +19,17 @@ import {
   type SpecimenSources,
 } from './specimen-tool.js';
 import { nativeBackendSchema, type PromptRoute, type Specimens } from './step-admission.js';
+import type { replayApproval } from './sbx-step.js';
+
+export type ReplaySources = SpecimenSources & { approvedPair?: ReturnType<typeof replayApproval> };
 
 const digest = () => z.string().regex(/^[a-f0-9]{64}$/);
+const hostContext = () =>
+  z.strictObject({
+    launcher_commit: z.string().regex(/^[0-9a-f]{40}$/),
+    host_policy_sha256: digest(),
+  });
+export type ReplayHostContext = z.infer<ReturnType<typeof hostContext>>;
 export type NativeSpecimenBackend = z.infer<typeof nativeBackendSchema>;
 const nativeReceipt = () =>
   z.strictObject({
@@ -35,6 +45,7 @@ const subscriptionEvidence = () =>
     provider: z.literal('openai'),
     billing: z.literal('subscription'),
     backend: z.enum(['sbx', 'docker']),
+    host: hostContext(),
     model: codexModelSchema,
     specimen: z.string(),
     binding_sha256: digest(),
@@ -56,21 +67,19 @@ const subscriptionEvidence = () =>
     commands: z.record(z.string(), z.strictObject({ exitCode: z.int().nullable(), stopped: z.boolean() })),
     changed: z.array(z.string()).nullable(),
   });
-// Each direct replay is one turn. A subscription thread, an unmetered response or an
-// additional turn cannot establish that the independently funded API route worked.
+// A subscription thread cannot establish that the independently funded API route worked.
 const evidenceSchema = () => {
   const local = subscriptionEvidence();
-  const direct = local.extend({
+  const direct = local.omit({ host: true }).extend({
     backend: z.literal('responses'),
     billing: z.literal('api-grant'),
-    // The complete session ID must fit the Step record, including the provider prefix.
+    cohort: cohortSchema(),
+    // The complete ID of the last answer must fit the Step record, including the provider prefix.
     sessionId: z
       .string()
       .max(200)
-      .regex(/^resp_[a-zA-Z0-9_-]+$/),
-    receipts: z.tuple([
-      nativeReceipt().extend({ inputTokens: z.int().positive(), outputTokens: z.int().positive() }),
-    ]),
+      .regex(/^resp_[a-zA-Z0-9_-]+$/)
+      .optional(),
   });
   return z.union([local, direct]);
 };
@@ -87,12 +96,22 @@ const sbxFiles = ['sbx/isolation.json', 'sbx/codex-guest.py'];
 const hostFiles = [
   'src/native-specimens.ts',
   'src/native-specimen-evidence.ts',
+  'src/native-specimen-slots.ts',
   'src/specimen-tool.ts',
   'src/sbx-builder.ts',
+  'src/frames.ts',
   'src/sbx-step.ts',
+  'src/host-settings.ts',
+  'src/codex-client.ts',
   'src/sbx-account.ts',
   'src/sbx-keychain.ts',
+  'src/host-lock.ts',
+  'src/operator-end.ts',
+  'src/own-group.ts',
+  'src/replay-ledger.ts',
+  'src/private-publication.ts',
   'src/responses-proxy.ts',
+  'src/model-call.ts',
   'src/responses-http.ts',
   'src/review-verdict.ts',
   'src/step-tool.ts',
@@ -102,8 +121,10 @@ const dockerHost = ['src/docker-contract.ts', 'src/docker-runtime.ts', 'src/dock
 const sbxHost = ['src/sbx-vm.ts'];
 const table = 'repository/rattle/tables/planning_route.tsv';
 const responsesFiles = () => [
+  'repository/.github/workflows/openai-qualification.yml',
   'repository/scripts/openai-host.mjs',
   'repository/scripts/openai-agent.mjs',
+  'repository/scripts/openai-retry.mjs',
   'repository/scripts/openai-wif.mjs',
   'repository/scripts/qualify-openai.mjs',
   'repository/scripts/hosted-launcher.mjs',
@@ -111,14 +132,23 @@ const responsesFiles = () => [
   'spec.json',
   'src/native-specimens.ts',
   'src/native-specimen-evidence.ts',
+  'src/native-specimen-slots.ts',
+  'src/openai-qualification.ts',
   'src/specimen-tool.ts',
+  'src/responses-agent.ts',
+  'src/responses-conversation.ts',
   'src/responses-text.ts',
   'src/responses-proxy.ts',
+  'src/model-call.ts',
+  'src/tool-session.ts',
+  'src/tool-guest.ts',
+  'src/tool-guest-main.mjs',
+  'src/frames.ts',
+  'src/srt-runner.ts',
+  'src/profile.ts',
+  'src/session-shell.ts',
   'src/state-journal.ts',
-  'src/docker-worktree.ts',
-  'src/sbx-builder.ts',
   'src/step-record.ts',
-  'src/tree-fingerprint.ts',
   'src/review-verdict.ts',
   'src/step-tool.ts',
   'src/proved-decisions.ts',
@@ -200,26 +230,42 @@ export function nativeSpecimenBinding(
     archiveSha512: pin?.archiveSha512,
   };
 }
-/** Fixed slots are creation-only under the existing append-only evidence directory. No failed attempt may be skipped. */
+/** Creation-only slots. A fresh Responses dispatch owns a separate sequence starting at one. */
 export const nativeSpecimenFile = (
   specimen: string,
   model: string,
   backend: NativeSpecimenBackend,
   binding: string,
   attempt: number,
-) => `native-${specimen}-${model}-${backend}-${binding}-${attempt}.json`;
+  runId?: number,
+  approval?: string,
+) => {
+  if (backend === 'responses' && runId === undefined) throw Error('ADMIT_SPECIMENS_NOT_HELD');
+  const scope =
+    backend === 'responses'
+      ? binding + '-' + runId
+      : sha256(JSON.stringify([binding, digest().parse(approval)]));
+  return `native-${specimen}-${model}-${backend}-${scope}-${attempt}.json`;
+};
 
-type ReplayRoute = Omit<PromptRoute, 'role'>;
-type Seen = { runs: Set<string>; sessions: Set<string | undefined> };
+export type ReplayRoute = Omit<PromptRoute, 'role'>;
+type Seen = {
+  runs: Set<string>;
+  sessions: Set<string | undefined>;
+  qualification?: VerifiedQualification;
+  witness?: (context: ReplayHostContext, file: string, run: string, raw: string) => boolean;
+};
 
-function verifiedNativeSlots(
+/** Reads slots one to `count` of a series, each held by the host oracle, or refuses. */
+export function verifiedNativeSlots(
   specimen: Specimen,
   inputs: SpecimenInputs,
-  sources: SpecimenSources,
+  sources: ReplaySources,
   route: ReplayRoute,
   backend: NativeSpecimenBackend,
   count: number,
   seen?: Seen,
+  recording?: Cohort,
 ) {
   const refused = () => Error('ADMIT_SPECIMENS_NOT_HELD');
   if (route.provider !== 'openai' || route.tool !== specimen.tool || route.rubric_sha256 !== undefined)
@@ -227,10 +273,26 @@ function verifiedNativeSlots(
   const expected = specimenCase(specimen, inputs);
   const bound = nativeSpecimenBinding(specimen, inputs, sources.readLauncher, route.model, backend);
   if (bound.prompt_sha256 !== route.prompt_sha256) throw refused();
-  const { runs, sessions } = seen ?? { runs: new Set<string>(), sessions: new Set<string | undefined>() };
+  const pair = sources.approvedPair;
+  if (
+    backend !== 'responses' &&
+    (!pair || route.model !== (specimen.tool === 'code.json' ? pair.build : pair.review))
+  )
+    throw refused();
+  const history: Seen = seen ?? { runs: new Set<string>(), sessions: new Set<string | undefined>() };
+  const { runs, sessions } = history;
   const hashes: string[] = [];
+  let context: ReplayHostContext | undefined;
   for (let attempt = 1; attempt <= count; attempt++) {
-    const file = nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, attempt);
+    const file = nativeSpecimenFile(
+      specimen.id,
+      route.model,
+      backend,
+      bound.binding_sha256,
+      attempt,
+      recording?.run_id ?? seen?.qualification?.runId,
+      pair?.host_policy_sha256,
+    );
     const raw = sources.readEvidence(file);
     if (raw === undefined || evidenceRefusal(raw) !== undefined) throw refused();
     let e: NativeSpecimenEvidence, structuredOutput: unknown;
@@ -248,15 +310,37 @@ function verifiedNativeSlots(
       e.attempt === attempt &&
       e.client.version === bound.client.version &&
       e.client.sha256 === bound.client.sha256;
-    const receipts = e.receipts.every(
-      (receipt, i) =>
-        receipt.model === route.model && receipt.request === i + 1 && receipt.terminal === 'completed',
-    );
+    const receipts =
+      e.receipts.every((receipt, i) => receipt.model === route.model && receipt.request === i + 1) &&
+      answeredInFull(e.receipts) &&
+      // Only the host of the API sends a cut request again.
+      (e.backend === 'responses' || e.receipts.every(({ terminal }) => terminal === 'completed'));
+    let provenance = true;
+    if (e.backend !== 'responses') {
+      context ??= e.host;
+      provenance =
+        context.launcher_commit === e.host.launcher_commit &&
+        context.host_policy_sha256 === e.host.host_policy_sha256 &&
+        (!history.witness || history.witness(context, file, e.run, raw));
+    }
     const role =
       specimen.tool === 'review.json'
         ? Boolean(e.sessionId) && e.changed === null && Object.keys(e.commands).length === 0
-        : e.changed !== null && (e.backend === 'responses' || e.sessionId === undefined);
+        : e.changed !== null && (e.backend === 'responses') === (e.sessionId !== undefined);
     const distinct = !runs.has(e.run) && (e.sessionId === undefined || !sessions.has(e.sessionId));
+    // The producer can check the prefix of its own job before paying for the next turn. Admission
+    // never supplies a recording identity. It requires the complete, successful GitHub artifact.
+    const cohort =
+      e.backend !== 'responses' ||
+      (recording
+        ? sameCohort(e.cohort, recording)
+        : seen?.qualification?.holds(
+            sources,
+            bound.client.sha256,
+            e.cohort,
+            specimen.id + ':' + attempt,
+            raw,
+          ) === true);
     const result = observe(
       specimen,
       { exitCode: e.exitCode, stopped: e.stopped, completed: e.completed, structuredOutput },
@@ -267,83 +351,59 @@ function verifiedNativeSlots(
     const terminal = result.completed;
     const oracle = JSON.stringify(result.observed) === JSON.stringify(expected.expected);
     if (
-      provedIn('planning_route')('native_replay', { binding, terminal, receipts, role, distinct, oracle }) !==
-      'held'
+      provedIn('planning_route')('native_replay', {
+        binding,
+        terminal,
+        receipts,
+        role,
+        distinct,
+        oracle,
+        cohort,
+        provenance,
+      }) !== 'held'
     )
       throw refused();
     runs.add(e.run);
     sessions.add(e.sessionId);
     hashes.push(sha256(raw));
   }
-  return { expected, bound, hashes, runs };
-}
-
-/** A producer checks every slot before it reports held. Only admission assigns the Step role. */
-export function requireNativeSpecimenReplays(
-  specimen: Specimen,
-  inputs: SpecimenInputs,
-  sources: SpecimenSources,
-  route: ReplayRoute,
-  backend: NativeSpecimenBackend,
-  seen?: Seen,
-) {
-  return verifiedNativeSlots(specimen, inputs, sources, route, backend, specimen.threshold.replays, seen);
+  return { expected, bound, hashes, runs, context };
 }
 
 export function verifyNativeSpecimen(
   specimen: Specimen,
   inputs: SpecimenInputs,
-  sources: SpecimenSources,
+  sources: ReplaySources,
   route: PromptRoute,
   backend: NativeSpecimenBackend,
   seen?: Seen,
 ): Specimens[number] {
-  const { expected, bound, hashes } = requireNativeSpecimenReplays(
+  const { expected, bound, hashes, context } = verifiedNativeSlots(
     specimen,
     inputs,
     sources,
     route,
     backend,
+    specimen.threshold.replays,
     seen,
   );
   return {
     role: route.role,
     model: { provider: 'openai', model: route.model },
     native_backend: backend,
+    ...(context ? { host_policy_sha256: context.host_policy_sha256 } : {}),
     ...(backend === 'responses' ? { native_client_sha256: bound.client.sha256 } : {}),
     prompt_sha256: bound.prompt_sha256,
-    oracle_sha256: sha256(JSON.stringify({ binding: bound.binding_sha256, evidence: hashes })),
+    oracle_sha256: sha256(
+      JSON.stringify({
+        binding: bound.binding_sha256,
+        evidence: hashes,
+        qualification: seen?.qualification?.digest,
+        approval: context?.host_policy_sha256,
+      }),
+    ),
     cases_sha256: sha256(JSON.stringify([expected])),
     results: [{ ...expected, observed: expected.expected }],
-  };
-}
-
-/** Only the producer sees the next slot. A failed earlier slot or a hole refuses before another model call. */
-export function nextNativeSpecimenAttempt(
-  specimen: Specimen,
-  inputs: SpecimenInputs,
-  sources: SpecimenSources,
-  route: ReplayRoute,
-  backend: NativeSpecimenBackend,
-) {
-  const bound = nativeSpecimenBinding(specimen, inputs, sources.readLauncher, route.model, backend);
-  let count = 0,
-    gap = false;
-  for (let i = 1; i <= specimen.threshold.replays; i++) {
-    const present =
-      sources.readEvidence(nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, i)) !==
-      undefined;
-    if (!present) gap = true;
-    else if (gap) throw Error('NATIVE_SPECIMEN_SLOT_GAP');
-    else count++;
-  }
-  const { runs } = verifiedNativeSlots(specimen, inputs, sources, route, backend, count);
-  if (count === specimen.threshold.replays) throw Error('NATIVE_SPECIMEN_ALREADY_HELD');
-  return {
-    attempt: count + 1,
-    runs,
-    bound,
-    filename: nativeSpecimenFile(specimen.id, route.model, backend, bound.binding_sha256, count + 1),
   };
 }
 

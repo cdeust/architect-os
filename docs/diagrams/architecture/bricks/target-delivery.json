@@ -3,7 +3,7 @@
   "slot": 8,
   "title": "Delivery to any target, from a fork",
   "status": "next",
-  "text": "A pull request on the target repository, a fork as its head when the operator cannot push there, a time bound on git and the forge client, and one delivery of a step at a time.",
+  "text": "A pull request on the target repository, a fork as its head when the operator cannot push there, one delivery of a step at a time, and a proof on GitHub that a delivered body ends no issue.",
   "practice": {
     "name": "CI/CD",
     "pages": "p. 44-46"
@@ -11,6 +11,7 @@
   "roadmap": [
     "A pull request on the target repository",
     "A fork as the head of the pull request",
-    "A bound on the delivery's programs, a lease on its step"
+    "A lease on the step of a delivery",
+    "The closing proof of a delivered body"
   ]
 }

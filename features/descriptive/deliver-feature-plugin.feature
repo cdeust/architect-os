@@ -39,7 +39,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When the operator requests the OpenAI subscription with a private preset
     Then the deliver tool exits with code 0
     And the launcher receives the exact OpenAI account, preset, intent and current producer pin
-    And the generated policy JSON uses build model "gpt-6.2-astra" and review model "gpt-6.2-sol"
+    And the generated policy JSON uses build model "gpt-6.3-astra" and review model "gpt-6.2-sol"
 
   Scenario Outline: a provider or grounding choice cannot be ignored or replaced
     Given a stubbed Architect OS deliver workspace
@@ -60,6 +60,9 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | request       | --provider anthropic --provider anthropic --feature Widget                            | duplicate option: --provider                  |
       | request       | --prd-context bug --prd-context feature --feature Widget                              | duplicate option: --prd-context               |
       | request       | --draft --feature Widget                                                              | unexpected option for request: --draft        |
+      | request       | --feature Widget --quota 0                                                            | --quota must be a positive integer.           |
+      | request       | --feature Widget --build-limit none                                                   | --build-limit must be a positive integer.     |
+      | request       | --feature Widget --review-limit 1.5                                                   | --review-limit must be a positive integer.    |
       | plan-start    | --codebase /codebase                                                                  | unexpected option for plan-start: --codebase  |
       | plan-resume   | --provider openai                                                                     | unexpected option for plan-resume: --provider |
       | plan-grounded | --codebase /codebase --policy /policy --answer /answer                                | unexpected option for plan-grounded: --answer |
@@ -86,6 +89,22 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | --until ci --draft | --draft cannot be combined with --until.  |
       | --draFt true       | unexpected option for deliver: --draFt    |
       | --provider openai  | unexpected option for deliver: --provider |
+
+  # source: packages/contracts/src/steps.ts, `StepNameSchema`
+  Scenario Outline: a name that no Step can have is refused before the launcher is asked: <command> <name>
+    Given a stubbed Architect OS deliver workspace
+    When the delivery adapter takes "<command>" for the Step "<name>"
+    Then the deliver tool exits with code 2 and stderr containing "Step name must match ^[a-z][a-z0-9-]*$."
+    And the delivery adapter called no launcher
+
+    Examples:
+      | command | name        |
+      | request | 1-widget    |
+      | request | add-widget/ |
+      | request |             |
+      | deliver | 1-widget    |
+      | deliver | add-widget/ |
+      | deliver |             |
 
   Scenario: delivering a draft passes an explicit --draft to the trusted launcher
     Given a stubbed Architect OS deliver workspace
@@ -128,7 +147,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When architect-os-deliver runs "request" with default models
     Then the deliver tool exits with code 0
     And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
-    And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
+    And the generated policy JSON uses build model "claude-sonnet-5-6" and review model "claude-opus-5-6"
 
   Scenario: explicit operator settings reach the sole host feature preparation entry
     Given a stubbed Architect OS deliver workspace
@@ -141,7 +160,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     When the operator passes "request" the Spec pins "--spec-revision 2ef5006e3575d58d1e522b448583ac000561327d"
     Then the deliver tool exits with code 0
     And the generated request JSON matches the default Anthropic planning models and pinned bundle SHA-256
-    And the generated policy JSON uses build model "claude-sonnet-5-5" and review model "claude-opus-5-5"
+    And the generated policy JSON uses build model "claude-sonnet-5-6" and review model "claude-opus-5-6"
 
   Scenario Outline: a Spec revision cannot be inferred, combined or selected again after request
     Given a stubbed Architect OS deliver workspace

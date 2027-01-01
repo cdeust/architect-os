@@ -6,7 +6,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
     Then the standalone code entry writes only its required Step diagnostic
     And the standalone code entry writes only its required Step diagnostic
 
-  Scenario: The native Step host releases its admitted launcher
+  Scenario: The native Step host binds both roles to the approved Docker policy and releases its launcher
     Then an isolated Step host binds its fixture receipt and releases the snapshot
 
   Rule: refusals come before any session, with exit code 2 and one line on stderr
@@ -1620,6 +1620,9 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
         | interrupted second        |
         | docker sessions           |
         | responses sessions        |
+        | responses cut and resent  |
+        | responses cut at the end  |
+        | docker cut and resent     |
         | native reviewer only      |
         | wrong model               |
         | invalid verdict           |
@@ -1654,7 +1657,7 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And the step dependencies locate "../outside.txt" as "undefined"
       And the step dependencies locate "SRC/A.TS" as "src/a.ts" where the disk does not tell the case, else as undefined
 
-  Rule: the host keeps no credential and nothing above 1 MiB in the state of a step, and loses nothing it refuses
+  Rule: the host keeps no credential in the state of a step, and loses nothing it refuses
 
     Scenario Outline: an input of the step that holds <shape> is refused before any session
       Given a step folder
@@ -1702,16 +1705,13 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
       And nothing was published under steps/
       And the stream file "build.report.md.refused" holds an Anthropic API key
 
-    Scenario: a build report above 1 MiB is not kept: the step stops in 2, publishes nothing, and the report stays in the streams
+    Scenario: a build report above 1 MiB is kept whole
       Given a step folder
       And the step folder holds a step.json with a build and the reviews "quality=claude-opus-5-5"
       And the build session writes the fixture "build-exact.jsonl" with its report replaced by 1048577 bytes of "a"
       When I run the step with the arguments "<folder>"
-      Then the step exits with 2
-      And the step stderr is "architect-os step: StepStoreError: STEP_ARTIFACT_TOO_LARGE: build.report.md : 1048577 octets, au plus 1048576"
-      And the sessions started were "code.json"
-      And nothing was published under steps/
-      And the stream file "build.report.md.refused" holds 1048577 bytes of "a"
+      Then no stream file of the step ends in .refused
+      And the step file "build.report.md" holds 1048577 bytes of "a" and nothing else
 
     Scenario: a check whose output holds a token is not kept: the step stops in 2 before any review, and the output stays in the streams
       Given a step folder

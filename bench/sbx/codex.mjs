@@ -1,11 +1,11 @@
-// Run from this repository with ./aos -- node bench/sbx/codex.mjs <0.170.0-linux-arm64.tgz>.
-// The Linux tarball is @openai/codex@0.170.0-linux-arm64 from the npm registry.
+// Run from this repository with ./aos -- node bench/sbx/codex.mjs <codex-linux-arm64.tgz>.
+// The Linux tarball is the @openai/codex release that codex-client.mjs pins, from the npm registry.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { requireAdmittedRun } from '../../packages/sandbox/src/runtime-context.ts';
-import { codexGuest, installCodex, verifyArchive } from './codex-client.mjs';
+import { clientVersion, codexGuest, installCodex, verifyArchive } from './codex-client.mjs';
 import { withOfflineSbx } from './runtime.mjs';
 import { createWitness, readWitness } from './witness.mjs';
 
@@ -35,7 +35,7 @@ async function run(archive) {
       const result = await exec(codexGuest('probe'), { user: '65534:65534', cwd: workspace });
       if (result.code !== 0) throw new Error('Codex fixture failed');
       const receipt = JSON.parse(result.stdout);
-      assert.equal(receipt.client_version, 'codex-cli 0.170.0');
+      assert.equal(receipt.client_version, clientVersion);
       assert.equal(receipt.requests, 2);
       assert.equal(receipt.tool_reply, true);
       assert.equal(receipt.rejected_request, false);
@@ -49,5 +49,5 @@ async function run(archive) {
 }
 
 requireAdmittedRun();
-if (process.argv.length !== 3) throw new Error('usage: sbx-codex.mjs <codex-0.170.0-linux-arm64.tgz>');
+if (process.argv.length !== 3) throw new Error('usage: sbx-codex.mjs <codex-linux-arm64.tgz>');
 console.log(JSON.stringify(await run(resolve(process.argv[2]))));

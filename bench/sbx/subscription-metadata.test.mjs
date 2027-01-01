@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
+import { model } from './text-response.mjs';
 import {
   createSubscriptionControls,
   subscriptionMetadata,
@@ -8,7 +9,6 @@ import {
 } from './subscription-metadata.mjs';
 
 const type = 'response.metadata';
-const model = 'gpt-6.2-astra';
 const id = 'resp_fixture';
 const classify = (extra) => subscriptionMetadata({ type, ...extra }, id, model);
 

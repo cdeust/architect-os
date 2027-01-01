@@ -14,6 +14,7 @@ interface Answer {
   exit?: number;
   signal?: boolean;
   stdout?: string;
+  stderr?: string;
   then?: Record<string, Answer>;
 }
 
@@ -41,17 +42,18 @@ export interface GhForgeFixture extends ForgeFixture {
 const keys: Record<string, (subject: string) => string> = {
   repo: () => `repos/${REPO}`,
   identity: () => 'graphql -f query=query { viewer { login } }',
-  runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=100`,
-  jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=100`,
+  runs: (hash) => `repos/${REPO}/actions/runs?head_sha=${hash}&per_page=30`,
+  jobs: (id) => `repos/${REPO}/actions/runs/${id}/jobs?per_page=30`,
   run: (id) => `repos/${REPO}/actions/runs/${id}`,
   attempt: (subject) => {
     const [run, attempt] = subject.split('/');
-    return `--paginate --slurp repos/${REPO}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`;
+    return `--paginate --slurp repos/${REPO}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=30`;
   },
+  annotations: (job) => `repos/${REPO}/check-runs/${job}/annotations?per_page=30`,
   rerun: (id) => `--method POST repos/${REPO}/actions/runs/${id}/rerun-failed-jobs`,
   refs: (branch) => `repos/${REPO}/git/matching-refs/heads/${branch}`,
   pulls: (head) =>
-    `repos/${REPO}/pulls?head=${encodeURIComponent(`${REPO.split('/')[0]}:${head}`)}&base=${DESTINATION}&state=open&per_page=100`,
+    `repos/${REPO}/pulls?head=${encodeURIComponent(`${REPO.split('/')[0]}:${head}`)}&base=${DESTINATION}&state=open&per_page=30`,
   open: () => `--method POST repos/${REPO}/pulls`,
 };
 
@@ -78,6 +80,12 @@ export const pullText = (number: number, head: string, sha: string, draft = fals
   user: { login: author },
 });
 
+/** The annotations of job 162191646971 of cdeust/architect-os, 29 December 2026: two, the first says it. */
+export const NO_MACHINE = JSON.stringify([
+  { message: 'The job was not acquired by Runner of type hosted even after multiple attempts' },
+  { message: 'Due to capacity constraints' },
+]);
+
 const jobText = (job: CiJob) => ({
   name: job.name,
   conclusion: job.conclusion === 'other' ? 'timed_out' : job.conclusion,
@@ -93,7 +101,7 @@ const jobText = (job: CiJob) => ({
  */
 export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture {
   const file = join(temporaryDirectory(world), 'answers.json');
-  const planned: Record<string, Answer> = {
+  let planned: Record<string, Answer> = {
     [`repos/${REPO}`]: { stdout: JSON.stringify({ full_name: REPO }) },
     [`repos/${REPO}/actions/runs`]: { stdout: JSON.stringify({ workflow_runs: [] }) },
     // The account the forge answers for: the author of the pull requests the double opens.
@@ -119,7 +127,11 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
   const environments = (): string[] =>
     existsSync(`${file}.env`) ? readFileSync(`${file}.env`, 'utf8').split('\n').slice(0, -1) : [];
   const answers: GhForgeFixture['answers'] = (kind, subject, answer) => {
-    planned[keyOf(kind, subject)] = answer;
+    // What the client changed since (`then`) is what the forge holds now: a new answer adds to it.
+    planned = {
+      ...(JSON.parse(readFileSync(file, 'utf8')) as typeof planned),
+      [keyOf(kind, subject)]: answer,
+    };
     write();
   };
   return {
@@ -130,11 +142,20 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
     asked,
     environments,
     hasRun(hash: string, run: CiRun) {
+      run.jobs.forEach((job, i) => {
+        if (job.conclusion === 'cancelled' && !job.hadRunner)
+          answers('annotations', String(i + 1), { stdout: job.noMachine ? NO_MACHINE : '[]' });
+      });
       const key = keyOf('runs', hash);
       answers('runs', hash, {
         stdout: runsText(workflow, hash, run.id, run.completed ? 'completed' : 'in_progress'),
       });
-      answers('jobs', String(run.id), { stdout: JSON.stringify({ jobs: run.jobs.map(jobText) }) });
+      answers('jobs', String(run.id), {
+        stdout: JSON.stringify({
+          total_count: run.jobs.length,
+          jobs: run.jobs.map((job, i) => ({ ...jobText(job), id: i + 1 })),
+        }),
+      });
       answers('run', String(run.id), {
         stdout: JSON.stringify({
           id: run.id,
@@ -153,7 +174,7 @@ export function ghForge(world: DeliverWorld, workflow = 'gate'): GhForgeFixture 
         stdout: '{}',
         then: {
           [key]: { stdout: runsText(workflow, hash, run.id, 'in_progress') },
-          [keyOf('jobs', String(run.id))]: { stdout: JSON.stringify({ jobs: [] }) },
+          [keyOf('jobs', String(run.id))]: { stdout: JSON.stringify({ total_count: 0, jobs: [] }) },
         },
       });
     },

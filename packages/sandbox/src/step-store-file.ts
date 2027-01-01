@@ -18,7 +18,7 @@ import {
   type StepRecorder,
   type StepStore,
 } from './step-store.js';
-import { reserveStepOutputs, type StepOutputs } from './step-outputs.js';
+import { diskName, reserveStepOutputs, type StepOutputs } from './step-outputs.js';
 
 /** Le fichier des événements, dans le répertoire de l'étape : aucun nom d'artefact ne finit en `.jsonl`. */
 export const EVENTS_FILE = 'events.jsonl';
@@ -68,7 +68,11 @@ class FileStepRecorder implements StepRecorder {
 
   record(kind: StepArtifactKind, name: string | undefined, text: string): void {
     checkArtifact(kind, name, text);
-    writeFileSync(join(this.directory, artifactFile(kind, name)), text, { flag: 'wx', mode: 0o600 });
+    writeFileSync(this.path(kind, name), text, { flag: 'wx', mode: 0o600 });
+  }
+
+  private path(kind: StepArtifactKind, name: string | undefined): string {
+    return join(this.directory, diskName(artifactFile(kind, name)));
   }
 
   appendEvent(event: StepEvent): void {
@@ -88,7 +92,7 @@ class FileStepRecorder implements StepRecorder {
   }
 
   read(kind: StepArtifactKind, name: string | undefined): string | undefined {
-    return readIfPresent(join(this.directory, artifactFile(kind, name)));
+    return readIfPresent(this.path(kind, name));
   }
 
   events(): RecordedStepEvent[] {

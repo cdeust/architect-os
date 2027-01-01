@@ -284,10 +284,13 @@ async function until(done: () => Promise<boolean> | boolean, what: string): Prom
 /** The records data holds, all tasks; none when data is gone. */
 async function stored(world: ArchitectWorld): Promise<number> {
   const response = await must(scene(world).data, 'data')
-    .callTool({ name: 'usage.aggregate', arguments: { limit: 1000 } })
+    .callTool({ name: 'usage.aggregate', arguments: {} })
     .catch(() => undefined);
-  const text = (response?.content as { text?: string }[] | undefined)?.[0]?.text ?? '[]';
-  return (JSON.parse(text) as { requests: number }[]).reduce((sum, row) => sum + row.requests, 0);
+  const text = (response?.content as { text?: string }[] | undefined)?.[0]?.text ?? '{"items":[]}';
+  return (JSON.parse(text) as { items: { requests: number }[] }).items.reduce(
+    (sum, row) => sum + row.requests,
+    0,
+  );
 }
 
 When('the worker of {string} posts to the broker, which answers 200', async function (token: string) {
@@ -350,7 +353,7 @@ Then('data sums for {string}:', async function (task: string, expected: string) 
   let rows: unknown;
   await until(async () => {
     const response = await data.callTool({ name: 'usage.aggregate', arguments: { task } });
-    rows = JSON.parse((response.content as { text: string }[])[0]?.text ?? '[]');
+    rows = (JSON.parse((response.content as { text: string }[])[0]!.text) as { items: unknown }).items;
     try {
       assertMatches(rows, JSON.parse(expected));
       return true;

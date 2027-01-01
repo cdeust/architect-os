@@ -3,9 +3,9 @@ import { createReadStream } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const archiveSha512 =
-  'mJLm5eia/GcukCrRfVEnYVD5dOXGE7cmpd9dJ/ixkSiKifzDAPaGq83ZEmwVhk3PxbdTPUSLRpnXZQKbNS5HoA==';
-export const clientSha256 = '6a95492ca9d85ee76bd9fc5a4d8f72dd98a6130d1bb409bcfc50e61573106616';
-export const clientVersion = 'codex-cli 0.170.0';
+  '8biBqj5XLrjfB1PKB5/WlZjKUGhQ8koRBVi5CIRwg97ZXlcd039vizJ3gOfr/3z/0sUaI+9Rx8GVEtS+fsQ5sA==';
+export const clientSha256 = 'd18547f82cd1c96d6610efd397cf313a64da3803bc2ee037fe20002ff65d624e';
+export const clientVersion = 'codex-cli 0.180.0';
 const guestPath = '/tmp/aos-b0-codex-guest.py';
 
 export async function verifyArchive(archive) {

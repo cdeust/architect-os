@@ -443,9 +443,13 @@ Then(
 Then('the check reports {string} for the other specimens', function (state: string) {
   const changed = stored<string>(this, 'changedSpecimen');
   const others = reported(scripted(this)).filter(({ specimen }) => specimen !== changed);
-  assert.equal(others.length, parsedSpecimens().specimens.length - 1);
-  for (const other of others)
-    assert.equal(other.state, RETIRED.includes(other.specimen) ? 'retired' : state, other.specimen);
+  assert.deepEqual(
+    [...new Set(others.map(({ specimen }) => specimen))],
+    parsedSpecimens()
+      .specimens.map(({ id }) => id)
+      .filter((id) => id !== changed),
+  );
+  for (const other of others) assert.equal(other.state, leftOut(other) ? 'retired' : state, other.specimen);
 });
 
 const CHANGES: Record<string, (s: Scripted) => void> = {
@@ -490,6 +494,12 @@ When(/^I check the committed specimens with (.+)$/, async function (this: Sandbo
 const review = (f: Record<string, any>) => f['specimens'][0];
 const fresh = (f: Record<string, any>) => f['specimens'][3];
 const SPECIMEN_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
+  'two former models': (f) => (review(f)['formerModels'] = ['claude-a-1', 'claude-b-1']),
+  'no former model': (f) => delete review(f)['formerModels'],
+  'an empty list of former models': (f) => (review(f)['formerModels'] = []),
+  'a former model named twice': (f) => (review(f)['formerModels'] = ['claude-a-1', 'claude-a-1']),
+  'a former model that is still a model': (f) => (review(f)['formerModels'] = [...review(f)['models']]),
+  'a former model in capitals': (f) => (review(f)['formerModels'] = ['Claude-A']),
   'a limit of 1 second': (f) => (review(f)['limitSeconds'] = 1),
   'an effort of low': (f) => (review(f)['effort'] = 'low'),
   'an effort of xhigh': (f) => (review(f)['effort'] = 'xhigh'),
@@ -640,7 +650,7 @@ const BINDING: Binding = {
 
 const replayed = (overrides: Record<string, unknown> = {}): Record<string, any> => ({
   specimen: 'review-anchor',
-  model: 'claude-opus-5-5',
+  model: 'claude-opus-5-6',
   binding: { ...BINDING },
   state: 'replayed',
   replayedAt: DATE,
@@ -762,7 +772,7 @@ const OTHER: Record<string, Partial<Binding>> = {
 const KINDS: Record<string, () => Record<string, any>> = {
   owed: () => ({
     specimen: 'review-anchor',
-    model: 'claude-opus-5-5',
+    model: 'claude-opus-5-6',
     binding: { ...BINDING },
     state: 'owed',
   }),
@@ -790,7 +800,7 @@ function record(token: string): SpecimenRecord {
   const value = KINDS[kind]!();
   if (run !== undefined) value['run'] = run;
   for (const change of changes?.split('+') ?? []) {
-    if (change === 'other-model') value['model'] = 'claude-sonnet-5-5';
+    if (change === 'other-model') value['model'] = 'claude-sonnet-5-6';
     else if (change === 'other-specimen') value['specimen'] = 'scout-anchor';
     else Object.assign(value['binding'], OTHER[change]);
   }
@@ -812,9 +822,25 @@ Then('the state is {string} with {string}', function (state: string, detail: str
   const { specimen, model } = status;
   assert.deepEqual(
     { specimen, model, state: status.state, detail: status.detail },
-    { specimen: 'review-anchor', model: 'claude-opus-5-5', state, detail },
+    { specimen: 'review-anchor', model: 'claude-opus-5-6', state, detail },
   );
 });
+
+When('I take the state of the specimen on a former model whose three replays hold', function () {
+  const former = 'claude-former-1';
+  const specimen = { ...stored<Specimen>(this, 'specimen'), formerModels: [former] };
+  const records = [0, 1, 2].map(() => ({ ...record('held'), model: former }));
+  this.state['former'] = [former, 'claude-opus-5-6'].map(
+    (model) => stateOf(specimen, model, BINDING, records, () => true).state,
+  );
+});
+
+Then(
+  'that former model is {string} and the model that replaced it {string}',
+  function (a: string, b: string) {
+    assert.deepEqual(this.state['former'], [a, b]);
+  },
+);
 
 Then('the records of other bindings are {string}', function (others: string) {
   assert.deepEqual(stored<{ others: string[] }>(this, 'status').others, list(others));
@@ -1118,11 +1144,11 @@ Given('the committed specimens, held on the ledger of the scenario', function ()
  * Its evidence is written field by field here and its line is the one the host derives from it (`recordFromEvidence`).
  */
 Given(
-  /^the ledger of the scenario also holds a replay of "([^"]+)" on another prompt, not held, (with its evidence|without its evidence|its cost forged)$/,
-  function (this: SandboxWorld, id: string, form: string) {
+  /^the ledger of the scenario also holds a replay of "([^"]+)" on (another prompt|its former model), not held, (with its evidence|without its evidence|its cost forged)$/,
+  function (this: SandboxWorld, id: string, on: string, form: string) {
     const s = scripted(this);
     const specimen = committedSpecimen(id);
-    const model = specimen.models[0]!;
+    const model = (on === 'its former model' ? specimen.formerModels! : specimen.models)[0]!;
     const evidence = {
       specimen: id,
       model,
@@ -1242,7 +1268,7 @@ Given('the specimen workspace holds the changed read-cited.ts', function () {
 });
 
 Given('the specimen session returns one fresh input on read-cited.ts', function () {
-  scripted(this).session = stream(freshOutput(READ_CITED), 0.5, 99_000, 'claude-sonnet-5-5');
+  scripted(this).session = stream(freshOutput(READ_CITED), 0.5, 99_000, 'claude-sonnet-5-6');
 });
 
 const FRESH_OUTPUTS: Record<string, unknown> = {
@@ -1281,7 +1307,7 @@ Given('the specimen session returns the facts of the line that holds both segmen
     open: string[];
   };
   output.facts.push({ file: 'missing.ts', line: 1, quote: 'x', note: '' });
-  scripted(this).session = stream(output, 0.5, 99_000, 'claude-sonnet-5-5');
+  scripted(this).session = stream(output, 0.5, 99_000, 'claude-sonnet-5-6');
 });
 
 Then(
@@ -1662,7 +1688,7 @@ Given('the build specimen has no command and its own admission', function () {
 
 Then('the build replay evidence contains no commands or checks, and no checker ran', function () {
   const s = scripted(this);
-  const evidence = JSON.parse(s.evidence.get('rScene1.build-anchor.claude-sonnet-5-5.json')!);
+  const evidence = JSON.parse(s.evidence.get('rScene1.build-anchor.claude-sonnet-5-6.json')!);
   assert.deepEqual(evidence.commands, {});
   assert.deepEqual(evidence.checks, []);
   assert.deepEqual(s.checks, []);
@@ -1671,7 +1697,7 @@ Then('the build replay evidence contains no commands or checks, and no checker r
 Given('the build session writes {string} with {string}', function (file: string, text: string) {
   const s = scripted(this);
   s.builds[file] = text;
-  s.session = stream(undefined, 0.25, 30_000, 'claude-sonnet-5-5');
+  s.session = stream(undefined, 0.25, 30_000, 'claude-sonnet-5-6');
 });
 
 Then(
@@ -1905,7 +1931,7 @@ Then(
 // ---------------------------------------------------------------------------------------------------------------
 // The evidence of a replay.
 
-const HELD_REVIEW = 'rHeld02.review-anchor.claude-opus-5-5.json';
+const HELD_REVIEW = 'rHeld02.review-anchor.claude-opus-5-6.json';
 
 Given(/^the evidence of one held review replay (.+)$/, function (this: SandboxWorld, change: string) {
   const s = scripted(this);
@@ -1932,7 +1958,7 @@ Given(/^the evidence of one held review replay (.+)$/, function (this: SandboxWo
     retarget(s, (record) => (record['observed'] = { verdict: 'pass', findings: ['D1', 'D2'] }));
   } else if (change === 'names another model' || change === 'names another specimen') {
     const evidence = JSON.parse(text);
-    if (change === 'names another model') evidence.model = 'claude-sonnet-5-5';
+    if (change === 'names another model') evidence.model = 'claude-sonnet-5-6';
     else evidence.specimen = 'scout-anchor';
     const other = JSON.stringify(evidence);
     s.evidence.set(HELD_REVIEW, other);
@@ -1968,7 +1994,7 @@ function retarget(s: Scripted, edit: (record: Record<string, any>) => unknown): 
 
 Then('the evidence of the review replay holds its stream and what the evaluation read', function () {
   const s = scripted(this);
-  const evidence = JSON.parse(s.evidence.get('rScene1.review-anchor.claude-opus-5-5.json')!);
+  const evidence = JSON.parse(s.evidence.get('rScene1.review-anchor.claude-opus-5-6.json')!);
   assert.deepEqual(Object.keys(evidence), [
     'specimen',
     'model',
@@ -1997,7 +2023,7 @@ Then('the evidence of the review replay holds its stream and what the evaluation
 });
 
 Then('the evidence of the scout replay holds the text of the file it cited', function () {
-  const evidence = JSON.parse(scripted(this).evidence.get('rScene1.scout-anchor.claude-sonnet-5-5.json')!);
+  const evidence = JSON.parse(scripted(this).evidence.get('rScene1.scout-anchor.claude-sonnet-5-6.json')!);
   assert.deepEqual(evidence.sources, {
     [SCOUT_FILE]: scoutFactsText(),
     'missing.ts': null,
@@ -2005,7 +2031,7 @@ Then('the evidence of the scout replay holds the text of the file it cited', fun
 });
 
 Then('the evidence of the build replay holds the file the predicate read', function () {
-  const evidence = JSON.parse(scripted(this).evidence.get('rScene1.build-anchor.claude-sonnet-5-5.json')!);
+  const evidence = JSON.parse(scripted(this).evidence.get('rScene1.build-anchor.claude-sonnet-5-6.json')!);
   assert.deepEqual(evidence.sources, {
     'packages/sandbox/src/clamp.ts': 'export function clamp(value: number) {}',
   });
@@ -2021,11 +2047,11 @@ Given('the evidence of a replay cannot be kept', function () {
 Given('the committed specimens and the ledger of the scenario with {string}', function (records: string) {
   const s = scripted(this);
   const specimen = committedSpecimen('review-anchor');
-  const { text, record } = evidenceFor(specimen, 'claude-opus-5-5', 'rHeld02');
+  const { text, record } = evidenceFor(specimen, 'claude-opus-5-6', 'rHeld02');
   s.evidence.set(HELD_REVIEW, text);
   const owed = (binding: Binding) => ({
     specimen: specimen.id,
-    model: 'claude-opus-5-5',
+    model: 'claude-opus-5-6',
     binding,
     state: 'owed',
   });
@@ -2038,13 +2064,13 @@ Given('the committed specimens and the ledger of the scenario with {string}', fu
     'an owed record after a replay': [record, owed(bind(specimen))],
     'the same run for two specimens': [
       record,
-      { ...evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02').record },
+      { ...evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-6', 'rHeld02').record },
     ],
   };
   s.files.set('results.jsonl', lines({ description: 'records', records: sets[records]! }));
   if (records === 'the same run for two specimens') {
-    const scout = evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02');
-    s.evidence.set('rHeld02.scout-anchor.claude-sonnet-5-5.json', scout.text);
+    const scout = evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-6', 'rHeld02');
+    s.evidence.set('rHeld02.scout-anchor.claude-sonnet-5-6.json', scout.text);
   }
 });
 
@@ -2201,6 +2227,7 @@ function launcherCopy(world: SandboxWorld): string {
     'specimens/scout-anchor/brief.md',
     'specimens/build-anchor/brief.md',
     'specimens/fresh-anchor/brief.md',
+    'specimens/fresh-anchor/change.patch',
     'specimens/ci-review/brief.md',
     'specimens/ci-review-2/brief.md',
     'specimens/ci-review/clean.patch',
@@ -2254,9 +2281,9 @@ Given(
   /^a checkout whose replay of the review is committed with its evidence(, its line forged)?$/,
   function (this: SandboxWorld, forged: string | undefined) {
     const root = launcherCopy(this);
-    const { text, record } = evidenceFor(committedSpecimen('review-anchor'), 'claude-opus-5-5', 'rHeld02');
+    const { text, record } = evidenceFor(committedSpecimen('review-anchor'), 'claude-opus-5-6', 'rHeld02');
     mkdirSync(join(root, 'specimens', 'evidence'));
-    writeFileSync(join(root, 'specimens', 'evidence', 'rHeld02.review-anchor.claude-opus-5-5.json'), text);
+    writeFileSync(join(root, 'specimens', 'evidence', 'rHeld02.review-anchor.claude-opus-5-6.json'), text);
     if (forged) record['observed'] = { ...record['observed'], findings: ['D1'] };
     writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
     this.state['ci'] = root;
@@ -2266,11 +2293,11 @@ Given(
 Given('a checkout whose first replay of the review has no evidence and whose second is forged', function () {
   const root = launcherCopy(this);
   const specimen = committedSpecimen('review-anchor');
-  const first = evidenceFor(specimen, 'claude-opus-5-5', 'rHeld01');
-  const second = evidenceFor(specimen, 'claude-opus-5-5', 'rHeld02');
+  const first = evidenceFor(specimen, 'claude-opus-5-6', 'rHeld01');
+  const second = evidenceFor(specimen, 'claude-opus-5-6', 'rHeld02');
   mkdirSync(join(root, 'specimens', 'evidence'));
   writeFileSync(
-    join(root, 'specimens', 'evidence', 'rHeld02.review-anchor.claude-opus-5-5.json'),
+    join(root, 'specimens', 'evidence', 'rHeld02.review-anchor.claude-opus-5-6.json'),
     second.text,
   );
   second.record['costUsd'] = 0.25;
@@ -2290,8 +2317,8 @@ Then('CI exits with 2 and its output is the absent evidence, then the refusal', 
     {
       code: 2,
       out:
-        'evidence-absent review-anchor claude-opus-5-5 (evidence/rHeld01.review-anchor.claude-opus-5-5.json)\n' +
-        'architect-os specimens: SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-5 2026-11-26T10:00:00.000Z\n',
+        'evidence-absent review-anchor claude-opus-5-6 (evidence/rHeld01.review-anchor.claude-opus-5-6.json)\n' +
+        'architect-os specimens: SPECIMENS_EVIDENCE_MISMATCH review-anchor claude-opus-5-6 2026-11-26T10:00:00.000Z\n',
     },
   );
 });
@@ -2299,7 +2326,7 @@ Then('CI exits with 2 and its output is the absent evidence, then the refusal', 
 /** A scout replay whose evidence the given models served, sonnet named; its line held, or as its evidence gives it. */
 function servedBy(world: SandboxWorld, served: readonly string[], claimHeld: boolean): void {
   const root = launcherCopy(world);
-  const { text, record } = evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-5', 'rHeld02');
+  const { text, record } = evidenceFor(committedSpecimen('scout-anchor'), 'claude-sonnet-5-6', 'rHeld02');
   const evidence = JSON.parse(text);
   const [, result] = evidence.stream
     .trimEnd()
@@ -2316,28 +2343,28 @@ function servedBy(world: SandboxWorld, served: readonly string[], claimHeld: boo
     record['observed'] = { verdict: 'refuse', findings: [] };
   }
   mkdirSync(join(root, 'specimens', 'evidence'));
-  writeFileSync(join(root, 'specimens', 'evidence', 'rHeld02.scout-anchor.claude-sonnet-5-5.json'), changed);
+  writeFileSync(join(root, 'specimens', 'evidence', 'rHeld02.scout-anchor.claude-sonnet-5-6.json'), changed);
   writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
   world.state['ci'] = root;
 }
 
 Given(
-  'a checkout whose replay of the scout claims it held, its evidence served by claude-opus-5-5',
+  'a checkout whose replay of the scout claims it held, its evidence served by claude-opus-5-6',
   function () {
-    servedBy(this, ['claude-opus-5-5'], true);
+    servedBy(this, ['claude-opus-5-6'], true);
   },
 );
 
 Given(
   'a checkout whose replay of the scout is committed, its evidence served by {string}, its line as its evidence gives it',
   function (served: string) {
-    servedBy(this, served.split(','), served === 'claude-sonnet-5-5');
+    servedBy(this, served.split(','), served === 'claude-sonnet-5-6');
   },
 );
 
 Given('a checkout whose replay of the review is committed without its evidence', function () {
   const root = launcherCopy(this);
-  const { record } = evidenceFor(committedSpecimen('review-anchor'), 'claude-opus-5-5', 'rHeld02');
+  const { record } = evidenceFor(committedSpecimen('review-anchor'), 'claude-opus-5-6', 'rHeld02');
   writeFileSync(join(root, 'specimens', 'results.jsonl'), resultsWith(record));
   this.state['ci'] = root;
 });
@@ -2358,10 +2385,10 @@ Then('CI exits with {int} and prints {string}', function (code: number, text: st
 When('the real dependencies keep the evidence {string} in a checkout', function (text: string) {
   const root = launcherCopy(this);
   const deps = specimenDependencies(ciProcess(root, [], []), root);
-  const file = 'rABCDEF.scout-anchor.claude-sonnet-5-5.json';
+  const file = 'rABCDEF.scout-anchor.claude-sonnet-5-6.json';
   deps.writeEvidence(file, text);
   // A second file in the folder the first one made.
-  deps.writeEvidence('rABCDEG.scout-anchor.claude-sonnet-5-5.json', 'second');
+  deps.writeEvidence('rABCDEG.scout-anchor.claude-sonnet-5-6.json', 'second');
   let again: string;
   try {
     deps.writeEvidence(file, 'other');
@@ -2382,7 +2409,7 @@ When('the real dependencies keep the evidence {string} in a checkout', function 
   this.state['kept'] = {
     file: readFileSync(join(root, 'specimens', 'evidence', file), 'utf8'),
     read: deps.readEvidence(file),
-    second: deps.readEvidence('rABCDEG.scout-anchor.claude-sonnet-5-5.json'),
+    second: deps.readEvidence('rABCDEG.scout-anchor.claude-sonnet-5-6.json'),
     again,
     absent: deps.readEvidence('rABCDEF.absent.json'),
     folder: deps.readEvidence('.'),
@@ -2442,7 +2469,7 @@ Given('the specimen session returns a stream of {int} bytes', function (size: nu
 Then(
   'the evidence of the review replay holds {string} and not {string}',
   function (kept: string, gone: string) {
-    const text = scripted(this).evidence.get('rScene1.review-anchor.claude-opus-5-5.json')!;
+    const text = scripted(this).evidence.get('rScene1.review-anchor.claude-opus-5-6.json')!;
     assert.ok(text.includes(kept), text.slice(0, 300));
     assert.ok(!text.includes(gone));
   },
@@ -2503,6 +2530,9 @@ Then('background Git maintenance is disabled in the disposable repository', func
 /** The CI review specimens that are replayed; the first version of each is retired (journal §223). */
 const CI_SPECIMENS = ['ci-review-clean-2', 'ci-review-defect-2'];
 const RETIRED = ['ci-review-clean', 'ci-review-defect'];
+/** A line of a retired specimen, or of a model another one replaced: it is `retired`, whatever its replays. */
+const leftOut = ({ specimen, model }: { specimen: string; model: string }) =>
+  RETIRED.includes(specimen) || committedSpecimen(specimen).formerModels?.includes(model) === true;
 const WORKFLOW = () => readFileSync(join(ROOT, '.github', 'workflows', 'claude-review.yml'), 'utf8');
 
 Then(
@@ -2511,9 +2541,10 @@ Then(
     const s = scripted(this);
     assert.equal(s.code, code, s.stderr);
     for (const line of reported(s))
-      if (CI_SPECIMENS.includes(line.specimen))
+      if (leftOut(line)) assert.equal(line.state, 'retired', line.specimen);
+      else if (CI_SPECIMENS.includes(line.specimen))
         assert.deepEqual([line.state, line.detail], [state, detail], line.specimen);
-      else assert.equal(line.state, RETIRED.includes(line.specimen) ? 'retired' : others, line.specimen);
+      else assert.equal(line.state, others, line.specimen);
   },
 );
 
@@ -2560,7 +2591,7 @@ const CI_EDITS: Record<string, (f: Record<string, any>) => unknown> = {
   'a CI review whose steering is absolute': (f) => ciDefect(f)['steering'].push('/CLAUDE.md'),
   'a CI review whose steering has a space': (f) => ciDefect(f)['steering'].push('a b.md'),
   'a CI review with no steering': (f) => (ciDefect(f)['steering'] = []),
-  'a CI review served without its own model': (f) => (ciDefect(f)['served'] = ['claude-opus-5-5']),
+  'a CI review served without its own model': (f) => (ciDefect(f)['served'] = ['claude-opus-5-6']),
   'a CI review served twice by one model': (f) => ciDefect(f)['served'].push(ciDefect(f)['served'][0]),
   'a CI review served by no model': (f) => (ciDefect(f)['served'] = []),
   'a CI review blocker whose lines are reversed': (f) =>
@@ -2595,8 +2626,7 @@ Object.assign(SPECIMEN_EDITS, CI_EDITS);
 Then('the check exits with 0 and reports every specimen held', function () {
   const s = scripted(this);
   assert.equal(s.code, 0, s.stderr);
-  for (const line of reported(s))
-    assert.equal(line.state, RETIRED.includes(line.specimen) ? 'retired' : 'held', line.specimen);
+  for (const line of reported(s)) assert.equal(line.state, leftOut(line) ? 'retired' : 'held', line.specimen);
 });
 
 Then(
@@ -2689,7 +2719,7 @@ When(
 
 /** A stream whose result names these models in its usage, each for a part of the cost. */
 const servedStream = (structured: unknown, models: readonly string[]): string =>
-  servedByModels(stream(structured, 0.5, 99_000, 'claude-sonnet-5-5'), models);
+  servedByModels(stream(structured, 0.5, 99_000, 'claude-sonnet-5-6'), models);
 
 When(
   /^I record a replay of the CI review defect specimen( naming Sonnet first)? served by (.+)$/,
@@ -2731,7 +2761,7 @@ Given(
   'the specimen session answers as the CI review, blocking on the leak alone, served by Sonnet alone',
   function () {
     scripted(this).session = servedStream(CI_OUTPUTS['block on the leak, nothing else'], [
-      'claude-sonnet-5-5',
+      'claude-sonnet-5-6',
     ]);
   },
 );
@@ -2770,7 +2800,7 @@ Then(
     assert.equal(session!.brief, committed(committedSpecimen(CI_SPECIMENS[1]!).brief));
     assert.equal(session!.limit, 1800);
     assert.deepEqual(session!.argv.slice(0, -1), [
-      ...'-p --verbose --output-format stream-json --model claude-sonnet-5-5'.split(' '),
+      ...'-p --verbose --output-format stream-json --model claude-sonnet-5-6'.split(' '),
       ...'--permission-mode default --allowedTools Read,Grep,Glob'.split(' '),
       '--disallowedTools',
       'Bash,WebFetch,WebSearch,Write,Edit,NotebookEdit',
@@ -3001,13 +3031,13 @@ const ENDINGS: Record<string, () => string> = {
   'an upstream 500': () => ended(500),
   'an upstream 529': () => ended(529),
   'an upstream 500 after a message of the model': () =>
-    ended(500, [{ type: 'assistant', message: { id: 'msg_1', model: 'claude-opus-5-5', content: [] } }]),
-  'an upstream 400 after a message of the model': () => ended(400, [servedMessage('claude-opus-5-5')]),
-  'an upstream 413 after a message of the model': () => ended(413, [servedMessage('claude-opus-5-5')]),
-  'an upstream 499 after a message of the model': () => ended(499, [servedMessage('claude-opus-5-5')]),
-  'an upstream 401 after a message of the model': () => ended(401, [servedMessage('claude-opus-5-5')]),
-  'an upstream 403 after a message of the model': () => ended(403, [servedMessage('claude-opus-5-5')]),
-  'an upstream 429 after a message of the model': () => ended(429, [servedMessage('claude-opus-5-5')]),
+    ended(500, [{ type: 'assistant', message: { id: 'msg_1', model: 'claude-opus-5-6', content: [] } }]),
+  'an upstream 400 after a message of the model': () => ended(400, [servedMessage('claude-opus-5-6')]),
+  'an upstream 413 after a message of the model': () => ended(413, [servedMessage('claude-opus-5-6')]),
+  'an upstream 499 after a message of the model': () => ended(499, [servedMessage('claude-opus-5-6')]),
+  'an upstream 401 after a message of the model': () => ended(401, [servedMessage('claude-opus-5-6')]),
+  'an upstream 403 after a message of the model': () => ended(403, [servedMessage('claude-opus-5-6')]),
+  'an upstream 429 after a message of the model': () => ended(429, [servedMessage('claude-opus-5-6')]),
   'only the synthetic message of Claude Code': () => ended(undefined),
   'no assistant message at all': () => ended(undefined, []),
   'a stream that is no JSON': () => 'not json\n',
@@ -3018,9 +3048,9 @@ Given('the specimen session ends with {}', function (this: SandboxWorld, ending:
 });
 
 Given(
-  'the specimen session is served by claude-opus-5-5 and returns request_changes on line 6 only',
+  'the specimen session is served by claude-opus-5-6 and returns request_changes on line 6 only',
   function () {
-    const served = { type: 'assistant', message: { id: 'msg_1', model: 'claude-opus-5-5', content: [] } };
+    const served = { type: 'assistant', message: { id: 'msg_1', model: 'claude-opus-5-6', content: [] } };
     const [, result] = stream(verdict('request_changes', [finding(READ_CITED, 6)]))
       .trimEnd()
       .split('\n')

@@ -46,8 +46,12 @@ on:
 permissions: {}
 
 jobs:
-  gate:
-    name: gate
+  # Two jobs, one after the other. The App token GitHub gives a job lasts one hour and the Gate of the trial has no such
+  # end: `trial` pushes the trial and waits for its verdict, `publish` starts with a token of its own and opens the pull
+  # request (docs/design/journal/494.md). They play the same steps; DELIVERY_UNTIL says where each one stops. The run of
+  # gate-push on the trial is the one judge of the code: no job here plays it (docs/design/journal/499.md). Neither job
+  # compares the attempt of the Build with its own: started again, each delivers the Build of the first attempt.
+  trial:
     if: >-
       github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
       && github.event_name == 'workflow_run'
@@ -55,67 +59,18 @@ jobs:
       && github.event.workflow_run.event == 'push' && github.event.workflow_run.path == '.github/workflows/loop-entry.yml'
       && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
       && github.event.workflow_run.head_branch == format('step/{0}', inputs.step)
-      && inputs.build_result == 'success' && inputs.base_sha == github.sha && inputs.stage_attempt == github.run_attempt
-    permissions:
+      && inputs.build_result == 'success' && inputs.base_sha == github.sha
+    permissions: &delivery-permissions
       contents: read
       actions: read
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Provision the job runtime root
-        run: sh "$GITHUB_WORKSPACE/tools/runtime/provision-hosted.sh"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - run: ./aos -- npm ci --ignore-scripts
-      - run: ./aos -- npm exec --no -- tsc -b tools/loop tools/plan tools/define tools/deliver
-      # Same isolated Ubuntu runner prerequisites as gate-run.yml (E-07, R-13).
-      - name: Provision sandbox and database tools
-        run: |
-          ./aos -- sh tools/runtime/install-host-packages.sh gate
-          bwrap --version
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          /usr/lib/postgresql/17/bin/postgres --version
-          echo "PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
-      - name: Require this run's Build artifact before download
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
-          STEP: ${{ inputs.step }}
-          EXECUTION_SHA: ${{ inputs.execution_sha }}
-        run: ./aos -- node --import tsx scripts/check-build-artifact.mjs
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          artifact-ids: ${{ inputs.artifact_id }}
-          path: ${{ runner.temp }}/candidate
-          digest-mismatch: error
-      - name: Run the Gate on the last pass of the reviewed Plan
-        env:
-          STEP: ${{ inputs.step }}
-          STAGE_ATTEMPT: ${{ inputs.stage_attempt }}
-          BASE_SHA: ${{ inputs.base_sha }}
-          EXECUTION_SHA: ${{ inputs.execution_sha }}
-          BUILD_RESULT: ${{ inputs.build_result }}
-          BUILD_SHA: ${{ inputs.build_sha }}
-          BUNDLE_SHA256: ${{ inputs.bundle_sha256 }}
-        run: ./aos -- node --import tsx scripts/gate-hosted-build.mjs
-
-  publish:
-    needs: gate
-    if: >-
-      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
-      && needs.gate.result == 'success' && inputs.stage_attempt == github.run_attempt
-    permissions:
-      contents: read
-      actions: read
+      # Read why a job of the trial has no machine: GitHub says it in an annotation.
+      checks: read
       pull-requests: read
     environment: delivery
     runs-on: ubuntu-24.04
-    steps:
+    env:
+      DELIVERY_UNTIL: ci
+    steps: &delivery-steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.sha }}
@@ -164,8 +119,19 @@ jobs:
           AOS_STAGE_PROVIDER: ${{ inputs.provider }}
           DEFINE_GROUNDING_SHA256: ${{ inputs.define_grounding_sha256 }}
           GITHUB_TOKEN: ${{ github.token }}
-          GATE_RESULT: ${{ needs.gate.result }}
           STEP_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
         run: ./aos -- node --import tsx scripts/publish-hosted-build.mjs
+
+  publish:
+    needs: trial
+    if: >-
+      github.repository == 'cdeust/architect-os' && github.ref == 'refs/heads/main'
+      && needs.trial.result == 'success'
+    permissions: *delivery-permissions
+    environment: delivery
+    runs-on: ubuntu-24.04
+    env:
+      DELIVERY_UNTIL: end
+    steps: *delivery-steps

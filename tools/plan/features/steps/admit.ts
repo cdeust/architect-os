@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
@@ -31,6 +32,8 @@ import { AdmissionRefusal } from '@architect-os/sandbox/step-admission-issuer';
 import { launcherIssuers } from '../../src/infrastructure/admission.js';
 import { scenarioAuthority } from './authority-home.js';
 import { requirePrivateOutputs, requireSealedAncestors } from '../../src/infrastructure/private-output.js';
+
+const [ASTRA] = codexModels;
 
 const SANDBOX = join(import.meta.dirname, '..', '..', '..', '..', 'packages', 'sandbox');
 
@@ -411,10 +414,10 @@ function changedArguments(world: World, change: string): string[] {
       args = ['receipt', 'build-anchor'];
       break;
     case 'four arguments of another form':
-      args = ['receipt', 'build-anchor', 'gpt-6.2-astra', 'sbx'];
+      args = ['receipt', 'build-anchor', ASTRA, 'sbx'];
       break;
     case 'the native specimen without a backend':
-      args = ['native-specimen', 'build-anchor', 'gpt-6.2-astra'];
+      args = ['native-specimen', 'build-anchor', ASTRA];
       break;
     case 'the specimen form':
       args = ['specimen', 'build-anchor'];
@@ -1025,7 +1028,7 @@ When(
 );
 Then('admit issues the native specimen receipt with the declared model and backend', function (this: World) {
   const state = admission(this);
-  assert.deepEqual(state.nativeRoutes, [{ provider: 'openai', model: 'gpt-6.2-astra', backend: 'docker' }]);
+  assert.deepEqual(state.nativeRoutes, [{ provider: 'openai', model: ASTRA, backend: 'docker' }]);
   assert.deepEqual(state.specimens, ['build-anchor']);
   assert.equal(state.code, 0);
   assert.equal(calls(state), 1);

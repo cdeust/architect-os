@@ -1,8 +1,8 @@
 -- These implications verify the policy, not just equality of the Rust-like program and its specification.
 
-from Rattle.planning_route.specs use selection, admission, account, answer, step_review, container, native_replay, draft_publication
+from Rattle.planning_route.specs use selection, admission, account, answer, step_review, container, native_replay, draft_publication, budget_reservation
 from Rattle.planning_route.types use
-    Selection, Selected, Unsupported, BillingMismatch, RouteRefused, AdmissionFacts, Admitted, Denied, AccountFacts, Eligible, Ineligible, AnswerFacts, Accepted, Rejected, ReviewFacts, CrossProviderRequired, IndependentModelRequired, ReviewAdmitted, ContainerFacts, ContainerAdmitted, ContainerRefused, NativeReplayFacts, ReplayHeld, ReplayRefused, PublicationFacts, MustDraft, ReadyAllowed
+    BudgetFacts, Reserved, BudgetRefused, Selection, Selected, Unsupported, BillingMismatch, RouteRefused, AdmissionFacts, Admitted, Denied, AccountFacts, Eligible, Ineligible, AnswerFacts, Accepted, Rejected, ReviewFacts, CrossProviderRequired, IndependentModelRequired, ReviewAdmitted, ContainerFacts, ContainerAdmitted, ContainerRefused, NativeReplayFacts, ReplayHeld, ReplayRefused, PublicationFacts, MustDraft, ReadyAllowed
 from std.Bool use false, true
 from std.Path use ◌≡◌
 
@@ -58,12 +58,17 @@ pub container_network_closed : (it : ContainerFacts) → it.network ≡ false �
 container_network_closed it f0 = grind_qf
 
 pub native_replay_requires_all : (it : NativeReplayFacts) → native_replay it ≡ ReplayHeld
-    → (it.binding ≡ true) × (it.terminal ≡ true) × (it.receipts ≡ true) × (it.role ≡ true) × (it.distinct ≡ true) × (it.oracle ≡ true)
+    → (it.binding ≡ true) × (it.terminal ≡ true) × (it.receipts ≡ true) × (it.role ≡ true) × (it.distinct ≡ true) × (it.oracle ≡ true) × (it.cohort ≡ true) × (it.provenance ≡ true)
 native_replay_requires_all it witness = grind_qf
 
 pub native_replay_oracle_required : (it : NativeReplayFacts) → it.oracle ≡ false → native_replay it ≡ ReplayRefused
 native_replay_oracle_required it f0 = grind_qf
 
+pub native_replay_cohort_required : (it : NativeReplayFacts) → it.cohort ≡ false → native_replay it ≡ ReplayRefused
+native_replay_cohort_required it f0 = grind_qf
+
+pub native_replay_provenance_required : (it : NativeReplayFacts) → it.provenance ≡ false → native_replay it ≡ ReplayRefused
+native_replay_provenance_required it f0 = grind_qf
 
 pub hosted_must_draft : (it : PublicationFacts) → it.hosted ≡ true → draft_publication it ≡ MustDraft
 hosted_must_draft it f0 = grind_qf
@@ -74,3 +79,14 @@ local_request_must_draft it f0 = grind_qf
 pub ready_needs_no_draft : (it : PublicationFacts) → draft_publication it ≡ ReadyAllowed
     → (it.hosted ≡ false) × (it.draft_requested ≡ false)
 ready_needs_no_draft it witness = grind_qf
+
+pub reservation_requires_all : (it : BudgetFacts) → budget_reservation it ≡ Reserved
+    → (it.unexpired ≡ true) × (it.running ≡ true)
+reservation_requires_all it witness = grind_qf
+
+pub all_reservation : (it : BudgetFacts)
+    → it.unexpired ≡ true → it.running ≡ true → budget_reservation it ≡ Reserved
+all_reservation it f0 f1 = grind_qf
+
+pub stopped_cannot_reserve : (it : BudgetFacts) → it.running ≡ false → budget_reservation it ≡ BudgetRefused
+stopped_cannot_reserve it f0 = grind_qf

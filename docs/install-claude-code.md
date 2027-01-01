@@ -4,7 +4,7 @@ This is a repository-hosted marketplace. It is not the Anthropic directory and i
 
 ## Install and verify
 
-1. Install the [Architect OS host](../README.md#quick-start) from a trusted revision. Keep the launcher outside any target worktree and export its admitted `ARCHITECT_OS_RUNTIME_ROOT` in the shell from which you start Claude Code.
+1. Install the [Architect OS host](first-plan.md) from a trusted revision. Keep the launcher outside any target worktree and export its admitted `ARCHITECT_OS_RUNTIME_ROOT` in the shell from which you start Claude Code.
 2. In a Claude Code session (2.1.275 or later; tested on 2.1.332), run:
 
    ```text
@@ -32,7 +32,7 @@ Run `/architect-os:capture-intent` and describe the problem in your own words. T
 
 Run `/architect-os:deliver-feature` in Claude Code and describe the change, or give it the intent file: it passes the file with `architect-os-deliver request --intent <file>` instead of `--feature`, never both. Install the launcher separately and [pin the compatible Spec producer](define.md#pin-the-spec-producer) before planning. The plugin resolves an explicitly selected `--spec-revision` to the reviewed digest at request time, or accepts the operator’s existing digest. It does not install Spec, choose a default pin or infer `--spec-root`. The skill uses structured choices through `AskUserQuestion` when available; the host still verifies the answer against the pending question. A clarification is not an approval.
 
-The request and policy go in two new files in the same existing private host directory (mode `0700`), outside the target checkout. Before publishing either file, the host validates the preset and checks that the selected Step routes have committed prompt evidence. The normal preset selects Sonnet 5.5 and an independent Opus 5.5 review of the acceptance criteria, without a dimension-specific rubric. Fast requests currently stop with `ADMIT_SPECIMENS_NOT_HELD`: the default Haiku 5.5 build route has no committed build specimen. The host does not silently choose another route. This early check does not issue an admission receipt.
+The request and policy go in two new files in the same existing private host directory (mode `0700`), outside the target checkout. Before publishing either file, the host validates the preset and checks that the selected Step routes have committed prompt evidence. The normal preset selects Sonnet 5.6 and an independent Opus 5.6 review of the acceptance criteria, without a dimension-specific rubric. Fast requests currently stop with `ADMIT_SPECIMENS_NOT_HELD`: the default Haiku 5.5 build route has no committed build specimen. The host does not silently choose another route. This early check does not issue an admission receipt.
 
 Read the Markdown Plan. Approve only the exact displayed Plan in your own terminal and type `approve` followed by Enter. A chat answer or piped input does not approve it. The host binds the decision to the displayed document and its execution manifest and records it in its own authority directory, which the sessions cannot write; admission before Step reads it there, never from a file you pass. By default `admit` transfers the specimen proof in memory, not through an intermediate file. Use the plugin and launcher from the same revision. If requested, [keep the proof separately](plan.md#issue-the-step-admission-receipt) with `--specimens-out`.
 

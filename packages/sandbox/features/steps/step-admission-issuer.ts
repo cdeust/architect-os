@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs, {
@@ -68,6 +69,8 @@ import {
 } from './helpers.js';
 import { repoOf } from './runner.js';
 
+const [ASTRA, SOL] = codexModels;
+
 /** The `plan.md` of the fixture: the digest its approval binds. */
 const APPROVED_DOCUMENT = '# Plan: delivery\n';
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -101,9 +104,9 @@ Given('an approved Step folder for a clean linked worktree with measured specime
   const folder = join(root, 'intake', 'delivery');
   mkdirSync(folder, { recursive: true });
   const step = {
-    build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
-    scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
-    reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
+    build: { model: 'claude-sonnet-5-6', effort: 'medium', limitSeconds: 600 },
+    scouts: [{ name: 'history', model: 'claude-sonnet-5-6', effort: 'low', limitSeconds: 300 }],
+    reviews: [{ name: 'quality', model: 'claude-opus-5-6', effort: 'high', limitSeconds: 900 }],
     acceptance: ['AC-001'],
   };
   const files: Record<string, string> = {
@@ -337,7 +340,7 @@ const variants: Record<string, (item: Issuance) => void> = {
         (step['freshInputs'] = {
           enabled: true,
           count: 2,
-          model: 'claude-sonnet-5-5',
+          model: 'claude-sonnet-5-6',
           effort: 'medium',
           limitSeconds: 600,
           runner: { command: ['npx', 'cucumber-js'], limitSeconds: 60 },
@@ -412,7 +415,7 @@ function buildOn(item: Issuance, model: string) {
   const step = restep(item, (step) => (step['build']['model'] = model));
   rewrite(item, 'specimens.json', (file) => {
     const build = file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor');
-    build.models = ['claude-sonnet-5-5', model];
+    build.models = ['claude-sonnet-5-6', model];
   });
   item.request.specimens = provenProof(step, item.held.specimens());
 }
@@ -426,7 +429,7 @@ const changes: Record<string, (item: Issuance) => void> = {
         : record,
     ),
   'evidence with one changed byte': (item) => {
-    const name = 'evidence/rHeld02.build-anchor.claude-sonnet-5-5.json';
+    const name = 'evidence/rHeld02.build-anchor.claude-sonnet-5-6.json';
     item.held.files.set(name, item.held.files.get(name)!.replace('"exitCode":0', '"exitCode":1'));
   },
   'an unreadable results file': (item) => item.held.files.delete('results.jsonl'),
@@ -448,17 +451,17 @@ const changes: Record<string, (item: Issuance) => void> = {
     });
   },
   'a replay line relabelled for the model of the build role': (item) => {
-    buildOn(item, 'claude-opus-5-5');
+    buildOn(item, 'claude-opus-5-6');
     rewriteRecords(item, (record) =>
-      record['specimen'] === 'build-anchor' ? { ...record, model: 'claude-opus-5-5' } : record,
+      record['specimen'] === 'build-anchor' ? { ...record, model: 'claude-opus-5-6' } : record,
     );
     for (const run of ['rHeld01', 'rHeld02', 'rHeld03']) {
-      const from = `evidence/${run}.build-anchor.claude-sonnet-5-5.json`;
-      item.held.files.set(`evidence/${run}.build-anchor.claude-opus-5-5.json`, item.held.files.get(from)!);
+      const from = `evidence/${run}.build-anchor.claude-sonnet-5-6.json`;
+      item.held.files.set(`evidence/${run}.build-anchor.claude-opus-5-6.json`, item.held.files.get(from)!);
       item.held.files.delete(from);
     }
   },
-  'replays held only for another model than the build role': (item) => buildOn(item, 'claude-opus-5-5'),
+  'replays held only for another model than the build role': (item) => buildOn(item, 'claude-opus-5-6'),
   'an owed build specimen for the build model beside the held one': (item) =>
     rewrite(item, 'specimens.json', (file) => {
       const build = file.specimens.find((specimen: { id: string }) => specimen.id === 'build-anchor');
@@ -493,17 +496,15 @@ const changes: Record<string, (item: Issuance) => void> = {
   'an OpenAI build': (item) => {
     restep(
       item,
-      (step) =>
-        (step['build'] = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'medium', limitSeconds: 600 }),
+      (step) => (step['build'] = { provider: 'openai', model: SOL, effort: 'medium', limitSeconds: 600 }),
     );
   },
   'an OpenAI build whose model a held build specimen names': (item) => {
     // Held for the Codex model too: only the provider of the route tells that no Claude Code replay proves it.
-    Object.assign(item, { held: heldSpecimens({ 'build-anchor': ['claude-sonnet-5-5', 'gpt-6.2-sol'] }) });
+    Object.assign(item, { held: heldSpecimens({ 'build-anchor': ['claude-sonnet-5-6', SOL] }) });
     restep(
       item,
-      (step) =>
-        (step['build'] = { provider: 'openai', model: 'gpt-6.2-sol', effort: 'medium', limitSeconds: 600 }),
+      (step) => (step['build'] = { provider: 'openai', model: SOL, effort: 'medium', limitSeconds: 600 }),
     );
   },
   'uncommitted specimens': (item) => Object.assign(item.host, { specimensCommitted: () => false }),
@@ -1550,7 +1551,7 @@ Then(
         nativeBackend: () => assert.fail('Claude-only policy read the native backend'),
       });
       const id = 'build-anchor';
-      const native = { provider: 'openai' as const, model: 'gpt-6.2-astra' as const, backend };
+      const native = { provider: 'openai' as const, model: ASTRA, backend };
       const issued = issueSpecimenAdmission(id, item.host, native);
       const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
       const subject = specimenSubject(item, id);
@@ -1579,7 +1580,7 @@ Then(
 Then('only the hosted issuer seals a Responses build replay for the exact driver', function () {
   const item = issuance(this);
   const id = 'build-anchor';
-  const native = { provider: 'openai', model: 'gpt-6.2-astra', backend: 'responses' } as const;
+  const native = { provider: 'openai', model: ASTRA, backend: 'responses' } as const;
   for (const nativeBackend of [undefined, () => 'docker' as const]) {
     assert.throws(() => issueSpecimenAdmission(id, { ...item.host, nativeBackend }, native), {
       message: 'ADMIT_SPECIMENS_NOT_HELD',

@@ -767,9 +767,15 @@ export function withRecording<T>(before: Recording, after: Recording, read: () =
   return read();
 }
 
-/** A single entry diagnostic of an unchanged launcher is a problem of the machine, not a change refusal. */
+/**
+ * A single entry diagnostic of an unchanged launcher is a problem of the machine, not a change refusal. The lines by
+ * which the entry names what an ended run left (`RUNTIME_REMOVAL_FAILED`) refuse nothing: the runner starts after them.
+ */
 export function withEntryDiagnostic<T>(said: string, taken: readonly ChangedFile[], read: () => T): T {
-  if (/^(?:\.\/)?aos: .*\n$/.test(said) && !taken.some(({ path }) => isEntry(path)))
+  if (
+    /^(?:\.\/)?aos: .*\n$/.test(said.replace(/^(?:aos: RUNTIME_REMOVAL_FAILED .*\n)+/, '')) &&
+    !taken.some(({ path }) => isEntry(path))
+  )
     throw Error(`the entry of the repository started no runner: ${said}`);
   return read();
 }

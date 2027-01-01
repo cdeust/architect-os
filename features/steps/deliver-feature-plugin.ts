@@ -20,10 +20,12 @@ import { join } from 'node:path';
 import { After } from '@cucumber/cucumber';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { parseModelPreset, specPlanningConfig } from '@architect-os/contracts';
+import { codexModels, parseModelPreset, specPlanningConfig } from '@architect-os/contracts';
 import { main as runDelivery } from '../../plugins/architect-os/lib/deliver.mjs';
 import { parseStepPolicy } from '@architect-os/sandbox';
 import { Given, ROOT, Then, When, stored } from './helpers.js';
+
+const [ASTRA, SOL] = codexModels;
 
 const PINNED_BUNDLE_SHA256 = 'c'.repeat(64);
 const LEGACY_BUNDLE = '9593d12890b6a87b1f4d7412d30acbd2cfd1e23000bf9db698d39379cd84905c';
@@ -437,34 +439,50 @@ Then('the delivery adapter includes plan-grounded in its usage', function () {
   assert.match(result.stderr, /plan-grounded/);
 });
 
+/** The flags a request or a delivery of the Step `step` always takes. */
+const stepFields = (ws: DeliverWorkspace, command: 'request' | 'deliver', step: string): string[] =>
+  command === 'request'
+    ? [
+        '--step',
+        step,
+        '--request-out',
+        ws.requestOut,
+        '--policy-out',
+        ws.policyOut,
+        '--bundle-sha256',
+        ws.bundleSha256,
+      ]
+    : ['--worktree', ws.worktree, '--step', step];
+
+When(
+  /^the delivery adapter takes "(request|deliver)" for the Step "(.*)"$/,
+  function (command: 'request' | 'deliver', step: string) {
+    const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+    const feature = command === 'request' ? ['--feature', 'Widget'] : [];
+    this.state['deliverResult'] = runDeliverBin(
+      [command, '--launcher', ws.launcher, ...stepFields(ws, command, step), ...feature],
+      ws.runtimeRoot,
+    );
+  },
+);
+
 When(
   'the delivery adapter takes {string} with options {string}',
   function (command: string, options: string) {
     const ws = stored<DeliverWorkspace>(this, 'deliverWs');
     const fields =
-      command === 'request'
-        ? [
-            '--step',
-            'add-widget',
-            '--request-out',
+      command === 'request' || command === 'deliver'
+        ? stepFields(ws, command, 'add-widget')
+        : [
+            '--worktree',
+            ws.worktree,
+            '--session',
+            'sess-1',
+            '--spec-root',
+            ws.specRoot,
+            '--request',
             ws.requestOut,
-            '--policy-out',
-            ws.policyOut,
-            '--bundle-sha256',
-            ws.bundleSha256,
-          ]
-        : command === 'deliver'
-          ? ['--worktree', ws.worktree, '--step', 'add-widget']
-          : [
-              '--worktree',
-              ws.worktree,
-              '--session',
-              'sess-1',
-              '--spec-root',
-              ws.specRoot,
-              '--request',
-              ws.requestOut,
-            ];
+          ];
     this.state['deliverResult'] = runDeliverBin(
       [command, '--launcher', ws.launcher, ...fields, ...options.split(' ')],
       ws.runtimeRoot,
@@ -483,8 +501,8 @@ When('the operator requests the OpenAI subscription with a private preset', func
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
   const preset = join(ws.staging, 'openai.json');
   const intent = join(ws.staging, 'intent.md');
-  const drafter = { provider: 'openai', model: 'gpt-6.2-astra' };
-  const reviewer = { provider: 'openai', model: 'gpt-6.2-sol' };
+  const drafter = { provider: 'openai', model: ASTRA };
+  const reviewer = { provider: 'openai', model: SOL };
   // The host checks real catalogue membership separately. The third role here is a fixture.
   const models = parseModelPreset({
     version: 1,
@@ -947,15 +965,13 @@ Then(
       ws.policyOut,
       '',
     ]);
-    const authority = { account: 'operator', quota: 24 };
+    const authority = { account: 'operator', quota: Number.MAX_SAFE_INTEGER };
     assert.deepEqual(JSON.parse(call.args.at(-1)), {
       input: {
         bundle_sha256: ws.bundleSha256,
         feature_description: 'Add widget support',
         plan_step: 'add-widget',
         prd_context: 'feature',
-        session_limit_seconds: 600,
-        verdict_cap: 60,
         drafter: authority,
         reviewer: authority,
       },
@@ -968,7 +984,7 @@ Then(
     assert.equal(parsed.drafter.route.provider, 'anthropic');
     assert.equal(parsed.drafter.route.model, 'claude-fable-5-2');
     assert.equal(parsed.reviewer.route.provider, 'anthropic');
-    assert.equal(parsed.reviewer.route.model, 'claude-opus-5-5');
+    assert.equal(parsed.reviewer.route.model, 'claude-opus-5-6');
   },
 );
 
@@ -1177,10 +1193,6 @@ When('the operator supplies explicit feature preparation settings', function () 
       ' design-account ',
       '--quota',
       '3',
-      '--session-limit',
-      '15',
-      '--verdict-cap',
-      '4',
       '--build-limit',
       '30',
       '--review-limit',
@@ -1205,8 +1217,6 @@ Then('the launcher receives the exact feature, policy settings, and preset path'
       plan_step: 'add-widget',
       prd_context: 'bug',
       request_size: 'tiny',
-      session_limit_seconds: 15,
-      verdict_cap: 4,
       drafter: authority,
       reviewer: authority,
     },

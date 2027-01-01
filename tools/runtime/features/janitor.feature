@@ -24,7 +24,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     Then the janitor finds the owner "run/r1/owner" released
     And the janitor finds the owners "run/r1/file", "run/r1/lnk" and "run/r1/gone" unknown
     And the janitor finds the owner "run/r1/lnk/r1/owner" unknown
-    And the janitor reads nothing of "run/r1/owner" bounded at 10 bytes, nor of "run/r1/lnk/r1/file" and "run/r1"
+    And the janitor reads nothing of "run/r1/owner", nor of "run/r1/lnk/r1/file" and "run/r1"
 
     Examples:
       | adapter |
@@ -44,11 +44,12 @@ Feature: the contract of the RootJanitor port, on the host and in memory
       | host    |
       | memory  |
 
-  Scenario Outline: <adapter>: a regular file is read up to its bound; a link, a longer file or an absent one reads nothing
+  Scenario Outline: <adapter>: a regular file is read whole, whatever its size; a link or an absent one reads nothing
     Given a root janitor of the <adapter> over a root holding the file "state/r.json" reading "12345"
     And that root holds a link "state/l.json" to the file "state/r.json"
-    Then the janitor reads "state/r.json" bounded at 5 bytes as "12345"
-    And the janitor reads nothing of "state/r.json" bounded at 4 bytes, nor of "state/l.json" and "state/gone.json"
+    Then the janitor reads "state/r.json" as "12345"
+    And the janitor reads nothing of "state/l.json", nor of "state/gone.json" and "state"
+    And the janitor reads whole a file of 300000 bytes it created at "state/long.json"
 
     Examples:
       | adapter |
@@ -60,7 +61,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     Then the janitor creates "state/runs/r.json" with "one": made
     And the janitor creates "state/runs/r.json" with "two": exists
     And the janitor creates "state/none/r.json" with "one": failed
-    And the janitor reads "state/runs/r.json" bounded at 10 bytes as "one"
+    And the janitor reads "state/runs/r.json" as "one"
 
     Examples:
       | adapter |
@@ -154,7 +155,7 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     When the janitor removes "run/r2"
     Then the janitor removal failed
 
-  Scenario Outline: <adapter>: a directory that refuses a change of its entries stops a creation, a removal and a rename
+  Scenario Outline: <adapter>: a directory that refuses a change of its entries stops a creation and a rename
     Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/a" reading "x"
     And that root holds the directory "state/runs"
     And the directory "run/r1/tmp" of that root refuses any change of its entries
@@ -162,14 +163,106 @@ Feature: the contract of the RootJanitor port, on the host and in memory
     Then the janitor creates "state/runs/r.json" with "one": failed
     And the janitor cannot rename "run/r1/tmp/a" to "run/r1/b"
     And the janitor cannot rename "run/r1" to "state/runs/r1.retired"
-    When the janitor removes "run/r1"
-    Then the janitor removal failed
     And the root holds the file "run/r1/tmp/a" reading "x"
 
     Examples:
       | adapter |
       | host    |
       | memory  |
+
+  # expected because: a session seals its private copy (directories of mode 0555); once its run is over, the account that
+  # sealed them removes them, one inside another, and nothing outside the path asked for loses its seal
+  Scenario Outline: <adapter>: the directories the account sealed itself are removed whole, once renamed too
+    Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/kit/bin/tool" reading "x"
+    And that root holds the directory "run/r1/tmp/empty"
+    And that root holds the file "keep/k" reading "kept"
+    And that root holds a link "run/r1/tmp/kit/to-keep" to the directory "keep"
+    And that root holds the directory "state/runs"
+    And the directory "run/r1/tmp/kit/bin" of that root refuses any change of its entries
+    And the directory "run/r1/tmp/kit" of that root refuses any change of its entries
+    And the directory "run/r1/tmp/empty" of that root refuses any change of its entries
+    And the directory "keep" of that root refuses any change of its entries
+    Then the janitor renames "run/r1" to "state/runs/r1.retired"
+    When the janitor removes "state/runs/r1.retired"
+    Then the janitor removal succeeded
+    And the root holds nothing at "state/runs/r1.retired"
+    And the root holds the file "keep/k" reading "kept"
+    And the janitor cannot rename "keep/k" to "k"
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
+
+  # expected because: the guest of a session that ended may live on; nothing it can still change is ever listed
+  Scenario Outline: <adapter>: a tree is shut to every other account as it is measured, and what a link leads to is not
+    Given a root janitor of the <adapter> over a root holding the file "run/r1/tmp/copy/a" reading "x"
+    And that root holds the directory "keep"
+    And that root holds a link "run/r1/tmp/copy/to-keep" to the directory "keep"
+    And the directory "run/r1/tmp/copy" of that root is open to every account
+    And the directory "keep" of that root is open to every account
+    Then the janitor sizes "run/r1" at 1 bytes in 4 entries
+    And the directory "run/r1/tmp/copy" of that root is open to its account alone
+    And the directory "keep" of that root is still open to every account
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
+
+  # expected because: a directory of another account cannot be shut, so its guest could turn a walk elsewhere at any time
+  Scenario Outline: <adapter>: a directory of another account is never listed, <access>: it stops the size and the removal
+    Given a root janitor of the <adapter> over a root holding the file "tmp/guest/a" reading "x"
+    And the directory "tmp/guest" of that root, of another account, <access>
+    Then the janitor sizes nothing for "tmp/guest" and "gone"
+    When the janitor removes "tmp/guest"
+    Then the janitor removal failed
+    And the root holds the file "tmp/guest/a" reading "x"
+
+    Examples:
+      | adapter | access                             |
+      | host    | is open to every account           |
+      | memory  | is open to every account           |
+      | host    | refuses any change of its entries  |
+      | memory  | refuses any change of its entries  |
+
+  Scenario Outline: <adapter>: an empty directory of another account is removed without being listed
+    Given a root janitor of the <adapter> over a root holding the directory "tmp/guest"
+    And the directory "tmp/guest" of that root, of another account, refuses any change of its entries
+    When the janitor removes "tmp/guest"
+    Then the janitor removal succeeded
+    And the root holds nothing at "tmp/guest"
+
+    Examples:
+      | adapter |
+      | host    |
+      | memory  |
+
+  # expected because: until the mode of a directory changes, its guest may still add to it: what was listed before is stale
+  Scenario Outline: host: what is added to a directory just before it is shut is <seen>
+    Given a root janitor of the host over a root holding the file "run/r1/tmp/a" reading "x"
+    And the directory "run/r1/tmp" of that root is open to every account
+    And another account adds "late" to the directory "run/r1/tmp" of that root just before its mode changes
+    Then <outcome>
+
+    Examples:
+      | seen    | outcome                                             |
+      | counted | the janitor sizes "run/r1" at 2 bytes in 3 entries  |
+      | removed | the janitor removes "run/r1" whole                  |
+
+  # expected because: a container left behind can still rename what the guest could write, and another session's copy is
+  # sealed by the same account: the directory listed is the one judged, whatever its path leads to by then
+  Scenario: host: a directory that a link brings under the path of the one judged is neither listed nor changed
+    Given a root janitor of the host over a root holding the file "run/r1/tmp/kit/tool" reading "x"
+    And that root holds the file "live/kit/tool" reading "kept"
+    And the directory "live/kit" of that root refuses any change of its entries
+    And the directory "run/r1/tmp" of that root becomes a link to "live" just before the janitor opens "run/r1/tmp/kit"
+    Then the janitor sizes nothing for "run/r1" and "gone"
+    And the directory "live/kit" of that root still has its seal
+    When that exchange is undone, and the janitor removes "run/r1"
+    Then the janitor removal failed
+    And the directory "live/kit" of that root still has its seal
+    And the root holds the file "live/kit/tool" reading "kept"
 
   Scenario Outline: <adapter>: given another device than the root's, every operation refuses, and nothing is removed
     Given a root janitor of the <adapter> over a root holding the file "run/r1/a" reading "x"

@@ -9,9 +9,10 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { text } from 'node:stream/consumers';
 import { mock } from 'node:test';
-import { canonicalIntent, parseIntent } from '@architect-os/contracts';
+import { canonicalIntent, codexModels, LONGEST_TIMER_SECONDS, parseIntent } from '@architect-os/contracts';
 import { loadIntentForm } from '@architect-os/sandbox';
 
+const [ASTRA, SOL] = codexModels;
 const [, , fault, sha] = process.argv;
 const grant = fault.startsWith('OpenAI ');
 const stage = fault === 'OpenAI unavailable panel' ? 'plan' : 'spec';
@@ -55,18 +56,25 @@ if (grant) {
         console.log('Responses host');
         return {
           account: 'openai-api-grant',
-          async ready(model, seconds) {
-            assert.equal(seconds, 7200);
+          async ready(model) {
             if (!probes.has(model)) console.log('probe ' + model);
             probes.add(model);
             return !(fault === 'OpenAI unavailable panel' && model === 'gpt-6.1-sol');
           },
+          async reserveBatch(prompts, seconds) {
+            assert.equal(prompts.length, 1);
+            return prompts.map(
+              ({ model, prompt }) =>
+                () =>
+                  this.answer(model, prompt, seconds),
+            );
+          },
           async answer(model, prompt, seconds) {
-            assert.equal(model, 'gpt-6.2-astra');
+            assert.equal(model, ASTRA);
             assert.equal(prompt, 'fixture-draft-prompt');
-            assert.equal(seconds, 7200);
+            assert.equal(seconds, LONGEST_TIMER_SECONDS);
             console.log('Responses request');
-            return { model: 'gpt-6.2-sol', session_id: 'resp_test', text: secret };
+            return { model: SOL, session_id: 'resp_test', text: secret };
           },
         };
       },
@@ -230,7 +238,7 @@ mock.module('../../tools/define/dist/src/infrastructure/prd-gen.js', {
           if (tool === 'start_pipeline') {
             assert.deepEqual(args.define_grounding_v1, grounding);
             assert.equal(args.request_size, undefined);
-            assert.equal(config.reviewer.route.model, grant ? 'gpt-6.2-sol' : 'claude-opus-5-5');
+            assert.equal(config.reviewer.route.model, grant ? SOL : 'claude-opus-5-6');
             if (grant) {
               for (const role of [config.drafter, config.reviewer, config.panel_reviewer]) {
                 assert.equal(role.account, 'openai-api-grant');

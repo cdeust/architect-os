@@ -97,7 +97,7 @@ Feature: npm run evidence, the command (fake process, the real file store over a
       And the evidence command reads " \n" on standard input
       When I run the evidence command with the arguments "ask <ledger> <desk> Bad_Id"
       Then the evidence command exits with 2
-      And the evidence command stderr is "architect-os evidence: QUESTION_INVALID: $.id Invalid string: must match pattern /^[a-z0-9][a-z0-9-]{0,62}$/; $.question Too small: expected string to have >=1 characters"
+      And the evidence command stderr is "architect-os evidence: QUESTION_INVALID: $.id Invalid string: must match pattern /^[a-z0-9][a-z0-9-]*$/; $.question Too small: expected string to have >=1 characters"
       And the evidence command stdout is empty
 
     Scenario: a question asked twice is refused the second time
@@ -155,7 +155,6 @@ Feature: npm run evidence, the command (fake process, the real file store over a
         {"verified":["probe-1"],"rejected":[],"deferred":[],"pending":[]}
         """
       And the evidence command asked the registry for "https://doi.org/10.1145/3597503.3639187"
-      And the evidence command gave the registry a signal that is not aborted
       And the evidence command ledger holds the verified record "probe-1" of the recorded article asked as "Do assistants help understanding code?"
 
     Scenario: an answer whose passage is not in the text is rejected: exit 1

@@ -1,0 +1,12 @@
+{
+  "anchor": "reflect",
+  "slot": 12,
+  "title": "A diagnosis that reads the failed run",
+  "status": "next",
+  "text": "The first real rise got its session and its draft, but the session could not read the failed run (journal §501). Owed: a diagnosis that reads it and quotes its log.",
+  "practice": {
+    "name": "Closing the loop",
+    "pages": "p. 48-50"
+  },
+  "roadmap": ["A diagnosis that reads the failed run"]
+}

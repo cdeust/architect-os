@@ -1,8 +1,12 @@
 // The sweep of a root at each admission (docs/design/orchestration-fable-5-2.md §14, « Au démarrage, l'hôte retire les
 // exécutions dont le processus propriétaire n'existe plus », and the retention of `state` and `cache`), in this order:
 //
-// 1. Each run `run/<id>` whose owner FIFO is released (its command and every process that inherited it have ended) is
-//    measured, the record of its end is written (`state/runs/<id>.json`: the bytes and entries it left, a lower bound of
+// 1. A run `run/<id>` whose owner FIFO is released (its command and every process that inherited it have ended) may
+//    still have a live guest, and directories only the account of that guest can empty. A session writes beforehand the
+//    shell program that removes both, `run/<id>/removal/<name>`, and takes it away once its own cleanup is whole. A
+//    released run that still holds such a program is named with it and left untouched; the program ends by removing
+//    itself, and the next admission retires the run. Each other released run is measured,
+//    the record of its end is written (`state/runs/<id>.json`: the bytes and entries it left, a lower bound of
 //    its peak; `state/runs` is a shared directory, made by the admission that allocated the run, and a run is kept while
 //    it is missing) and read back, and only then it is set aside by one rename (`state/runs/<id>.retired`) and removed. A
 //    record that does not read back as one (an interrupted pass left it half written) goes, and the run stays for the
@@ -17,7 +21,9 @@
 //    half-removed cache; the admission then makes it again. A cache made before this record existed is kept.
 //
 // The sweep removes only what these records designate, below the root whose identity the admission checked, never
-// through a link, never on another device; what it cannot remove is left as it is. It never refuses an admission.
+// through a link, never on another device. What it could not remove is left as it is and named (`left`), but
+// for a run whose end cannot be recorded yet, which waits whole for the next admission; two sweeps at once may each name
+// what the other is removing. It never refuses an admission.
 import type { RootJanitor } from '#runtime/domain/janitor.js';
 import type { DirectoryIdentity } from '#runtime/domain/ports.js';
 import type { Below } from '#runtime/domain/root.js';
@@ -30,8 +36,8 @@ import {
   expired,
   OWNER_NAME,
   RECEIPT_NAME,
+  REMOVAL_NAME,
   RETIRED_SUFFIX,
-  RECORD_MAX_BYTES,
   recordedInstant,
   RUN_NAME,
   RUN_RECORD_SCHEMA,
@@ -46,6 +52,12 @@ export interface SweepDependencies {
   readonly janitor: RootJanitor;
   readonly retention: Retention;
   readonly clock: () => Date;
+  /**
+   * Told the absolute path of each run, step state or cache set aside that was to go and could not be removed; and of
+   * `removal`, each shell program a session left to remove what remains of that run. A cache that cannot be set aside is
+   * not named: it stays in its place, whole and in use.
+   */
+  readonly left: (path: string, removal?: string) => void;
 }
 
 /** What a sweep retired: runs, step states with their records, caches. */
@@ -63,21 +75,41 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
   const device = identity.device;
   // Read when a record is written or judged, never otherwise.
   const now = (): Date => deps.clock();
-  /** The names of a directory, none when it is absent: each is then judged by a grammar no empty list could change. */
-  // Stryker disable next-line ArrayDeclaration: équivalent: chaque nom listé est filtré par RUN_NAME ou par le suffixe d'un enregistrement, qu'aucun élément du tableau du mutant ne satisfait
+  /** The names of a directory, none when it is absent. */
   const listed = (below: Below): readonly string[] => janitor.names(root, device, below) ?? [];
   const recordOf = (path: Below): Date | undefined =>
-    recordedInstant(janitor.read(root, device, path, RECORD_MAX_BYTES), RUN_RECORD_SCHEMA, 'endedAt');
+    recordedInstant(janitor.read(root, device, path), RUN_RECORD_SCHEMA, 'endedAt');
+
+  const absolute = (below: Below): string => [root, ...below].join('/');
+  const left = (below: Below): void => deps.left(absolute(below));
+  /** Removes what is at `below`; when it cannot, names it. */
+  const removed = (below: Below): boolean => {
+    if (janitor.remove(root, identity, below)) return true;
+    left(below);
+    return false;
+  };
+  const released = (run: Below): boolean => janitor.owner(root, device, [...run, OWNER_NAME]) === 'released';
+  /** Names a run that stays in run/; one that another admission has just taken is no longer there to be named. */
+  const stays = (run: Below): void => {
+    if (released(run)) left(run);
+  };
 
   for (const name of listed(['run'])) {
     if (!RUN_NAME.test(name)) continue;
     const run = ['run', name];
-    if (janitor.owner(root, device, [...run, OWNER_NAME]) !== 'released') continue;
+    if (!released(run)) continue;
+    const removals = listed([...run, REMOVAL_NAME]);
+    for (const removal of removals) deps.left(absolute(run), absolute([...run, REMOVAL_NAME, removal]));
+    if (removals.length > 0) continue;
     const size = janitor.size(root, device, run);
-    // A run that cannot be measured whole (a directory of another device in it) is not removed either.
-    if (size === undefined) continue;
+    // A run that cannot be measured whole (a directory of another device or account in it, or one the account cannot
+    // read) is not removed either.
+    if (size === undefined) {
+      stays(run);
+      continue;
+    }
     const recordPath = [...RUNS_RECORDS, `${name}${RECORD_SUFFIX}`];
-    const receipt = janitor.read(root, device, [...run, RECEIPT_NAME], RECORD_MAX_BYTES);
+    const receipt = janitor.read(root, device, [...run, RECEIPT_NAME]);
     const record = runRecordText({
       run: name,
       admittedAt: admittedAtOf(receipt),
@@ -93,8 +125,8 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
     }
     // One rename takes the run out of run/: a removal that stops leaves it aside, under its record, never half in run/.
     const aside = [...RUNS_RECORDS, `${name}${RETIRED_SUFFIX}`];
-    if (janitor.rename(root, identity, run, aside) && janitor.remove(root, identity, aside))
-      report.runs.push(name);
+    if (!janitor.rename(root, identity, run, aside)) stays(run);
+    else if (removed(aside)) report.runs.push(name);
   }
 
   for (const file of listed(RUNS_RECORDS)) {
@@ -105,8 +137,8 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
     if (ended === undefined || !expired(ended, now(), deps.retention.stateSeconds)) continue;
     // The step state and what is left aside first, the record last: an interrupted pass finds the record again.
     if (
-      janitor.remove(root, identity, [...STEP_STATE, name]) &&
-      janitor.remove(root, identity, [...RUNS_RECORDS, `${name}${RETIRED_SUFFIX}`]) &&
+      removed([...STEP_STATE, name]) &&
+      removed([...RUNS_RECORDS, `${name}${RETIRED_SUFFIX}`]) &&
       janitor.remove(root, identity, recordPath)
     )
       report.states.push(name);
@@ -117,17 +149,13 @@ export function sweep(deps: SweepDependencies, root: string, identity: Directory
     const recordPath = [...CACHE_RECORDS, `${cache}${RECORD_SUFFIX}`];
     const aside = [...CACHE_RECORDS, `${cache}${RETIRED_SUFFIX}`];
     // A cache an interrupted pass set aside goes first.
-    if (!janitor.remove(root, identity, aside) || live) continue;
-    const created = recordedInstant(
-      janitor.read(root, device, recordPath, RECORD_MAX_BYTES),
-      CACHE_RECORD_SCHEMA,
-      'createdAt',
-    );
+    if (!removed(aside) || live) continue;
+    const created = recordedInstant(janitor.read(root, device, recordPath), CACHE_RECORD_SCHEMA, 'createdAt');
     if (created === undefined || !expired(created, now(), deps.retention.cacheSeconds[cache])) continue;
     // Set aside, removed, then its record: the admission makes the cache again, and records that creation.
     if (
       janitor.rename(root, identity, ['cache', cache], aside) &&
-      janitor.remove(root, identity, aside) &&
+      removed(aside) &&
       janitor.remove(root, identity, recordPath)
     )
       report.caches.push(cache);

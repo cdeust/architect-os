@@ -83,8 +83,7 @@ Feature: Record technology-watch outcomes before trying to hold an intent
       | fractional exit         | ignored     |
       | out-of-range exit       | ignored     |
       | exit as text            | ignored     |
-      | too many bytes          | ignored     |
-      | exactly at the limit    | unavailable |
+      | a run of 4096 digits    | confirmed   |
       | invalid run             | ignored     |
       | invalid attempt         | ignored     |
       | run suffix              | ignored     |

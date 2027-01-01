@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { prepareSubscriptionRequest, subscriptionChallenge } from './subscription-request.mjs';
+import { model } from './text-response.mjs';
 
 const challenge = 'AOS-12345678-9abc-4def-8123-456789abcdef';
 const prompt = 'Reply with exactly this value: ' + challenge;
 
 test('the host sends only the fixed tool-free SIWC Responses body for its challenge', () => {
   const expected =
-    '{"model":"gpt-6.2-astra","stream":true,"store":false,"tools":[],' +
+    `{"model":"${model}","stream":true,"store":false,"tools":[],` +
     '"input":[{"role":"user","content":[{"type":"input_text","text":"' +
     prompt +
     '"}]}]}';

@@ -2,6 +2,10 @@
   "errors": {
     "23503": "NOT_FOUND",
     "23505": "INVALID_OPERATION",
+    "22003": "INVALID_OPERATION",
+    "22007": "INVALID_OPERATION",
+    "22008": "INVALID_OPERATION",
+    "22P02": "INVALID_OPERATION",
     "55000": "INVALID_OPERATION"
   },
   "statements": [
@@ -45,14 +49,14 @@
       "op": "memory.search",
       "when": "embedding",
       "file": "memory.search-vector.sql",
-      "params": ["embedding:json", "limit"],
-      "returns": "rows"
+      "params": ["embedding:json", "limit", "after"],
+      "returns": "page"
     },
     {
       "op": "memory.search",
       "file": "memory.search-text.sql",
-      "params": ["query", "limit"],
-      "returns": "rows"
+      "params": ["query", "limit", "after"],
+      "returns": "page"
     },
     {
       "op": "usage.append",
@@ -76,8 +80,8 @@
     {
       "op": "usage.aggregate",
       "file": "usage.aggregate.sql",
-      "params": ["task", "limit"],
-      "returns": "rows"
+      "params": ["task", "limit", "after"],
+      "returns": "page"
     },
     {
       "op": "tasks.open",

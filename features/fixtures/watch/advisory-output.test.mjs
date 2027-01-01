@@ -95,12 +95,11 @@ test('instrumentation consumes a single capture preserving its status and only t
     }
   }
 });
-test('invalid, oversized or non-UTF8 reports never confirm and retain the actual process exit', async () => {
+test('invalid or non-UTF8 reports never confirm and retain the actual process exit', async () => {
   const template = report('high');
   for (const bad of [
     '{',
     '{"error":"internal detail"}',
-    report('high', 'never logged'.repeat(100000)),
     Buffer.from(template.replace('never logged', '\u00ff'), 'latin1'),
   ]) {
     const x = await producer(complete(bad, 1), {}, 4096);
@@ -117,6 +116,11 @@ test('invalid, oversized or non-UTF8 reports never confirm and retain the actual
     assert.equal(x.status, 2);
     assert.equal(x.output, undefined);
   }
+});
+test('a report of more than 8 MiB is read whole', async () => {
+  const x = await producer(complete(report('high', 'never logged'.repeat(750_000)), 1), {}, 65_536);
+  assert.equal(x.status, 1);
+  assert.equal(x.receipt.finding, 'confirmed');
 });
 test('scope comes from official host inputs and failure still stays a failure on missing output', async () => {
   for (const bad of [
@@ -151,7 +155,9 @@ test('scope comes from official host inputs and failure still stays a failure on
 });
 test('existing workflow step shape executes precisely one synthetic advisory process on the host', () => {
   const yaml = readFileSync(new URL('../../../.github/workflows/watch.yml', import.meta.url), 'utf8');
-  const step = yaml.split('      - name: The advisories on the locked dependencies\n')[1];
+  const step = yaml
+    .split('      - name: The advisories on the locked dependencies\n')[1]
+    .split('\n\n      - name: ')[0];
   const run = step
     .split('        run: |\n')[1]
     .split('\n')

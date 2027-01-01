@@ -5,13 +5,29 @@
     "claude-security@claude-plugins-official": true
   },
   "permissions": {
-    "allow": ["Bash(npm run *)", "Bash(npm test)", "Bash(npx cucumber-js *)"],
+    "allow": [
+      "Bash(./aos -- npm run typecheck)",
+      "Bash(./aos -- npm run lint)",
+      "Bash(./aos -- npm run format)",
+      "Bash(./aos -- npm run arch)",
+      "Bash(./aos -- npm run check)",
+      "Bash(./aos -- npm run gate)",
+      "Bash(./aos -- npm run test:files -- *)",
+      "Bash(./aos -- npm test)"
+    ],
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(./secrets/**)",
       "Read(**/*.pem)",
       "Read(**/*.key)",
+      "Edit(/rattle/tables/**)",
+      "Edit(/docs/catalogue.md)",
+      "Edit(/docs/diagrams/**/*.svg)",
+      "Edit(/docs/design/journal.md)",
+      "Edit(/tools/watch/indexes/**)",
+      "Edit(/.github/workflows/gate-push.yml)",
+      "Edit(/plugins/architect-os/templates/intent.md)",
       "Bash(git merge-base *)",
       "Bash(gh pr update-branch *)",
       "Bash(gh pr merge *)",

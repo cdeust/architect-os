@@ -348,7 +348,6 @@ async function serveUntilStop(
   const { RandomIds } = await import('./infrastructure/mcp-routing.js');
   const { once } = await import('node:events');
   const { host } = run;
-  const connected = (child: (typeof run.children)[number]) => connectOverStreams(child.stdout, child.stdin);
   const launcher = host.launch(config.processes, log);
   const data = await launcher.start('data');
   run.children.push(data);
@@ -357,8 +356,8 @@ async function serveUntilStop(
   const clock = new SystemClock();
   run.composed = await composeNative({
     files: config.files,
-    data: await connected(data),
-    broker: await connected(broker),
+    data: await connectOverStreams(data.stdout, data.stdin),
+    broker: await connectOverStreams(broker.stdout, broker.stdin, 'notifications/message'),
     brokerPort: config.brokerPort,
     runners: trackedRunners(host, run.live),
     root: host.root,

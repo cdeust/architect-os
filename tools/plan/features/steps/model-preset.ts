@@ -44,20 +44,20 @@ When('I load the default model preset', function (this: World) {
 });
 
 Then(
-  'the model preset defines the Anthropic Fable 5.2, Sonnet\\/Haiku, and Opus 5.5 routing',
+  'the model preset defines the Anthropic Fable 5.2, Sonnet\\/Haiku, and Opus 5.6 routing',
   function (this: World) {
     const item = getPresetFixture(this);
     assert.deepEqual(item.loaded, {
       version: 1,
       planning: {
         drafter: { provider: 'anthropic', model: 'claude-fable-5-2' },
-        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
-        panel_reviewer: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        reviewer: { provider: 'anthropic', model: 'claude-opus-5-6' },
+        panel_reviewer: { provider: 'anthropic', model: 'claude-sonnet-5-6' },
       },
       execution: {
-        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'medium' },
+        build: { provider: 'anthropic', model: 'claude-sonnet-5-6', effort: 'medium' },
         build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'medium' },
-        review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'medium' },
+        review: { provider: 'anthropic', model: 'claude-opus-5-6', effort: 'medium' },
       },
     });
   },
@@ -71,14 +71,14 @@ Given('a custom model preset override file', function (this: World) {
     JSON.stringify({
       version: 1,
       planning: {
-        drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
-        reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+        drafter: { provider: 'anthropic', model: 'claude-sonnet-5-6' },
+        reviewer: { provider: 'anthropic', model: 'claude-opus-5-6' },
         panel_reviewer: { provider: 'anthropic', model: 'claude-haiku-5-5' },
       },
       execution: {
-        build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
+        build: { provider: 'anthropic', model: 'claude-sonnet-5-6', effort: 'xhigh' },
         build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
-        review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
+        review: { provider: 'anthropic', model: 'claude-opus-5-6', effort: 'max' },
       },
     }),
   );
@@ -94,14 +94,14 @@ Then('the loaded model preset matches the custom override', function (this: Worl
   assert.deepEqual(item.loaded, {
     version: 1,
     planning: {
-      drafter: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
-      reviewer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+      drafter: { provider: 'anthropic', model: 'claude-sonnet-5-6' },
+      reviewer: { provider: 'anthropic', model: 'claude-opus-5-6' },
       panel_reviewer: { provider: 'anthropic', model: 'claude-haiku-5-5' },
     },
     execution: {
-      build: { provider: 'anthropic', model: 'claude-sonnet-5-5', effort: 'xhigh' },
+      build: { provider: 'anthropic', model: 'claude-sonnet-5-6', effort: 'xhigh' },
       build_fast: { provider: 'anthropic', model: 'claude-haiku-5-5', effort: 'low' },
-      review: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'max' },
+      review: { provider: 'anthropic', model: 'claude-opus-5-6', effort: 'max' },
     },
   });
 });
@@ -217,11 +217,17 @@ Then(
   },
 );
 
+const page = 'https://developers.openai.com/api/docs/models/';
+const published = {
+  'gpt-6.3-astra': { maxInputTokens: 922_000, source: page + 'gpt-6.3-astra' },
+  'gpt-6.2-sol': { maxInputTokens: 922_000, source: page + 'gpt-6.2-sol' },
+};
+
 Then('the host accepts OpenAI execution roles with their pinned models and effort', () => {
   const copy = {
     ...loadModelPreset(),
     execution: {
-      build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'xhigh' },
+      build: { provider: 'openai', model: 'gpt-6.3-astra', effort: 'xhigh' },
       build_fast: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'low' },
       review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
     },
@@ -236,9 +242,36 @@ Then('the host accepts OpenAI execution roles with their pinned models and effor
   assert.throws(() =>
     parseModelPreset({
       ...copy,
-      execution: { ...copy.execution, review: { ...copy.execution.review, model: 'claude-opus-5-5' } },
+      execution: { ...copy.execution, review: { ...copy.execution.review, model: 'claude-opus-5-6' } },
     }),
   );
+});
+
+Then('the hosted OpenAI preset is refused with {string}', (defect: string) => {
+  const hosted = loadHostedModelPreset('openai');
+  const { 'gpt-6.3-astra': astra, 'gpt-6.2-sol': sol } = published;
+  const missing: Record<string, object | undefined> = {
+    'no published figure': undefined,
+    'no figure for the model that builds': { 'gpt-6.2-sol': sol },
+    'no figure for the model that reviews': { 'gpt-6.3-astra': astra },
+  };
+  const broken: Record<string, object> = {
+    'an empty figure': { ...astra, maxInputTokens: 0 },
+    'a fractional figure': { ...astra, maxInputTokens: 1.5 },
+    'a page without https': { ...astra, source: astra.source.replace('https', 'http') },
+    'a page of another scheme': { ...astra, source: 'xhttps://a.example' },
+    'a page of a longer scheme': { ...astra, source: 'httpsx://a.example' },
+    'no page': { maxInputTokens: astra.maxInputTokens },
+    'another field': { ...astra, limit: 1 },
+  };
+  assert.ok(defect in missing || defect in broken);
+  const changed = defect in missing ? missing[defect] : { ...published, 'gpt-6.3-astra': broken[defect] };
+  const load = () => parseModelPreset({ ...hosted, published: changed });
+  // A workstation does not need the figure: only the hosted route refuses a preset without it.
+  if (defect in missing) assert.doesNotThrow(load);
+  assert.throws(() => loadHostedModelPreset('openai', load), {
+    message: 'HOSTED_PROVIDER_PRESET_UNAVAILABLE',
+  });
 });
 
 Then(
@@ -247,15 +280,16 @@ Then(
     const expected = {
       version: 1,
       planning: {
-        drafter: { provider: 'openai', model: 'gpt-6.2-astra' },
+        drafter: { provider: 'openai', model: 'gpt-6.3-astra' },
         reviewer: { provider: 'openai', model: 'gpt-6.2-sol' },
         panel_reviewer: { provider: 'openai', model: 'gpt-6.1-sol' },
       },
       execution: {
-        build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high' },
+        build: { provider: 'openai', model: 'gpt-6.3-astra', effort: 'high' },
         build_fast: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'low' },
         review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
       },
+      published,
     };
     assert.deepEqual(loadHostedModelPreset('openai'), expected);
     assert.deepEqual(loadHostedModelPreset('anthropic'), loadModelPreset());
@@ -274,14 +308,15 @@ Then('the hosted preset enforces exclusive provider case {string}', (kind: strin
   const initial = loadModelPreset();
   const dedicated = parseModelPreset({
     ...initial,
+    published,
     planning: {
       drafter: { provider: 'openai', model: 'fixture-drafter' },
       reviewer: { provider: 'openai', model: 'fixture-reviewer' },
       panel_reviewer: { provider: 'openai', model: 'fixture-panel' },
     },
     execution: {
-      build: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high' },
-      build_fast: { provider: 'openai', model: 'gpt-6.2-astra', effort: 'low' },
+      build: { provider: 'openai', model: 'gpt-6.3-astra', effort: 'high' },
+      build_fast: { provider: 'openai', model: 'gpt-6.3-astra', effort: 'low' },
       review: { provider: 'openai', model: 'gpt-6.2-sol', effort: 'high' },
     },
   });

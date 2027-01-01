@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   constants,
@@ -8,11 +9,14 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
+  rmdirSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import type { Answer } from '../../src/domain/contract.js';
 import {
   openFsStore,
   type FsStore,
@@ -20,9 +24,10 @@ import {
   type Opened,
 } from '../../src/infrastructure/fs-store.js';
 import { Given, Then, When, type EvidenceWorld } from './support.js';
-import { questionOf, rejectionOf, throwawayRoot } from './store.js';
+import { questionOf, read, rejectionOf, throwawayRoot } from './store.js';
 
 const MEBIBYTE = 1024 * 1024;
+const ABSENT = { unread: 'absent or not a regular file' };
 
 interface Scene {
   root: string;
@@ -179,9 +184,9 @@ Given('Science has written {string} in the desk as {string}', function (name: st
 });
 
 Given(
-  'Science has written {string} in the desk as a text of {int} MiB and {int} bytes',
-  function (name: string, mib: number, extra: number) {
-    writeFileSync(inDesk(this, name), 'x'.repeat(mib * MEBIBYTE + extra));
+  'Science has written {string} in the desk as a text of {int} MiB',
+  function (name: string, mib: number) {
+    writeFileSync(inDesk(this, name), 'x'.repeat(mib * MEBIBYTE));
   },
 );
 
@@ -231,6 +236,33 @@ Given(
   },
 );
 
+/** A store that opens its files for writing alone: every read of them fails, as one of a damaged disk does. */
+When('the evidence file store is opened with files that open and cannot be read', function () {
+  open(this, scene(this).uid, { ...constants, O_RDONLY: constants.O_WRONLY });
+});
+
+Then(
+  'the evidence file store cannot read the answer {string} nor the source {string}, for {string}',
+  function (id: string, name: string, unread: string) {
+    assert.deepEqual(storeOf(this).answer(id), { unread });
+    assert.deepEqual(storeOf(this).sourceText(name), { unread });
+  },
+);
+
+Then(
+  'the source {string} replaced by {string} after it was read fails as {string}',
+  function (name: string, text: string, message: string) {
+    const source = storeOf(this).sourceText(name);
+    assert.ok(!('unread' in source));
+    writeFileSync(inDesk(this, `in/${name}`), text);
+    assert.throws(() => [...source.chunks()], { message });
+  },
+);
+
+Given('Science has written {string} in the desk as the bytes {string}', function (name: string, hex: string) {
+  writeFileSync(inDesk(this, name), Buffer.from(hex, 'hex'));
+});
+
 Given('Science has replaced the desk question {string} by another text', function (id: string) {
   writeFileSync(
     inDesk(this, `out/${id}.question.json`),
@@ -250,8 +282,9 @@ When('the evidence file store publishes {string} with {string}', function (name:
   storeOf(this).publish(name, content);
 });
 
-const verify = (store: FsStore, id: string, text: string): void =>
-  store.saveVerified(
+const verify = (world: EvidenceWorld, id: string, text: string): void => {
+  writeFileSync(inDesk(world, 'in/proof.txt'), text);
+  const lost = storeOf(world).saveVerified(
     {
       id,
       question: 'q',
@@ -260,18 +293,31 @@ const verify = (store: FsStore, id: string, text: string): void =>
       claims: [],
       not_found: ['x'],
     },
-    new Map([['c'.repeat(64), text]]),
+    new Map([[createHash('sha256').update(text).digest('hex'), 'proof.txt']]),
   );
+  assert.equal(lost, undefined);
+};
+
+const keptAs = (world: EvidenceWorld, text: string): string =>
+  join(scene(world).root, 'ledger/sources', `${createHash('sha256').update(text).digest('hex')}.txt`);
+
+Given('the ledger holds a folder where the text {string} is kept', function (text: string) {
+  mkdirSync(keptAs(this, text));
+});
+
+When('the folder where the text {string} is kept is removed', function (text: string) {
+  rmdirSync(keptAs(this, text));
+});
 
 When('the evidence file store verifies {string} with the text {string}', function (id: string, text: string) {
-  verify(storeOf(this), id, text);
+  verify(this, id, text);
 });
 
 Then(
   'verifying {string} with the text {string} in the evidence file store fails',
   function (id: string, text: string) {
     assert.throws(
-      () => verify(storeOf(this), id, text),
+      () => verify(this, id, text),
       (error: NodeJS.ErrnoException) => ['EISDIR', 'EPERM'].includes(error.code as string),
     );
   },
@@ -282,18 +328,22 @@ Then('the evidence root has the file {string}', function (name: string) {
 });
 
 Then('the evidence file store source text {string} is absent', function (name: string) {
-  assert.equal(storeOf(this).sourceText(name), undefined);
+  assert.deepEqual(storeOf(this).sourceText(name), ABSENT);
 });
 
 Then(
   'the evidence file store source text {string} has {int} characters',
   function (name: string, size: number) {
-    assert.equal(storeOf(this).sourceText(name)?.length, size);
+    assert.equal(read(storeOf(this).sourceText(name)).length, size);
   },
 );
 
 Then('the evidence file store source text {string} has {int} MiB', function (name: string, mib: number) {
-  assert.equal(storeOf(this).sourceText(name)?.length, mib * MEBIBYTE);
+  assert.equal(read(storeOf(this).sourceText(name)).length, mib * MEBIBYTE);
+});
+
+Then('the evidence file store asked identifiers are {string}', function (ids: string) {
+  assert.deepEqual(storeOf(this).askedIds(), ids.split(','));
 });
 
 Then('the evidence file store answer identifiers are {string}', function (ids: string) {
@@ -301,11 +351,12 @@ Then('the evidence file store answer identifiers are {string}', function (ids: s
 });
 
 Then('the evidence file store reads no answer {string}', function (id: string) {
-  assert.equal(storeOf(this).answer(id), undefined);
+  assert.deepEqual(storeOf(this).answer(id), ABSENT);
 });
 
 Then('the evidence file store reads an answer {string} of {int} MiB', function (id: string, mib: number) {
-  assert.equal(storeOf(this).answer(id)?.length, mib * MEBIBYTE);
+  const answer = storeOf(this).answer(id);
+  assert.equal('unread' in answer || answer.raw.length, mib * MEBIBYTE);
 });
 
 Then('the evidence file store reads no rejection {string}', function (id: string) {
@@ -341,12 +392,54 @@ const filesOf = (world: EvidenceWorld): string[] => {
   return files.sort();
 };
 
+const answerOf = (id: string): Answer => ({ id, claims: [], not_found: ['nothing published'] });
+
+Then('the evidence file store saves the answer {string}', function (id: string) {
+  assert.equal(storeOf(this).saveAnswer(answerOf(id)), true);
+});
+
+Then('the evidence file store refuses to save the answer {string}', function (id: string) {
+  assert.equal(storeOf(this).saveAnswer(answerOf(id)), false);
+});
+
+Then('the evidence root file {string} is the JSON of the answer {string}', function (name, id: string) {
+  const file = join(scene(this).root, name as string);
+  assert.ok(lstatSync(file).isFile());
+  assert.equal(readFileSync(file, 'utf8'), json(answerOf(id)));
+});
+
+Then('the evidence root holds no file', function () {
+  assert.deepEqual(filesOf(this), []);
+});
+
 Then('the evidence root holds exactly these files:', function (table: { raw(): string[][] }) {
   assert.deepEqual(
     filesOf(this),
     table.raw().map((row) => row[0]),
   );
 });
+
+Given(
+  'Science has written {string} in the desk as {int} letters and the sign {string}',
+  function (name: string, letters: number, sign: string) {
+    writeFileSync(inDesk(this, name), 'x'.repeat(letters) + sign);
+  },
+);
+
+Then('the evidence file store source text {string} ends with {string}', function (name: string, end: string) {
+  assert.equal(read(storeOf(this).sourceText(name)).slice(-end.length), end);
+});
+
+Then(
+  'the question of an identifier of {int} characters is in {string}',
+  function (length: number, file: string) {
+    const store = storeOf(this);
+    const id = 'a'.repeat(length);
+    store.saveQuestion(questionOf(id));
+    assert.equal(store.questionFile(id), inDesk(this, `out/${file}`));
+    assert.deepEqual(JSON.parse(readFileSync(store.questionFile(id), 'utf8')), questionOf(id));
+  },
+);
 
 Then('every file of the evidence root is of mode 600', function () {
   const files = filesOf(this);
@@ -393,7 +486,7 @@ Given(
 Then(
   'the evidence file store source text of a name of {int} characters is {string}',
   function (length: number, text: string) {
-    assert.equal(storeOf(this).sourceText(`${'n'.repeat(length)}.txt`), text === 'absent' ? undefined : text);
+    assert.equal(read(storeOf(this).sourceText(`${'n'.repeat(length)}.txt`)), text);
   },
 );
 
@@ -405,7 +498,7 @@ When(
   function (source: string, reads: number, published: string, writes: number) {
     const store = storeOf(this);
     this.state['descriptors'] = openDescriptors();
-    for (let i = 0; i < reads; i += 1) assert.equal(store.sourceText(source), 'The text.');
+    for (let i = 0; i < reads; i += 1) assert.equal(read(store.sourceText(source)), 'The text.');
     for (let i = 0; i < writes; i += 1) store.publish(published, 'x');
   },
 );
@@ -413,3 +506,49 @@ When(
 Then('the evidence process holds as many open descriptors as before', function () {
   assert.equal(openDescriptors(), this.state['descriptors']);
 });
+
+const inLedger = (world: EvidenceWorld, file: string): string => join(scene(world).root, 'ledger', file);
+
+When('the ledger file {string} is replaced by a link to itself', function (file: string) {
+  const path = inLedger(this, file);
+  renameSync(path, `${path}.kept`);
+  symlinkSync(path, path);
+});
+
+When('the ledger file {string} is put back', function (file: string) {
+  const path = inLedger(this, file);
+  renameSync(`${path}.kept`, path);
+});
+
+const ledgerRead = (world: EvidenceWorld, what: string, id: string): unknown =>
+  what === 'question' ? storeOf(world).question(id) : storeOf(world).verified(id);
+
+Then(
+  /^the evidence file store fails to read the (question|verified record) "(.+)", for "(.+)"$/,
+  function (this: EvidenceWorld, what: string, id: string, code: string) {
+    assert.throws(() => ledgerRead(this, what, id), { code });
+  },
+);
+
+Then(
+  /^the evidence file store reads the (question|verified record) "(.+)" again$/,
+  function (this: EvidenceWorld, what: string, id: string) {
+    assert.equal((ledgerRead(this, what, id) as { id: string }).id, id);
+  },
+);
+
+Given('the ledger holds the folder {string}', function (file: string) {
+  mkdirSync(inLedger(this, file));
+});
+
+/** Its content is no JSON, so that reading it as a question fails. */
+Given('the ledger holds the foreign file {string}', function (file: string) {
+  writeFileSync(inLedger(this, file), 'not of the desk');
+});
+
+Then(
+  'the evidence file store fails to read the question {string}, saying {string}',
+  function (id: string, message: string) {
+    assert.throws(() => storeOf(this).question(id), { message });
+  },
+);

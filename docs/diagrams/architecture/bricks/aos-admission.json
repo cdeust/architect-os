@@ -3,7 +3,7 @@
   "slot": 3,
   "title": "./aos, the start of each command",
   "status": "ready",
-  "text": "It checks the runtime folder, its owner and the free disk space, gives the command a private folder of its own, and removes the folders that ended runs left behind.",
+  "text": "It checks the runtime folder, its owner and the free disk space, gives the command a private folder of its own, and removes the folders that ended runs left behind. A run cut short while its container may still live waits: ./aos prints the command that removes it.",
   "practice": {
     "name": "none",
     "reason": "the admission of a run, ours"

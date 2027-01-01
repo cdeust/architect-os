@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmdirSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import fs, { existsSync, mkdirSync, mkdtempSync, rmdirSync, writeFileSync } from 'node:fs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
+import { mock } from 'node:test';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Given as CucumberGiven, Then as CucumberThen, When as CucumberWhen } from '@cucumber/cucumber';
@@ -116,4 +117,18 @@ export function withComposedCredentials(text: string): string {
       '<anthropic key cut by a zero-width character>',
       `${'sk'}-ant-\\u200bapi03-${'A'.repeat(12)}`,
     );
+}
+
+/** Runs `operation` with some functions of the file system replaced, then restores them. */
+export async function withFs(replaced: Partial<typeof fs>, operation: () => Promise<unknown>) {
+  const spies = Object.entries(replaced).map(([name, fake]) =>
+    mock.method(fs, name as 'openSync', fake as never),
+  );
+  syncBuiltinESMExports();
+  try {
+    await operation();
+  } finally {
+    for (const spy of spies) spy.mock.restore();
+    syncBuiltinESMExports();
+  }
 }

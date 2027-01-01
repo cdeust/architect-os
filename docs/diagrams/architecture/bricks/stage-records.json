@@ -1,0 +1,12 @@
+{
+  "anchor": "approve-admit",
+  "slot": 8,
+  "title": "A record of each stage",
+  "status": "next",
+  "text": "On a workstation, one commit per stage, the Intent included. The transcripts of the sessions, kept with their digest.",
+  "practice": {
+    "name": "Capture intent",
+    "pages": "p. 11-13"
+  },
+  "roadmap": ["One commit per stage on a workstation", "The transcripts of the sessions as an audit trail"]
+}

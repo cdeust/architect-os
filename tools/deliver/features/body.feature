@@ -150,7 +150,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       Given the record of a step that passed, with one check and one review that accepted its criterion
       And the record has sessions:
         | role   | name        | model             | effort | seconds | cost  |
-        | build  |             | gpt-6.2-astra     | high   | 30      | null  |
+        | build  |             | gpt-6.3-astra     | high   | 30      | null  |
         | review | correctness | claude-sonnet-4-6 | medium | 15      | 0.125 |
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request holds:
@@ -159,7 +159,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
         | Role | Model | Effort | Seconds | Cost (USD) |
         | --- | --- | --- | --- | --- |
-        | `build` | `gpt-6.2-astra` | `high` | 30 | unknown |
+        | `build` | `gpt-6.3-astra` | `high` | 30 | unknown |
         | `review (correctness)` | `claude-sonnet-4-6` | `medium` | 15 | 0.1250 |
         | Total |  |  | 45 | partial (0.1250 known) |
         """
@@ -272,7 +272,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
     Scenario: two checks of the step, append-only paths, a workflow with one job, and requirements changed after admission
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"outcome":"any","checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"],"attempts":3,"polls":40},"identity":"operator"}'
+      And the delivery of that step required '{"step":{"outcome":"any","checks":["test","build"]},"gate":"none","ci":{"workflow":"CI","jobs":["Node.js v18"]},"identity":"operator"}'
       And the delivery of that step had append-only paths "docs/design/journal, packages/sandbox/specimens/results.jsonl"
       And the target description changed after admission from "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" to "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       When the body of its pull request is rendered for the step "step" of "example-owner/example-repository"
@@ -302,7 +302,7 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
 
     Scenario: a requirement that holds a mention, a reference, a keyword and a cell separator is inert like a value of the record
       Given the record of a step that passed, with one check and one review that accepted its criterion
-      And the delivery of that step required '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"],"attempts":1,"polls":1},"identity":"operator"}'
+      And the delivery of that step required '{"step":{"outcome":"passed","checks":"none"},"gate":{"command":["npm","run","@owner fixes #1 | x"]},"ci":{"workflow":"closes #2","jobs":["@team `job`"]},"identity":"operator"}'
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request mentions no one, names no issue and closes none
       And every row of the tables of the body has as many cells as its header
@@ -315,11 +315,17 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request holds "https://github.com/cdeust/architect-os/actions/runs/45/attempts/2"
       And the body of the pull request holds "### Files changed by these passes outside `steps/step/`"
+      And that body leads back to the pages a person accepted for the step "first"
       And the body of the pull request holds:
         """
         from typed fields of that record and the change from `2222222222222222222222222222222222222222`.
 
         <said>
+        """
+      And the body of the pull request holds "| Gate of the host | none played: the workflow below judged this commit on its trial branch |"
+      And the body of the pull request holds:
+        """
+        - The trial compared this commit with its parent alone: what the Gate checks of a change, its mutants among others, is checked for the refused passes by the Gate of this pull request.
         """
 
       Examples:
@@ -334,12 +340,16 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
       Then the body of the pull request holds "and the change from its first parent."
       And the body of the pull request holds "### Files changed by this pass outside `steps/step/`"
       And the body of the pull request does not hold "before this one"
+      And that body leads back to the pages a person accepted for the step "step"
+      And the body of the pull request holds "| Gate of the host | none played: the workflow below judged this commit on its trial branch |"
+      And the body of the pull request does not hold "The trial compared"
 
     Scenario: passes refused on a workstation are not in this delivery
       Given the record of a step that passed, with one check and one review that accepted its criterion
       And the pass changed the files "src/a.ts, steps/first/record.json" outside its folder
       When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
       Then the body of the pull request does not hold "before this one"
+      And the body of the pull request does not hold "steps/_review"
 
   Rule: the title is the template of the target description with the name, made inert
 
@@ -517,13 +527,30 @@ Feature: The title and the body of the pull request a delivery opens (pure, from
         | <invalid-utf8> | matching | rapport d'étape refusé |
         | {bom}# R       | matching | {bom}# R               |
 
-  Rule: the forge takes a body of at most 65 536 characters
+  Rule: the forge takes 65 536 characters: a longer description says where the commit holds each part, and cuts none
 
-    Scenario Outline: a body of <length> characters <fits>
-      Then a body of <length> characters fits the forge: <fits>
+    Scenario: a whole description of 65536 characters is given whole
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the whole description of the step is 65536 characters long
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body is the whole description of 65536 characters
+
+    Scenario Outline: a description of <length> characters after <count> refused
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And a hosted Build that refused the passes "<passes>" delivers that step
+      And the whole description of the step is <length> characters long
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body says where the commit holds each part, and of the refused passes "<said>"
 
       Examples:
-        | length | fits |
-        | 0      | yes  |
-        | 65536  | yes  |
-        | 65537  | no   |
+        | length | count      | passes          | said |
+        | 65537  | no pass    |                 |      |
+        | 65537  | one pass   | step-p1         | the pass |
+        | 200000 | two passes | step-p1, step-p2 | the 2 passes |
+
+    Scenario: a target that lists thousands of requirements: the short description counts each list and says where it is
+      Given the record of a step that passed, with one check and one review that accepted its criterion
+      And the target of that step lists 3000 checks, 3000 required jobs, 3000 append-only paths and a gate command of 3000 words
+      When the body of its pull request is rendered for the step "step" of "cdeust/architect-os"
+      Then the body has fewer than 5000 characters
+      And the body counts 3000 checks, 3000 jobs and 3000 append-only paths, and names the target description for the gate

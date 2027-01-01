@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
+import {codexModels} from '@architect-os/contracts';
 import {SbxBuilder,SbxReviewer} from '../../packages/sandbox/src/sbx-builder.ts';
 import {dockerPolicySchema} from '../../packages/sandbox/src/docker-contract.ts';
 import {sbxPolicySchema} from '../../packages/sandbox/src/sbx-vm.ts';
@@ -21,7 +22,9 @@ mkdirSync(workspace);
 for(const name of ['steps','reflection','.claude','.codex'])mkdirSync(join(workspace,name));
 writeFileSync(join(workspace,'.git'),'fixture metadata');
 writeFileSync(join(workspace,'existing.txt'),'original');
-const model='gpt-6.2-astra', reviewModel='gpt-6.2-sol';
+const [model,reviewModel]=codexModels;
+// All that the pinned client offers a model. A sub-agent or a question to a user would be a request that the host refuses.
+const offered=[['functions',['exec','wait','send_message_to_user_async']],['clock',['sleep']]];
 const request={config:{provider:'openai',model,effort:'medium',limitSeconds:120},worktree:workspace,systemPrompt:'Offline fixture. Only the requested change.',brief:'Write result.txt with native docker patch.',maxBytes:2*1024*1024,onOutput:bytes=>{const evidence=JSON.parse(String(bytes));console.log(JSON.stringify({fixture_backend:evidence.backend,requests:evidence.requests,guest_completed:evidence.guest?.completed,guest_exit:evidence.guest?.exitCode,delta_changes:evidence.dockerDelta?.changes}));}};
 function settings(role){
   let calls=0;const receipts=[];const selected=role==='build'?model:reviewModel,callId=role==='build'?'docker-write':'docker-read';
@@ -34,6 +37,8 @@ function settings(role){
       assert.equal(new Headers(init.headers).get('authorization'),'Bearer fixture-only-host-account');
       const input=JSON.parse(Buffer.from(init.body).toString());
       assert.equal(input.model,selected);assert.equal(input.store,false);
+      const groups=input.input.filter(i=>i.type==='additional_tools').flatMap(i=>i.tools);
+      assert.deepEqual(groups.map(group=>[group.name,group.tools.map(tool=>tool.name)]),offered);
       calls++;
       const reply=input.input.find(i=>i.type==='function_call_output'&&i.call_id===callId);
       if(calls===2){

@@ -53,7 +53,7 @@ Feature: the Claude reviews run from the files of the default branch
       | pull-request-delivery.yml  | workflow_call workflow_dispatch |
 
   Scenario: the drawing of the credentials is held to the jobs that receive the subscription
-    README.md shows it (docs/diagrams/explain/credentials.svg): a job added to the list above is added to it.
+    docs/pictures.md shows it (docs/diagrams/explain/credentials.svg): a job added to the list above is added to it.
     Then the drawing of the credentials names each job that holds the subscription, and counts them
 
   Scenario Outline: a drawing of the credentials with <change> is refused
@@ -148,15 +148,17 @@ Feature: the Claude reviews run from the files of the default branch
       | stage-delivery.yml         | without the owner condition                             |
       | build-delivery.yml         | without the delivery environment                        |
       | build-delivery.yml         | that exposes the delivery key to the shell              |
-      | build-delivery.yml         | that delegates the App key to the Gate                  |
+      | build-delivery.yml         | that gives the App key to the artifact check            |
       | build-delivery.yml         | that accepts a different caller                         |
       | build-delivery.yml         | that prepares a different commit                        |
       | build-delivery.yml         | that changes the downloaded artifact                    |
-      | build-delivery.yml         | whose Gate receives the model provider                  |
       | build-delivery.yml         | whose publisher substitutes another provider            |
       | build-delivery.yml         | that ignores the Build digest                           |
-      | build-delivery.yml         | that skips the Build Gate                               |
-      | build-delivery.yml         | that mixes Build attempts                               |
+      | build-delivery.yml         | that publishes a Build that failed                      |
+      | build-delivery.yml         | that publishes without waiting for the trial            |
+      | build-delivery.yml         | that hides which attempt built                          |
+      | build-delivery.yml         | that refuses a job started again                        |
+      | build-delivery.yml         | that plays the Gate itself                              |
       | build-delivery.yml         | started by a pull request event too                     |
       | pull-request-delivery.yml  | started by a pull request event too                     |
       | pull-request-delivery.yml  | without the delivery environment                        |

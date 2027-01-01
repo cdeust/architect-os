@@ -181,18 +181,18 @@ Then('the policy host rejects {string} as {string}', async (change: string, reas
 });
 
 Then('the policy receipt preserves only distinct names and ordered byte digests', () => {
-  const eight = Array.from({ length: 8 }, (_, i) => ({
-    name: String(i) + '-'.repeat(63),
+  const forty = Array.from({ length: 40 }, (_, i) => ({
+    name: String(i) + '-'.repeat(600),
     sha256: digest(String(i)),
   }));
-  assert.deepEqual(policyProof.parse({ ...expected, skills: eight }), { ...expected, skills: eight });
+  assert.deepEqual(policyProof.parse({ ...expected, skills: forty }), { ...expected, skills: forty });
   const first = expected.skills[0]!;
-  for (const name of ['', '-a', '!', 'A', 'a!', 'a'.repeat(65)]) {
+  for (const name of ['', '-a', '!', 'A', 'a!']) {
     const failure = policyProof.safeParse({ ...expected, skills: [{ ...first, name }] });
     assert.ok(!failure.success);
     assert.equal(
       failure.error.issues[0]?.message,
-      'a skill name is 1 to 64 of a-z, 0-9 and -, not starting with -',
+      'a skill name is made of a-z, 0-9 and -, not starting with -',
     );
   }
   for (const patch of [
@@ -204,7 +204,6 @@ Then('the policy receipt preserves only distinct names and ordered byte digests'
     { target_sha256: 'G'.repeat(64) },
     { skills: [] },
     { skills: [first, { ...first, sha256: digest('other') }] },
-    { skills: [...eight, first] },
     { skills: [{ ...first, text }] },
     { skills: [{ ...first, sha256: 'bad' }] },
     { text },

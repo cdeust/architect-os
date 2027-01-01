@@ -6,7 +6,7 @@ const price = () => z.number().finite().nonnegative();
 
 /**
  * The price of one model, each column as the public price page writes it, never derived from a multiplier: a cache
- * read is 0.025 times the input on Claude Fable 5.2 and 0.05 times on Claude Opus 5.5 and Claude Sonnet 5.5.
+ * read is 0.025 times the input on Claude Fable 5.2 and 0.05 times on Claude Opus 5.6 and Claude Sonnet 5.6.
  */
 const modelPriceSchema = () =>
   z.strictObject({
@@ -44,7 +44,7 @@ export function parseApiPricing(raw: unknown): ApiPricing {
  * read as a command. The usage journal is data the proxy wrote from an answer: any other value reads as `unknown`
  * (docs/design/journal/283.md).
  */
-export const usageModelId = /^[a-z0-9][a-z0-9.-]{0,63}$/;
+export const usageModelId = /^[a-z0-9][a-z0-9.-]*$/;
 
 /**
  * The answers left unpriced, by model. A record of zod skips a key named `__proto__` without an issue

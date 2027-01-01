@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { relative, sep } from 'node:path';
 import { z } from 'zod';
 import type { Builder, BuildRequest, BuildOutcome, ResponsesIdentity } from './builder.js';
+import { frames } from './frames.js';
 import { measureSession, type SessionMeasure } from './measure.js';
 import { withDockerContainer, DockerInterrupted, type DockerAssets } from './docker-runtime.js';
 import {
@@ -14,6 +15,7 @@ import {
   type DockerDeltaReceipt,
 } from './docker-worktree.js';
 import { withResponsesHttp, type SbxNetwork } from './responses-http.js';
+import type { ModelCall } from './model-call.js';
 import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
 import {
   guestEndpoints,
@@ -23,25 +25,6 @@ import {
   type SbxPolicy,
   type SbxVm,
 } from './sbx-vm.js';
-
-/** Share the native host's transaction with the text-only adapter. It cannot request a
- * deletion or an executable bit. Retain the original snapshot until the receipt is published. */
-export function beginSourceTransaction(root: string) {
-  const base = deltaBase(root);
-  return {
-    unchanged: () => deltaBase(root) === base,
-    write(updates: readonly { path: string; bytes: Buffer }[], publish: () => void) {
-      const changes = updates.map(({ path, bytes }) => ({
-        op: 'write',
-        path,
-        content: bytes.toString('base64'),
-        sha256: createHash('sha256').update(bytes).digest('hex'),
-        executable: false,
-      }));
-      applyDockerDelta(root, base, { base_sha256: base, changes }, publish);
-    },
-  };
-}
 
 const guestSchema = z.strictObject({
   exitCode: z.int().nonnegative(),
@@ -85,31 +68,6 @@ export type SbxReviewOutcome = {
 type NativeRequest = BuildRequest | SbxReviewRequest;
 type Role = 'build' | 'review';
 
-async function* frames(stream: NodeJS.ReadableStream, limit: number) {
-  let parts: Buffer[] = [];
-  let bytes = 0;
-  for await (const raw of stream) {
-    const chunk = Buffer.from(raw);
-    let start = 0;
-    for (;;) {
-      const newline = chunk.indexOf(10, start);
-      const end = newline === -1 ? chunk.length : newline;
-      bytes += end - start;
-      if (bytes > limit) throw Error('SBX_FRAME_LIMIT');
-      parts.push(chunk.subarray(start, end));
-      if (newline === -1) break;
-      try {
-        yield JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(parts)));
-      } catch {
-        throw Error('SBX_FRAME_INVALID');
-      }
-      parts = [];
-      bytes = 0;
-      start = end + 1;
-    }
-  }
-  if (bytes) throw Error('SBX_FRAME_INCOMPLETE');
-}
 async function nativeTurn(
   vm: Pick<SbxVm, 'pipes'>,
   endpoint: { port: number; token: string },
@@ -175,7 +133,7 @@ export interface SbxSettings {
   budget: Pick<ProxyBudget, 'requests' | 'tokens' | 'bytes'>;
   access: (signal: AbortSignal) => Promise<string>;
   record: (r: ResponseReceipt) => void;
-  upstream?: typeof fetch;
+  upstream?: ModelCall;
   /** Explicit trusted host backend; absent keeps the SBX path. */
   docker?: DockerAssets;
 }
@@ -185,6 +143,26 @@ type NativeOutcome = {
   stopped: boolean;
   dockerBase?: string;
 };
+/**
+ * Runs `turn` in a guest whose session and right to call the model end together. Without that right, no answer of the
+ * guest can be accepted: a mute one is not waited for, and one whose right ended while it was prepared does not start.
+ */
+async function whileServed<T>(
+  proxy: ResponsesProxy,
+  guest: { readonly signal: AbortSignal; readonly stop: () => void },
+  turn: () => Promise<T>,
+) {
+  const revoke = () => proxy.revoke();
+  guest.signal.addEventListener('abort', revoke);
+  proxy.signal.addEventListener('abort', guest.stop);
+  if (proxy.signal.aborted) guest.stop();
+  try {
+    return await turn();
+  } finally {
+    proxy.signal.removeEventListener('abort', guest.stop);
+    guest.signal.removeEventListener('abort', revoke);
+  }
+}
 async function runNative(
   { policy, archive, guestSource, budget, allowRegistry }: SbxSettings,
   role: Role,
@@ -199,26 +177,24 @@ async function runNative(
       policy,
       request.config.limitSeconds,
       { ...network, allowRegistry },
-      async (vm) => {
-        await vm.copy(archive, '/tmp/aos-client.tgz');
-        await vm.copy(guestSource, '/tmp/aos-guest.py');
-        await vm.setup(['/usr/bin/python3', '-I', '/tmp/aos-guest.py', 'install', policy.archiveSha512]);
-        await vm.setup([
-          '/usr/bin/install',
-          '-o',
-          '0',
-          '-g',
-          '0',
-          '-m',
-          '0444',
-          '--',
-          '/tmp/aos-guest.py',
-          '/opt/aos-builder/guest.py',
-        ]);
-        const revoke = () => proxy.revoke();
-        vm.signal.addEventListener('abort', revoke);
-        try {
-          return await nativeTurn(
+      (vm) =>
+        whileServed(proxy, vm, async () => {
+          await vm.copy(archive, '/tmp/aos-client.tgz');
+          await vm.copy(guestSource, '/tmp/aos-guest.py');
+          await vm.setup(['/usr/bin/python3', '-I', '/tmp/aos-guest.py', 'install', policy.archiveSha512]);
+          await vm.setup([
+            '/usr/bin/install',
+            '-o',
+            '0',
+            '-g',
+            '0',
+            '-m',
+            '0444',
+            '--',
+            '/tmp/aos-guest.py',
+            '/opt/aos-builder/guest.py',
+          ]);
+          return nativeTurn(
             vm,
             { port: network.port, token: proxy.token },
             role,
@@ -226,10 +202,7 @@ async function runNative(
             policy,
             budget.bytes,
           );
-        } finally {
-          vm.signal.removeEventListener('abort', revoke);
-        }
-      },
+        }),
     );
 
     return { name, guest, stopped: false };
@@ -252,29 +225,18 @@ async function runDockerNative(
       name,
       result: guest,
       base,
-    } = await runContainer(
-      request.worktree,
-      role,
-      assets,
-      request.config.limitSeconds,
-      endpoint.port,
-      async (container) => {
-        const revoke = () => proxy.revoke();
-        container.signal.addEventListener('abort', revoke);
-        try {
-          return await nativeTurn(
-            { pipes: () => container.pipes() },
-            { port: endpoint.port, token: proxy.token },
-            role,
-            request,
-            assets.policy,
-            bytes,
-            container.uid,
-          );
-        } finally {
-          container.signal.removeEventListener('abort', revoke);
-        }
-      },
+    } = await runContainer(request.worktree, role, assets, endpoint.port, (container) =>
+      whileServed(proxy, container, () =>
+        nativeTurn(
+          container,
+          { port: endpoint.port, token: proxy.token },
+          role,
+          request,
+          assets.policy,
+          bytes,
+          container.uid,
+        ),
+      ),
     );
     return { name, guest, stopped: false, dockerBase: base };
   } catch (error) {

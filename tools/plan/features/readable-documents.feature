@@ -144,13 +144,13 @@ Feature: The specification and the plan a person reads, laid out by the host fro
 
   Scenario: a build the policy file gives to another provider is shown with that provider, and nothing of it as the host's
     Given the Plan fixture "clsx-set"
-    When its policy gives the build to the provider "openai" with the model "gpt-6.2-astra"
+    When its policy gives the build to the provider "openai" with the model "gpt-6.3-astra"
     And the host lays out its documents
-    Then plan.md holds the line "The change is written by the model `gpt-6.2-astra` of `openai`, with `medium` effort, for at most 20 minutes."
+    Then plan.md holds the line "The change is written by the model `gpt-6.3-astra` of `openai`, with `medium` effort, for at most 20 minutes."
     And the exact settings of plan.md are:
       """
       - `build`:
-        - `model`: `gpt-6.2-astra`
+        - `model`: `gpt-6.3-astra`
         - `effort`: `medium`
         - `limitSeconds`: 1200
         - `provider`: `openai`

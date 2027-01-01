@@ -35,6 +35,14 @@ export function providerSessions(
   return {
     billing,
     authorize,
+    ...(billing === 'api-grant' && {
+      async reserveBatch(turns) {
+        const adapter = routes.get('openai');
+        if (!adapter?.reserveBatch || turns.some(({ account }) => account.route.provider !== 'openai'))
+          throw Error('SPEC_ROUTE_REFUSED');
+        return adapter.reserveBatch(turns);
+      },
+    }),
     async preflight(accounts) {
       // Wait for every probe. A rejection or a missing account leaves no positive authorization.
       const readiness = await Promise.all(

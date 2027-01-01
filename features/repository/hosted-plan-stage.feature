@@ -17,14 +17,13 @@ Feature: Compose one hosted Plan from the approved Git snapshot (§369)
       | bad intent binding    | PLAN_DECISION_INVALID        |
       | invalid policy        | PLAN_POLICY_INVALID          |
       | invalid policy bytes  | PLAN_POLICY_INVALID          |
-      | oversized policy      | PLAN_POLICY_INVALID          |
+      | text policy           | PLAN_POLICY_INVALID          |
       | missing skills        | SPEC_STAGE_INVALID           |
       | changed skills        | SPEC_STAGE_INVALID           |
       | non-byte page         | PLAN_SPEC_FILE_INVALID       |
       | missing page          | PLAN_SPEC_FILE_INVALID       |
       | missing handoff       | PLAN_SPEC_FILE_INVALID       |
       | missing receipt       | PLAN_SPEC_FILE_INVALID       |
-      | oversize              | PLAN_SPEC_FILE_INVALID       |
       | wrong page            | SPEC_STAGE_INVALID           |
       | wrong handoff         | SPEC_STAGE_INVALID           |
       | wrong receipt         | SPEC_STAGE_INVALID           |

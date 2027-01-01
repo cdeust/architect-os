@@ -1,6 +1,16 @@
 import { effectiveJobs } from '../domain/attempts.js';
-import type { CiJob, CiRun, Forge, PullRequestRequest, PullRequestResult } from '../domain/ports.js';
+import type {
+  CiJob,
+  CiRun,
+  Forge,
+  PullRequestRequest,
+  PullRequestResult,
+  RerunAnswer,
+} from '../domain/ports.js';
 import type { Journal } from './in-memory-journal.js';
+
+/** What the forge says of a run. */
+type Answered = ReturnType<Forge['run']>;
 
 /** The answer at a turn: the last one is repeated once the list is spent. */
 function answer<T>(answers: readonly T[] | undefined, turn: number): T | undefined {
@@ -31,9 +41,10 @@ interface Pull {
  * kept, numbered from 1; their heads are the branches of `remote`.
  */
 export class InMemoryForge implements Forge {
-  private readonly runs = new Map<string, (CiRun | undefined)[]>();
+  private readonly runs = new Map<string, Answered[]>();
   private readonly runTurns = new Map<string, number>();
-  private readonly given = new Map<string, CiRun>();
+  /** The push of each run given, by the id of the run: an answer that is no run has none, and no rerun names it. */
+  private readonly given = new Map<number | undefined, string>();
   private readonly replayed = new Map<string, CiRun>();
   private readonly attempts = new Map<string, { id: number; attempts: readonly (readonly CiJob[])[] }>();
   readonly pulls: Pull[] = [];
@@ -43,6 +54,10 @@ export class InMemoryForge implements Forge {
   refusing: 'refused' | 'merged' | undefined;
   /** Fault injection: the forge shows the head at another commit for that many more reads, as GitHub does after a push. */
   staleReads = 0;
+  /** Fault injection: what the forge answers to the next questions about the tip of a branch. */
+  readonly tips: ReturnType<Forge['tipOf']>[] = [];
+  /** Fault injection: what the forge answers to the next requests for a rerun, which then start nothing. */
+  readonly rerunAnswers: RerunAnswer[] = [];
   /**
    * Fault injection: the next request for a pull request throws, before the forge opens it or after, as a process
    * killed or a port that fails there. It fires once.
@@ -76,7 +91,7 @@ export class InMemoryForge implements Forge {
   }
 
   /** What `run` answers for the push of a commit to a branch, in turn. */
-  script(hash: string, branch: string, runs: (CiRun | undefined)[]): void {
+  script(hash: string, branch: string, runs: Answered[]): void {
     this.runs.set(`${hash} ${branch}`, runs);
   }
 
@@ -98,12 +113,7 @@ export class InMemoryForge implements Forge {
     this.pulls.push({ number: this.pulls.length + 1, head, base, draft: false, author, body });
   }
 
-  run(
-    hash: string,
-    workflow: string,
-    branch: string,
-    jobNames?: readonly string[] | 'all',
-  ): CiRun | undefined {
+  run(hash: string, workflow: string, branch: string, jobNames?: readonly string[] | 'all'): Answered {
     this.journal.record('ci', hash, workflow, branch);
     const push = `${hash} ${branch}`;
     const recorded = this.attempts.get(push);
@@ -125,15 +135,22 @@ export class InMemoryForge implements Forge {
       return replayed;
     }
     const run = answer(this.runs.get(push), turn(this.runTurns, push));
-    if (run !== undefined) this.given.set(push, run);
+    this.given.set((Object(run) as Partial<CiRun>).id, push);
     return run;
   }
 
-  rerunFailed(id: number): void {
+  tipOf(branch: string): ReturnType<Forge['tipOf']> {
+    this.journal.record('tipOf', branch);
+    return this.tips.length > 0 ? this.tips.shift() : this.remote.get(branch);
+  }
+
+  rerunFailed(id: number): RerunAnswer {
     this.journal.record('rerun', id);
-    for (const [push, run] of this.given) {
-      if (run.id === id) this.replayed.set(push, { id, completed: false, jobs: [] });
+    if (this.rerunAnswers.length > 0) return this.rerunAnswers.shift();
+    for (const [given, push] of this.given) {
+      if (given === id) this.replayed.set(push, { id, completed: false, jobs: [] });
     }
+    return 'started';
   }
 
   openPullRequest(request: PullRequestRequest): PullRequestResult {

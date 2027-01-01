@@ -15,9 +15,9 @@ import { join } from 'node:path';
 import { Then } from './helpers.js';
 
 Then(
-  'a Build bundle with {string} leaves the consumer at {string} and reports {string}',
-  async (change: string, head: string, result: string) => {
-    const { packBuild, unpackBuild } = await import(
+  'a Build bundle with {string} leaves the consumer at the Plan and reports {string}',
+  async (change: string, result: string) => {
+    const { packBuild, importBuild } = await import(
       new URL('../../scripts/build-bundle.mjs', import.meta.url).href
     );
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'build-bundle-')));
@@ -73,17 +73,20 @@ Then(
         if (change === 'another parent') receipt.parent = '1'.repeat(40);
         if (change === 'another destination ref') git(dst, 'branch', '-m', 'step/another');
         if (change === 'dirty destination') writeFileSync(join(dst, 'untracked'), 'unrelated');
-        await unpackBuild(dst, folder, receipt);
+        return importBuild(dst, folder, receipt);
       };
       if (result === 'transferred') {
-        await transfer();
-        assert.deepEqual(readFileSync(join(dst, 'change.bin')), bytes);
-        const received = git(dst, 'rev-list', '--parents', 'HEAD', '^' + parent).split('\n');
+        const received = await transfer();
+        // The commits are in its objects, first to last; the receiver itself moves from one pass to the next.
+        assert.deepEqual(received, git(src, 'rev-list', '--reverse', commit, '^' + parent).split('\n'));
         assert.equal(received.length, refused + 1);
-        assert.ok(received.at(-1)?.endsWith(' ' + parent));
+        assert.equal(
+          git(dst, 'rev-parse', commit + ':change.bin'),
+          git(src, 'rev-parse', commit + ':change.bin'),
+        );
         assert.equal(git(dst, 'status', '--porcelain'), '');
       } else await assert.rejects(transfer(), { message: result });
-      assert.equal(git(dst, 'rev-parse', 'HEAD'), head === 'child' ? commit : parent);
+      assert.equal(git(dst, 'rev-parse', 'HEAD'), parent);
       assert.equal(readFileSync(join(dst, 'plan.md'), 'utf8'), 'approved page');
     } finally {
       rmSync(dir, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -19,6 +20,8 @@ import { pathToFileURL } from 'node:url';
 import { parseStepPolicy } from '@architect-os/sandbox';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { ROOT, Then } from './helpers.js';
+
+const [ASTRA, SOL] = codexModels;
 
 function exercise(command: string, trial: string, output: string, expected: string) {
   const work = mkdtempSync(join(tmpdir(), 'spec-job-'));
@@ -97,7 +100,7 @@ Then(
       if (grant) {
         selected += 'checked policy\n';
         if (fault !== 'OpenAI mixed credentials')
-          selected += 'Responses host\nprobe gpt-6.2-astra\nprobe gpt-6.2-sol\nprobe gpt-6.1-sol\n';
+          selected += `Responses host\nprobe ${ASTRA}\nprobe ${SOL}\nprobe gpt-6.1-sol\n`;
       }
       if (fault === 'wrong provider' || (grant && refusal !== 'none')) {
         assert.equal(run.stdout, selected);
@@ -168,40 +171,33 @@ Then(
 );
 
 interface Launcher {
-  settings: Record<'drafter' | 'reviewer' | 'panel_reviewer', { account: string; quota: number }> & {
-    session_limit_seconds: number;
-    verdict_cap: number;
-  };
+  settings: Record<'drafter' | 'reviewer' | 'panel_reviewer', { account: string; quota: number }>;
   policy: Buffer;
 }
 
 async function launcherSettings(): Promise<Launcher> {
   const { settingsForLauncher } = (await import(
     pathToFileURL(join(ROOT, 'scripts/planning-launcher.mjs')).href
-  )) as { settingsForLauncher(): Launcher };
+  )) as { settingsForLauncher(): Promise<Launcher> };
   return settingsForLauncher();
 }
 
-Then(
-  'the planning roles of the launcher share one account without a count of turns, and one review asks for {int} verdicts at most',
-  async (verdicts: number) => {
-    const { settings } = await launcherSettings();
-    const roles = [settings.drafter, settings.reviewer, settings.panel_reviewer];
-    assert.equal(new Set(roles.map(({ account, quota }) => account + ' ' + quota)).size, 1);
-    // The contract wants a count: the largest it admits stops no run.
-    assert.equal(settings.drafter.quota, Number.MAX_SAFE_INTEGER);
-    assert.equal(settings.verdict_cap, verdicts);
-  },
-);
+Then('the planning roles of the launcher share one account without a count of turns', async () => {
+  const { settings } = await launcherSettings();
+  const roles = [settings.drafter, settings.reviewer, settings.panel_reviewer];
+  assert.equal(new Set(roles.map(({ account, quota }) => account + ' ' + quota)).size, 1);
+  // The contract wants a count: the largest it admits stops no run.
+  assert.equal(settings.drafter.quota, Number.MAX_SAFE_INTEGER);
+});
 
 Then(
-  'every session of the launcher may last {int} seconds, and a Step admits no longer one',
+  'every session of a Step of the launcher may last {int} seconds, and a Step admits no longer one',
   async (seconds: number) => {
-    const { settings, policy } = await launcherSettings();
+    const { policy } = await launcherSettings();
     const { step } = JSON.parse(policy.toString()) as {
       step: Pick<ReturnType<typeof parseStepPolicy>, 'build' | 'reviews'>;
     };
-    const limits = [settings.session_limit_seconds, step.build.limitSeconds];
+    const limits = [step.build.limitSeconds];
     limits.push(...step.reviews.map(({ limitSeconds }) => limitSeconds));
     assert.deepEqual(new Set(limits), new Set([seconds]));
     const longer = { ...step, build: { ...step.build, limitSeconds: seconds + 1 } };

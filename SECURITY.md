@@ -12,7 +12,7 @@ Please include: the affected component (`gateway`, `data`, `modules/broker`, `mo
 - Modules and workers run in `srt` sandboxes, one per task for a worker. A worker holds no secret: it reaches one port, the broker, with a token of its task that the broker revokes when the task ends. See `docs/architecture.md` and `docs/infrastructure.md`.
 - The API key is held by the broker alone, in a file only its user reads. Only `data` holds the database address and accesses the database, through typed operations.
 - Secrets never belong in the repository. If you find one, report it as above.
-- Dependencies are pinned to exact versions with a committed lockfile. Every Monday a workflow (`.github/workflows/watch.yml`) asks for the advisories published on the locked dependencies, and compares what the platform holds of Anthropic with what is published (`docs/design/anthropic-watch.md`).
+- Dependencies are pinned to exact versions with a committed lockfile. Every Monday a workflow (`.github/workflows/watch.yml`) asks for the advisories published on the locked dependencies, those of the root and those of `bench/`, and compares what the platform holds of Anthropic with what is published (`docs/design/anthropic-watch.md`).
 
 ## Supported versions
 

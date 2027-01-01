@@ -1,5 +1,5 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { findPackageJSON } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
@@ -61,6 +61,7 @@ const promptProof = z
     model: actor,
     native_backend: nativeBackendSchema.optional(),
     native_client_sha256: sha.optional(),
+    host_policy_sha256: sha.optional(),
     prompt_sha256: sha,
     // La grille que la revue de ce rôle reçoit (O.3d) : une preuve du prompt d'une revue par dimension l'atteste, et
     // n'en porte aucune pour une revue sans grille.
@@ -69,6 +70,10 @@ const promptProof = z
     cases_sha256: sha,
     results: z.array(specimen).min(1),
   })
+  .refine(
+    (proof) =>
+      ['sbx', 'docker'].includes(String(proof.native_backend)) === (proof.host_policy_sha256 !== undefined),
+  )
   .refine((proof) => (proof.native_backend === 'responses') === (proof.native_client_sha256 !== undefined));
 // A direct Step has one host driver. Its Build and Review proofs must pin the same bytes,
 // including when the proof is re-read from the previous admission for a subsequent pass.
@@ -482,7 +487,7 @@ function apartOrUnreadable(place: string, worktree: string): boolean {
  * Le checkout dont ce module est lu : celui du lanceur de la commande qui lit un reçu (`npm run step`, `npm run deliver`
  * et `npm run specimens` lisent ce paquet du checkout qui les lance).
  */
-export const LAUNCHER_CHECKOUT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+export const LAUNCHER_CHECKOUT = resolve(dirname(findPackageJSON(import.meta.url)!), '..', '..');
 
 /**
  * Only the designated host authority may supply a receipt. The CLI cannot override its root. The authority is judged

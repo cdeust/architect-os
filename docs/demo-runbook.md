@@ -3,7 +3,8 @@
 This page replays, in one sitting, the loop a client sees: an intent in plain words, Spec drafting a Define and a Plan
 that another model reviews, the operator approving the Plan at a terminal, the host admitting the Step, a Builder
 session writing the change, checks without a model and an independent review, then a pull request opened on the
-target repository. It was rehearsed on 18 December 2026 against `cdeust/clsx-aos-demo`
+target repository. It was rehearsed on 18 December 2026 against `cdeust/clsx-aos-demo`,
+a demo repository of the project owner's account
 ([journal §278](design/journal/278.md)); the figures below are those of that rehearsal, which ran a Spec producer
 that still asked clarifying questions and took a plain description. The producer is now pinned at Spec #489
 ([journal §324](design/journal/324.md)): the steps below follow it, and no run at that pin has played them yet.
@@ -155,7 +156,7 @@ Then the request, with the pinned revision and the intent in place of a descript
 can have accepted at the terminal.
 
 Expected:
-`{"status":"prepared",…,"billing":"api-key","models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-5","plan_panel_reviewer":"claude-sonnet-5-5","build":"claude-sonnet-5-5","review":"claude-opus-5-5"}}`.
+`{"status":"prepared",…,"billing":"api-key","models":{"drafter":"claude-fable-5-2","plan_reviewer":"claude-opus-5-6","plan_panel_reviewer":"claude-sonnet-5-6","build":"claude-sonnet-5-6","review":"claude-opus-5-6"}}`.
 
 The request writes the policy with the `test` check of the target: use `policy.gen.json` as `$P/policy.json`, unedited
 (`cp "$P/policy.gen.json" "$P/policy.json"`). A target that names a check without its command is refused here, before any
@@ -192,7 +193,7 @@ cd "$W" && "$AOS" plan-resume --launcher "$L" --worktree "$W" --session "$NAME" 
 ```
 
 After the clarification rounds Spec asks `Asked 4 questions. Proceed?`. Answer `proceed`, then wait for the drafting by
-`claude-fable-5-2`, the review by `claude-opus-5-5` and the self-check. Expected at the end (exit 0):
+`claude-fable-5-2`, the review by `claude-opus-5-6` and the self-check. Expected at the end (exit 0):
 
 ```text
 {"status":"reviewed","run_id":"run_…","step":"<name>","define":"$D/r/state/spec-planning/<name>/define.json","reviewed_plan":"…/reviewed-plan.json"}

@@ -2,5 +2,5 @@
 
 /** The branch of a prefix for a name, or undefined when the name is refused. */
 export function trialBranch(prefix: string, name: string): string | undefined {
-  return /^[a-z][a-z0-9-]{0,30}$/.test(name) ? `${prefix}${name}` : undefined;
+  return /^[a-z][a-z0-9-]*$/.test(name) ? `${prefix}${name}` : undefined;
 }

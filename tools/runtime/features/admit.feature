@@ -85,6 +85,14 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
       Then the runtime admission admits the run "r000001"
       And the janitor of the admission retired "/mnt/aos/run/rended1" and recorded the creation of the caches "npm xdg node"
 
+    # expected because: what a sweep could not remove is said, and never refuses the run that begins
+    Scenario: an admission that cannot remove what a released run left names it, and admits the run
+      Given the janitor of the admission at "/mnt/aos" holds the released run "rended1" and the directories of the records
+      And the directory "/mnt/aos/run/rended1" of the janitor of the admission, of another account, refuses any change of its entries
+      When the runtime admission runs for the setting "/mnt/aos"
+      Then the runtime admission admits the run "r000001"
+      And the runtime admission names, as not removed: /mnt/aos/run/rended1
+
     Scenario: the shared directories found in place are kept, and a second admission allocates another run beside the first
       Given the memory runtime path "/mnt/aos/run/rkept01" is a directory on device 7
       When the runtime admission runs for the setting "/mnt/aos"
@@ -201,7 +209,7 @@ Feature: The admission of a run (application: admit, over the in-memory runtime 
         | a symbolic link           | a link                      |
         | a special file            | a special file              |
         | a directory               | a directory on device 7     |
-        | a regular file of 257 bytes | a regular file of 257 bytes on device 7 |
+        | a large file of another form | a regular file of 300000 bytes on device 7 |
 
     Scenario Outline: a marker that reads "<text>" is refused with <code>
       Given the memory runtime marker of "/mnt/aos" reads "<text>" on device 7

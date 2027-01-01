@@ -136,7 +136,6 @@ async function runWorker(
     module,
     tool: 'recall',
     call: 'call-1',
-    timeoutMs: 1000,
     signal: scene.abort.signal,
   };
   scene.run = attempt(() => host.run(run, scene.channel));

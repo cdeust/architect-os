@@ -23,7 +23,7 @@ const bandsSchema = () => {
   return z
     .strictObject({
       metric: z.literal('ci_test_failure_rate'),
-      baseline: z.string().regex(/^rolling_(3[0-9]|[4-8][0-9]|90)d$/),
+      baseline: z.string().regex(/^rolling_([3-9][0-9]|[1-9][0-9]{2,})d$/),
       rules: z.literal('western_electric'),
       // A dismissal may lower what a tier does, or lengthen the baseline. Nothing raises a tier.
       tiers: z.strictObject({
@@ -75,7 +75,7 @@ export function json<T>(schema: z.ZodType<T>, text: string, code: string): T {
 }
 
 /** One line of fixed text that holds nothing Markdown reads as structure, as in `maintain-schema.ts`. */
-export const words = () => z.string().regex(/^[A-Za-z][^\n\r<>`~#\\]{0,599}$/);
+export const words = () => z.string().regex(/^[A-Za-z][^\n\r<>`~#\\]*$/);
 const count = () => z.int().min(1);
 
 const metricSchema = (): z.ZodType<Metric> =>
@@ -120,7 +120,7 @@ const metricSchema = (): z.ZodType<Metric> =>
 
 export const parseMetric = (text: string): Metric => json(metricSchema(), text, 'METRIC_REFUSED');
 
-const number = () => z.string().regex(/^[1-9][0-9]{0,19}$/);
+const number = () => z.string().regex(/^[1-9][0-9]*$/);
 const sha = () => z.string().regex(/^[0-9a-f]{40}$/);
 const breach = () => z.string().regex(/^ci_test_failure_rate-\d{4}-\d{2}-\d{2}-[23]sigma$/);
 const tier = () => z.enum(['2sigma', '3sigma']);
@@ -140,15 +140,12 @@ const alertSchema = (): z.ZodType<Alert> =>
 
 export const parseAlert = (text: string): Alert => json(alertSchema(), text, 'ALERT_REFUSED');
 
-/** The bound of each text of the answer, as `.github/claude-bands/diagnosis.schema.json` asks for it. */
-export const ANSWER_MAX = 4000;
-
 /**
  * The answer of the model. A character nobody can read, the mark of an HTML comment, which would make the Plan refuse
  * the intent, and the shape of a credential are refused by name: the answer is never corrected.
  */
 export function parseDiagnosis(text: string, credential: (text: string) => string | undefined): Diagnosis {
-  const answer = z.string().trim().min(1).max(ANSWER_MAX);
+  const answer = z.string().trim().min(1);
   const diagnosis: Diagnosis = json(
     z.strictObject({
       cause: answer,

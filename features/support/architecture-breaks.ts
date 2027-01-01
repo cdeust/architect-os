@@ -25,22 +25,11 @@ import {
 } from './architecture-copy.js';
 import { CREDENTIAL_SHAPES, PACKAGE_FILE } from './architecture-files.js';
 import { MODEL_EVIDENCE } from './diagram-model.js';
+import { STARTS_THE_CHANGE } from './files-run-breaks.js';
 
 // Broken copies.
 
 const overviewCard = (c: Copy, i: number) => (c.overview['cards'] as Json[])[i]!;
-
-/** The job of main in the gate of the model takes the change too, each in its folder, and starts `command`. */
-const takesBoth = (c: Copy, command: string) =>
-  rewrite(c, FX_GATE, (text) =>
-    text.replace(
-      / {6}- name: Take the files of main\n(.*\n)(.*\n)(.*\n)/,
-      (_, uses: string, inputs: string, ref: string) =>
-        `      - name: Take the change\n${uses}${inputs}          path: judged\n` +
-        `      - name: Take the files of main\n${uses}${inputs}${ref}          path: judge\n` +
-        `      - run: ${command}\n`,
-    ),
-  );
 
 export const BREAKS: Record<string, (c: Copy) => void> = {
   'a brick file that is not JSON': (c) => void c.bricks.set('fx-ship-core.json', '{ not json'),
@@ -86,7 +75,6 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     }),
   'two bricks in one slot': (c) =>
     void (brick(c, 'fx-ship-neighbour')['slot'] = brick(c, 'fx-ship-core')['slot']),
-  'a slot past the capacity of its card': (c) => void (brick(c, 'fx-ship-core')['slot'] = 99),
   'two beyond entries in one slot of the ledger': (c) =>
     void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = (brick(c, 'fx-ask-core')['beyond'] as Json)[
       'slot'
@@ -116,7 +104,8 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   'a card whose owner the tree does not hold': (c) =>
     void ((c.frame['anchors'] as Json[])[4]!['owners'] = ['tools/absent']),
   'a card numbered out of its order': (c) => void ((c.frame['anchors'] as Json[])[1]!['number'] = 5),
-  'a card of more than four rows of slots': (c) => void ((c.frame['anchors'] as Json[])[0]!['rows'] = 5),
+  'the rows of a card typed back into the frame': (c) =>
+    void ((c.frame['anchors'] as Json[])[0]!['rows'] = 4),
   'an anchor whose id is no identifier': (c) => void ((c.frame['anchors'] as Json[])[0]!['id'] = 'Ask card'),
   'an anchor named twice': (c) => void ((c.frame['anchors'] as Json[])[1]!['id'] = 'ask'),
   'a brick file whose name is no identifier': (c) =>
@@ -257,6 +246,10 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     void (brick(c, 'fx-ship-core')['text'] = 'The gate runs on 2 systems.'),
   'a version typed into a card text': (c) =>
     void (part(c, 'merge', 'review')['text'] = 'The review runs on 0.16.0.'),
+  'the family of a model typed into a card text': (c) =>
+    void (part(c, 'merge', 'review')['text'] = 'The review runs on Sonnet.'),
+  'the identifier of a model typed into a brick': (c) =>
+    void (brick(c, 'fx-ship-core')['text'] = 'The gate asks claude-opus.'),
   'a card text that names a fact the file does not hold': (c) =>
     void (part(c, 'merge', 'review')['text'] = 'It runs {absent} times.'),
   'a fact whose constant the code no longer holds': (c) =>
@@ -281,6 +274,57 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
   'a job that gains the credential of a card that shows every job': (c) =>
     rewrite(c, FX_OTHER, (text) =>
       text.replace('- run: report', '- run: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}'),
+    ),
+  'a job that gains the credential by an alias of the steps of another job': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text
+        .replace('  read:\n    steps:\n', '  read:\n    steps: &given\n')
+        .replace('    steps:\n      - run: sign\n', '    steps: *given\n'),
+    ),
+  'a job that is another one by an alias': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text.replace('  read:\n', '  read: &given\n').replace('  sign:\n', '  twin: *given\n  sign:\n'),
+    ),
+  'a job that gains the credential by an alias, past a comment at the margin': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text
+        .replace('  read:\n    steps:\n', '  read:\n    steps: &a.1\n      - run: first\n# then\n')
+        .replace('    steps:\n      - run: sign\n', '    steps: # as above\n      *a.1\n'),
+    ),
+  'a job that is another one by an alias, as the guide of GitHub writes it': (c) =>
+    rewrite(c, FX_NIGHTLY, (text) =>
+      text
+        .replace('  read:\n', '  read: &given # one\n')
+        .replace('  sign:\n', '  twin: *given # the same\n  sign:\n'),
+    ),
+  'a job with every right to write, on a card that shows every identity': (c) => {
+    part(c, 'nightly', 'holds')['every'] = ['identity'];
+    rewrite(c, FX_OTHER, (text) => text.replace('jobs:', 'permissions: write-all\njobs:'));
+  },
+  'a job that names the credential in small letters': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('- run: report', '- run: ${{ secrets.claude_code_oauth_token }}'),
+    ),
+  'a job that names the credential first on a line of an expression': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace(
+        '- run: report',
+        "- run: |\n          ${{ format('{0}',\n          secrets.CLAUDE_CODE_OAUTH_TOKEN) }}",
+      ),
+    ),
+  'a job that names the credential after quoted braces': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('- run: report', "- run: ${{ format('}}{0}', secrets.CLAUDE_CODE_OAUTH_TOKEN) }}"),
+    ),
+  'a job that names a secret in brackets': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('- run: report', "- run: ${{ secrets['CLAUDE_CODE_OAUTH_TOKEN'] }}"),
+    ),
+  'a job that takes every secret at once': (c) =>
+    rewrite(c, FX_OTHER, (text) => text.replace('- run: report', '- run: ${{ toJSON(secrets) }}')),
+  'a job that takes the credential from the environment of its workflow': (c) =>
+    rewrite(c, FX_OTHER, (text) =>
+      text.replace('jobs:', 'env:\n  KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\njobs:'),
     ),
   'a job without the credential on a card that shows every job': (c) =>
     void rowsOf(part(c, 'nightly', 'holds')).push(
@@ -317,16 +361,7 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     ),
   'a job that starts to run the files of the change': (c) =>
     rewrite(c, FX_GATE, (text) => text.replace(/\n {8}with:\n {10}ref: .*/, '')),
-  'a job of main that also takes the change, and starts a script of it': (c) =>
-    takesBoth(c, 'python3 -I judged/play.py'),
-  'a job of main that also takes the change, and starts a script of it by a path through main': (c) =>
-    takesBoth(c, 'python3 -I judge/../judged/play.py'),
-  'a job of main that also takes the change, and starts a command after its script': (c) =>
-    takesBoth(c, 'python3 -I judge/read.py judged; ./judged/play'),
-  'a job of main that also takes the change, and goes into its folder': (c) =>
-    takesBoth(c, '|\n          cd judged\n          npm test'),
-  'a job of main that also takes the change, and works in its folder': (c) =>
-    takesBoth(c, 'npm test\n        working-directory: judged'),
+  ...STARTS_THE_CHANGE,
   'a job that takes a commit the reader cannot say': (c) =>
     rewrite(c, FX_GATE, (text) => text.replace('${{ job.workflow_sha }}', 'v1')),
   'rows of jobs that hold a word': (c) =>
@@ -365,8 +400,6 @@ export const BREAKS: Record<string, (c: Copy) => void> = {
     const read = c.readText;
     c.readText = (path) => (path === PACKAGE_FILE ? undefined : read(path));
   },
-  'a beyond slot past the capacity of the ledger': (c) =>
-    void ((brick(c, 'fx-ship-core')['beyond'] as Json)['slot'] = 99),
   'components that do not fit beside the badges': (c) => {
     // Three more components of the tree, each a directory of its own, held by the brick alone.
     const wide = [

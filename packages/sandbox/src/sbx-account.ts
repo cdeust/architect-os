@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { MODEL_NAME } from '@architect-os/contracts';
 
 // A saved catalogue observation may also name a host-admitted planning model, not only a Codex builder.
-const planningModelName = z.string().max(128).regex(MODEL_NAME);
+const planningModelName = z.string().regex(MODEL_NAME);
 
 class AccountFailure extends Error {}
 
@@ -21,6 +21,10 @@ const scopes = [
   'resource.invoke',
   'chatgpt.tokens.use.direct',
 ];
+/** A cached sign-in needs the same plan permissions as a freshly exchanged grant. */
+export function hasPlanScopes(granted: ReadonlySet<string>) {
+  return scopes.slice(3).every((scope) => granted.has(scope));
+}
 const digest = (s: string) => createHash('sha256').update(s).digest();
 const fresh = () => randomBytes(32).toString('base64url');
 const clientId = z.string().regex(/^oaiapp_[A-Za-z0-9_-]+$/);
@@ -33,7 +37,7 @@ export type Registration = z.infer<typeof registrationSchema>;
 export interface HostAccount {
   hostId: string;
   previous?: Registration;
-  registered: (reg: Registration) => void;
+  registered: (reg: Registration) => void | Promise<void>;
   consentPage?: (url: string) => void;
 }
 interface Exchange {
@@ -148,15 +152,9 @@ async function replyJson(response: Response) {
     await response.body?.cancel();
     throw new AccountFailure('SBX_ACCOUNT_TRANSPORT');
   }
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  for await (const chunk of response.body) {
-    bytes += chunk.length;
-    if (bytes > 1024 * 1024) throw new AccountFailure('SBX_ACCOUNT_BODY');
-    chunks.push(chunk);
-  }
+  const body = await response.bytes();
   try {
-    return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(chunks)));
+    return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(body));
   } catch {
     throw new AccountFailure('SBX_ACCOUNT_BODY');
   }
@@ -349,7 +347,7 @@ export function hostAccountSession(
     if (!scope) throw new AccountFailure('SBX_ACCOUNT_GRANT');
     const granted = new Set(scope.split(' '));
     if (
-      !scopes.slice(3).every((s) => granted.has(s)) ||
+      !hasPlanScopes(granted) ||
       (prior &&
         ([...prior.scope.split(' ')].some((s) => !granted.has(s)) ||
           granted.size !== new Set(prior.scope.split(' ')).size ||
@@ -379,7 +377,7 @@ export function hostAccountSession(
     }
     await catalogue(grant.access, signal);
     if (exchange && !host.previous)
-      host.registered({ issuer, client_id: id, accountHash: grant.binding.subject });
+      await host.registered({ issuer, client_id: id, accountHash: grant.binding.subject });
     grant.verifiedModel = model;
     changes?.saved(grant);
     current = grant;

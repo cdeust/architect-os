@@ -23,6 +23,7 @@ label = 19 mono
 <text x="32" y="180" data-type-role="brick-text" font-size="20" fill="#4b4038">One sheet per brick: its mark says how far it is built, its last line which</text>
 <text x="32" y="208" data-type-role="brick-text" font-size="20" fill="#4b4038">practice of the playbook it realises. The mark beyond is on a brick that</text>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">holds more than that practice asks.</text>
+<!-- last row of intent-spec: explorations other-judge evidence-desk-next -->
 <!-- place intent-spec 0 -->
 <rect x="32" y="264" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-feature-request" role="group" aria-label="A feature request in plain words · ready" data-status="ready">
@@ -117,17 +118,18 @@ label = 19 mono
 </g>
 <!-- place intent-spec 6 -->
 <rect x="32" y="2064" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-intent-committed" role="group" aria-label="Each stage commits what the next one reads · gap C-2" data-status="gap">
-<title>Each stage commits what the next one reads · gap C-2</title>
-<desc>On GitHub a Build starts only from the approved intent, its base commit and the merge of its Plan. Owed: one build completed there. See journal §372.</desc>
+<g id="brick-intent-committed" role="group" aria-label="Each stage commits what the next one reads · ready" data-status="ready">
+<title>Each stage commits what the next one reads · ready</title>
+<desc>On GitHub the Intent, the Spec and the Plan each reach the feature branch by a pull request you approve, and the Build commits its report. A Build starts only from the merges you approved (journals §372, §501).</desc>
 <rect x="35" y="2070" width="656" height="280" rx="18" fill="#e2ddd6"/>
-<rect x="32" y="2064" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
-<rect x="56" y="2087" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
-<text x="88" y="2104" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-2</text>
+<rect x="32" y="2064" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="2087" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="2104" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="2142" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Each stage commits what the next one reads</text>
-<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">On GitHub a Build starts only from the approved intent, its base</text>
-<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">commit and the merge of its Plan. Owed: one build completed there.</text>
-<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">See journal §372.</text>
+<text x="56" y="2174" data-type-role="brick-text" font-size="20" fill="#4b4038">On GitHub the Intent, the Spec and the Plan each reach the feature</text>
+<text x="56" y="2202" data-type-role="brick-text" font-size="20" fill="#4b4038">branch by a pull request you approve, and the Build commits its</text>
+<text x="56" y="2230" data-type-role="brick-text" font-size="20" fill="#4b4038">report. A Build starts only from the merges you approved (journals</text>
+<text x="56" y="2258" data-type-role="brick-text" font-size="20" fill="#4b4038">§372, §501).</text>
 <text x="56" y="2320" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Capture intent, p. 11-13</text>
 </g>
 <!-- place intent-spec 7 -->
@@ -149,14 +151,15 @@ label = 19 mono
 <rect x="32" y="2664" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-spec-release" role="group" aria-label="A Spec release, sandboxed and gated · next" data-status="next">
 <title>A Spec release, sandboxed and gated · next</title>
-<desc>So far Spec ran from a build of its source (journals §162 and §244). Owed: run a published release of Spec in a sandbox of its own, with no network, then deliver a change of architect-os with it.</desc>
+<desc>So far Spec ran from a build of its source, on GitHub too (journals §162, §244, §501). Owed: run a published release of Spec in a sandbox of its own, with no network, then deliver a change of architect-os with it.</desc>
 <rect x="32" y="2664" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="2687" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="2704" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
 <text x="56" y="2742" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">A Spec release, sandboxed and gated</text>
-<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">So far Spec ran from a build of its source (journals §162 and §244).</text>
-<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">Owed: run a published release of Spec in a sandbox of its own, with</text>
-<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">no network, then deliver a change of architect-os with it.</text>
+<text x="56" y="2774" data-type-role="brick-text" font-size="20" fill="#4b4038">So far Spec ran from a build of its source, on GitHub too (journals</text>
+<text x="56" y="2802" data-type-role="brick-text" font-size="20" fill="#4b4038">§162, §244, §501). Owed: run a published release of Spec in a</text>
+<text x="56" y="2830" data-type-role="brick-text" font-size="20" fill="#4b4038">sandbox of its own, with no network, then deliver a change of</text>
+<text x="56" y="2858" data-type-role="brick-text" font-size="20" fill="#4b4038">architect-os with it.</text>
 <text x="56" y="2920" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Requirements &amp; design, p. 15-17</text>
 </g>
 <!-- place intent-spec 9 -->

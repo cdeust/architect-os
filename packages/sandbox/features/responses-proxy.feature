@@ -29,13 +29,38 @@ Feature: The host relays the native Responses protocol
       | wire           | result             |
       | failed         | failed             |
       | incomplete     | incomplete         |
-      | cut            | RESPONSES_STREAM   |
-      | wrong model    | RESPONSES_STREAM   |
+      | cut            | MODEL_REQUEST_CUT  |
+      | wrong model    | RESPONSES_MODEL    |
       | invalid usage  | RESPONSES_STREAM   |
       | token excess   | RESPONSES_BUDGET   |
       | output excess  | RESPONSES_STREAM   |
       | http error     | RESPONSES_STREAM   |
       | wrong type     | RESPONSES_STREAM   |
+
+  Scenario Outline: An answer for another model names it only when it has the form of a name
+    Then an answer for the model "<received>" is refused and shows "<shown>"
+
+    Examples:
+      | received          | shown         |
+      | gpt-6.9-other     | gpt-6.9-other |
+      | Bearer of a token |               |
+
+  Scenario Outline: The host learns that a request was cut, and how long to wait
+    Then a request "<kind>" keeps its own name, and its receipt says that nothing was observed
+
+    Examples:
+      | kind                  |
+      | cut before the answer |
+      | cut in the answer     |
+
+  Scenario Outline: What comes after a whole answer does not lose it, unless it is wrong
+    Then an answer followed by "<what>" is "<result>"
+
+    Examples:
+      | what                    | result           |
+      | a lost connection       | completed        |
+      | an unknown failure      | RESPONSES_STREAM |
+      | the end of the session  | RESPONSES_STREAM |
 
   Scenario Outline: The observer meters only the documented terminal
     Then the proxy observes the "<stream>" fixture as "<status>"
@@ -45,6 +70,7 @@ Feature: The host relays the native Responses protocol
       | named completed        | completed   |
       | both terminal events   | interrupted |
       | label mismatch         | interrupted |
+      | other model without usage | interrupted |
       | payload mismatch       | interrupted |
       | named malformed        | interrupted |
       | failed without usage   | failed      |
@@ -52,7 +78,8 @@ Feature: The host relays the native Responses protocol
       | completed without usage | interrupted |
       | invalid UTF8           | interrupted |
       | interrupted body       | interrupted |
-      | orphan terminal bytes  | interrupted |
+      | orphan terminal bytes  | cut         |
+      | end in a character     | cut         |
       | unknown extension      | completed   |
       | trailing invalid UTF8  | interrupted |
 
@@ -63,6 +90,7 @@ Feature: The host relays the native Responses protocol
       | boundary |
       | requests |
       | tokens |
+      | no token bound |
       | request bytes |
       | total bytes |
       | concurrent |

@@ -71,13 +71,11 @@ class Relay(socketserver.BaseRequestHandler):
 
     def handle(self):
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as upstream:
-            upstream.settimeout(60)
             upstream.connect(str(SOCKET))
             peers = {self.request: upstream, upstream: self.request}
             while peers:
-                ready, _, _ = select.select(list(peers), [], [], 60)
-                if not ready:
-                    return
+                # A model may think in silence for as long as it needs: only the end of a connection ends this wait.
+                ready, _, _ = select.select(list(peers), [], [])
                 for src in ready:
                     dst = peers[src]
                     data = src.recv(65536)

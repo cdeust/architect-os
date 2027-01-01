@@ -75,18 +75,22 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/docker/delta.py                            | refuses invalid guest deltas and oversized worktrees |
         | packages/sandbox/docker/isolation.json                      | immutable image reference for the rootless backend |
         | packages/sandbox/features/builder.feature                    | names the refusal for an unsolicited container delta on the VM path |
+        | packages/sandbox/features/codex-client.feature              | names the two engines whose pinned client must serve the admitted models |
         | packages/sandbox/features/docker-contract.feature           | exercises the confined Linux backend and its refusal cases |
         | packages/sandbox/features/docker-runtime.feature            | exercises guest inspection, relay and cleanup without starting a daemon |
         | packages/sandbox/features/docker-worktree.feature           | exercises staging and verification of guest worktree changes |
         | packages/sandbox/features/native-backends.feature           | tests the admitted backend and the native guest result protocol |
+        | packages/sandbox/features/native-replay-series.feature      | names the engine of each series of observations, and the other one it must not count |
         | packages/sandbox/features/native-specimen-evidence.feature  | names the backend in prompt qualification examples |
         | packages/sandbox/features/step-record.feature               | exercises recording a container builder with its frozen launch assets |
         | packages/sandbox/features/step-tool.feature                 | checks that the Step tool keeps the chosen backend for every session |
         | packages/sandbox/features/steps/builder.ts                  | asserts the exact rejection of an unexpected container delta |
+        | packages/sandbox/features/steps/docker-app-server.ts        | runs the guest program of packages/sandbox/docker/ with a client that a script plays |
         | packages/sandbox/features/steps/docker-contract.ts          | tests the closed launch arguments, process lifecycle and worktree changes |
         | packages/sandbox/features/steps/docker-runtime.ts           | supplies the local daemon and process fixtures for the rootless backend |
         | packages/sandbox/features/steps/docker-worktree.ts          | tests snapshot boundaries and rejected guest deltas |
         | packages/sandbox/features/steps/native-backends.ts          | exercises the host with a simulated container and real local relay |
+        | packages/sandbox/features/steps/native-replay-series.ts     | plays a series of observations on each engine with a host that starts nothing |
         | packages/sandbox/features/steps/native-specimen-evidence.ts | tests backend, client and prompt bindings of native replays |
         | packages/sandbox/features/steps/sbx-account.ts              | tests refusal of a selected backend different from the one admitted |
         | packages/sandbox/features/steps/step-admission-issuer.ts    | checks the backend selected in the private runtime before issuance |
@@ -109,8 +113,8 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | tools/plan/features/steps/admit.ts                          | checks the native specimen usage and selected backend |
         | tools/plan/src/main.ts                                      | lists the two supported native backends in the admission usage |
         | docs/diagrams/catalogue/build.svg               | passive illustration of the catalogue, generated from docs/diagrams/architecture/: names Docker SBX in visible and accessible labels; the architecture diagram validator restricts it to static shapes and local marker references |
-        | docs/diagrams/overview.svg                      | passive README illustration, generated from docs/diagrams/architecture/: the square of each brick carries the brick's title in its title and accessible label, and the title of builder-sbx names the Codex builder in a Docker SBX VM; nothing runs it |
-        | docs/diagrams/playbook.svg                      | passive README illustration, generated from docs/diagrams/architecture/: the title and accessible label of each practice name its bricks, and the title of builder-sbx names the Codex builder in a Docker SBX VM; nothing runs it |
+        | docs/diagrams/overview.svg                      | passive illustration of docs/pictures.md, generated from docs/diagrams/architecture/: the square of each brick carries the brick's title in its title and accessible label, and the title of builder-sbx names the Codex builder in a Docker SBX VM; nothing runs it |
+        | docs/diagrams/playbook.svg                      | passive illustration of docs/pictures.md, generated from docs/diagrams/architecture/: the title and accessible label of each practice name its bricks, and the title of builder-sbx names the Codex builder in a Docker SBX VM; nothing runs it |
         | docs/diagrams/architecture/bricks/builder-sbx.json | the brick of that illustration that names the Codex builder in a Docker SBX VM: data the generator writes into the image, nothing runs it |
         | packages/sandbox/sbx/isolation.json             | pinned SBX policy loaded by the host |
         | packages/sandbox/src/sbx-vm.ts                  | validates the repository of the kit, template and the forbidden socket in the policy |

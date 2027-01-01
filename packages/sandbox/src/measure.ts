@@ -42,7 +42,7 @@ export interface ModelTokens {
 /**
  * Les jetons d'une entrée de `modelUsage`, lus des champs `inputTokens`, `cacheCreationInputTokens`,
  * `cacheReadInputTokens` et `outputTokens` du type `ModelUsage` (`node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts`,
- * SDK 0.3.326 : « Per-model totals for every model call made through the query pipeline »). Le `usage` du même
+ * SDK 0.3.358 : « Per-model totals for every model call made through the query pipeline »). Le `usage` du même
  * événement n'est pas lu : le même fichier le dit « MAIN AGENT LOOP ONLY ».
  */
 const modelTokensSchema = () =>

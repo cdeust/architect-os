@@ -12,37 +12,28 @@ import type { AgentEnd, AgentRun, TaskAgent } from '../task-worker.js';
 const SERVER = 'platform';
 
 /**
- * The tool through which Claude Code gives the output of `outputFormat`. The tools of an agent are an allow-list that
- * removes it too: with `agent` and `tools`, the request upstream carries no StructuredOutput (probed against a local
- * fake upstream, journal §29), so the agent is given it with its own tools.
- */
-const STRUCTURED_OUTPUT = 'StructuredOutput';
-
-/** How much of the end of the error output of the Claude Code process a failure quotes, in characters. */
-const ERROR_OUTPUT_END = 800;
-
-/**
  * Why the Claude Code process failed, as the worker says it. The SDK quotes the beginning of the error output of the
  * process, and a process that refuses to start says why at its end (a missing bubblewrap after a page of its own
- * source, journal §55): the failure keeps what the SDK says ended, cut short, and quotes the end of the error output. A process that wrote nothing leaves the message of the SDK as it is.
+ * source, journal §55): the failure keeps what the SDK says ended, and quotes the error output whole. A process that
+ * wrote nothing leaves the message of the SDK as it is.
  */
 function failureOf(error: Error, errorOutput: string): Error {
-  const end = errorOutput.trim();
-  if (end === '') return error;
-  // The SDK writes what ended, then `. stderr:` and a piece of the error output: the piece is dropped, the end is quoted.
+  const said = errorOutput.trim();
+  if (said === '') return error;
+  // The SDK writes what ended, then `. stderr:` and a piece of the error output: the piece is dropped, the whole is quoted.
   const what = error.message.split('. stderr:', 1)[0] as string;
-  return new Error(`${what}; the error output of the agent ends with: ${JSON.stringify(end)}`);
+  return new Error(`${what}; the error output of the agent: ${JSON.stringify(said)}`);
 }
 
-/** Every record of a JSON array answer carrying a string `id` is evidence; its `content`, when text, the excerpt. */
+/** Every record of a page, or a record alone, carrying a string `id` is evidence; its `content`, when text, the excerpt. */
 export function evidenceOf(source: string, text: string): Evidence[] {
-  let value: unknown = null;
+  let value = null as { items?: unknown } | null;
   try {
-    value = JSON.parse(text);
+    value = JSON.parse(text) as typeof value;
   } catch {
     // Not JSON, a refusal in words: no record, so no evidence.
   }
-  return (Array.isArray(value) ? value : [value]).flatMap(
+  return (Array.isArray(value?.items) ? value.items : [value]).flatMap(
     (item: { id?: unknown; content?: unknown } | null) =>
       typeof item?.id === 'string'
         ? [{ source, ref: item.id, ...(typeof item.content === 'string' ? { excerpt: item.content } : {}) }]
@@ -68,13 +59,6 @@ async function resultOf(stream: AsyncIterable<SDKMessage>): Promise<SDKResultMes
  * with them and `settingSources: []`, neither `strictMcpConfig`, nor `tools: []`, nor `permissionMode` changed what
  * it was offered, a `.mcp.json` in the cwd was not loaded, and a call of Bash, never offered, was refused. Those three
  * options are not set: they would be code without an effect. The sandbox stays the boundary (profile `worker`).
- *
- * `mcpServersDelivery` is set to `'initialize'`, the delivery that a future release makes the default: the servers
- * that Claude Code runs or connects to reach it in the initialize request, not on its command line, where their `env`
- * and `headers` can be read by the other users of the machine (sdk.d.ts, `Options.mcpServersDelivery`). Today the
- * only server is in process, which the option does not affect: it is set so that the worker is already on the
- * coming default, and so that a server of another kind added here never reaches a command line (the owner's
- * decision of 17 November 2026, docs/claude-code-watch.md).
  */
 export class SdkTaskAgent implements TaskAgent {
   /**
@@ -101,24 +85,25 @@ export class SdkTaskAgent implements TaskAgent {
       ),
     });
     const { name, description, prompt, tools, model } = run.agent;
-    // The end of what the Claude Code process writes on its error output: what a failure of the process quotes.
+    // What the Claude Code process writes on its error output: what a failure of the process quotes.
     let errorOutput = '';
     const stream = query({
       prompt: JSON.stringify({ tool: run.tool, input: run.input }),
       options: {
         agent: name,
-        agents: { [name]: { description, prompt, tools: [...tools, STRUCTURED_OUTPUT], model } },
+        agents: { [name]: { description, prompt, tools: [...tools], model } },
         mcpServers: { [SERVER]: server },
-        mcpServersDelivery: 'initialize',
-        allowedTools: [...tools, STRUCTURED_OUTPUT],
+        allowedTools: [...tools],
         settingSources: [],
         persistSession: false,
         maxTurns: run.maxTurns,
+        // The query stops and its process ends with the gateway (sdk.d.ts, `Options.abortController`).
+        abortController: run.gone,
         outputFormat: { type: 'json_schema', schema: run.outputSchema },
         env: this.env,
         pathToClaudeCodeExecutable: this.executable,
         stderr: (data) => {
-          errorOutput = (errorOutput + data).slice(-ERROR_OUTPUT_END);
+          errorOutput = errorOutput + data;
         },
       },
     });

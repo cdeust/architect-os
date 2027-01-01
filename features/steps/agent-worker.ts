@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { Result } from '@architect-os/contracts';
-import type { WorkerSession } from '../../gateway/src/application/worker-session.js';
+import { WorkerSession } from '../../gateway/src/application/worker-session.js';
 import { GatewayError } from '../../gateway/src/domain/errors.js';
 import type { ServiceResponse } from '../../gateway/src/domain/ports.js';
+import { StreamClientTransport } from '../../gateway/src/infrastructure/stream-transport.js';
+import { workerServer, WORKER_METHODS } from '../../gateway/src/infrastructure/worker-host.js';
+import { SdkTaskAgent } from '../../services/memory/worker/infrastructure/sdk-task-agent.js';
 import { serveWorker } from '../../services/memory/worker/task-main.js';
 import { startFakeModel, type FakeModel, type ModelTurn } from '../support/fake-model.js';
 import { AGENT_FILE, TASK_KEY, serveInProcess } from '../support/inproc-worker.js';
@@ -21,7 +25,7 @@ interface Scene {
   executable?: string;
   config?: string;
   client?: unknown;
-  stdinListeners?: number;
+  stdinClosed?: boolean;
   session?: WorkerSession;
   relays: [string, Record<string, unknown>][];
   exit?: number;
@@ -88,7 +92,7 @@ async function serve(
     session: run.session,
     exit: run.exit,
     client: run.client,
-    stdinListeners: run.stdinListeners,
+    stdinClosed: run.stdinClosed,
     config: run.config,
   });
 }
@@ -229,6 +233,51 @@ function fakeCli(world: ArchitectWorld, script: string): void {
   sceneOf(world).executable = file;
 }
 
+Given('a Claude Code binary that never ends', function () {
+  fakeCli(this, 'echo $$ > "$0.pid"; exec sleep 600');
+  // A scenario that fails leaves no process behind.
+  this.cleanups.push(() => void (runs(this) && process.kill(pidOf(this))));
+});
+
+const pidOf = (world: ArchitectWorld): number => {
+  const file = `${must(sceneOf(world).executable, 'a Claude Code binary')}.pid`;
+  return existsSync(file) ? Number(readFileSync(file, 'utf8')) : 0;
+};
+/** Whether the binary of the scenario runs: it wrote its identifier, and a process has it. */
+function runs(world: ArchitectWorld): boolean {
+  const pid = pidOf(world);
+  try {
+    return pid > 0 && process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
+/** Polls until the binary runs, or does not any more, at most 20 s. */
+async function untilRuns(world: ArchitectWorld, expected: boolean): Promise<void> {
+  for (let waited = 0; waited < 20_000 && runs(world) !== expected; waited += 10) await sleep(10);
+  assert.equal(runs(world), expected);
+}
+
+When(
+  'the worker of {string} is served, and its gateway leaves once Claude Code runs',
+  async function (tool: string) {
+    const [stdin, stdout] = [new PassThrough(), new PassThrough()];
+    const input = { query: 'alpha' };
+    const session = new WorkerSession('task-1', tool, input, 4, () => assert.fail('no relay'));
+    await workerServer(session).connect(new StreamClientTransport(stdout, stdin, ...WORKER_METHODS));
+    const executable = must(sceneOf(this).executable, 'a Claude Code binary');
+    const agent = new SdkTaskAgent({ PATH: process.env['PATH'], HOME: tmpdir() }, executable);
+    const ended = serveWorker(AGENT_FILE, stdin, stdout, new PassThrough(), agent);
+    await untilRuns(this, true);
+    stdin.end();
+    await assert.rejects(ended, { message: 'Not connected' });
+  },
+);
+
+Then('the Claude Code process of the worker is gone', async function () {
+  await untilRuns(this, false);
+});
+
 Given('a Claude Code binary that exits with the code {int} without a word', function (code: number) {
   fakeCli(this, `exit ${code}`);
 });
@@ -245,32 +294,28 @@ Given(
 );
 
 Then(
-  'the call failed with the code "WORKER_FAILED", its message naming the exit code {int} within its first 200 characters and ending with the end of that error output, {string}',
+  'the call failed with the code "WORKER_FAILED", its message naming the exit code {int} within its first 200 characters and ending with that error output, {string}',
   function (code: number, cause: string) {
     const result = resultOf(this);
     assert.equal(result.status, 'failed');
     assert.equal(result.error?.code, 'WORKER_FAILED', String(result.error?.message));
     const { message } = result.error;
-    const quoted = message.indexOf('; the error output of the agent ends with: "');
+    const quoted = message.indexOf('; the error output of the agent: "');
     assert.ok(quoted > 0 && quoted <= 200, `${quoted}: ${message}`);
     // What ended, in the words of the SDK, without the piece of the error output it carries.
     assert.equal(message.slice(0, quoted), `Claude Code process exited with code ${code}`);
-    // The end of the error output, as a JSON string: its last line, with no new line after it.
+    // The error output, as a JSON string: its last line, with no new line after it.
     assert.ok(message.endsWith(`${cause}"`), message);
   },
 );
 
-Then(
-  'the message of the failure quotes at most 800 characters of that error output, and none of its first lines',
-  function () {
-    const { message } = resultOf(this).error as { message: string };
-    const quoted = JSON.parse(message.slice(message.indexOf('ends with: ') + 'ends with: '.length)) as string;
-    assert.ok(quoted.length <= 800, String(quoted.length));
-    // The page has 200 lines; 800 characters hold its last 25 or so: none of the first hundred.
-    assert.equal(/source-line-\d{1,2} /.test(message), false, message);
-    assert.equal(message.includes('0000000000'), false, message);
-  },
-);
+Then('the message of the failure quotes every line of that error output', function () {
+  const { message } = resultOf(this).error as { message: string };
+  const mark = 'the error output of the agent: ';
+  const quoted = JSON.parse(message.slice(message.indexOf(mark) + mark.length)) as string;
+  const lines = Array.from({ length: 200 }, (_, line) => `source-line-${line} of the binary`);
+  assert.deepEqual(quoted.split('\n').slice(0, -1), ['0'.repeat(400), ...lines]);
+});
 
 Then(
   'the call failed with the code "WORKER_FAILED", its message being what the SDK says, the exit code {int}, and no quotation',
@@ -287,7 +332,7 @@ Then('the worker was the MCP client {string} version {string}', function (name: 
 });
 
 Then('the worker let go of its stdin', function () {
-  assert.equal(sceneOf(this).stdinListeners, 0);
+  assert.equal(sceneOf(this).stdinClosed, true);
 });
 
 Then('the worker left no session transcript', function () {

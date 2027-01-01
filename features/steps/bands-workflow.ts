@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { DIAGNOSE, HOLD, MODEL_STEP } from '../../tools/watch/src/application/detect.js';
 import { ANSWERS } from '../../tools/watch/src/domain/bands.js';
-import { ANSWER_MAX, DIAGNOSIS_TOOLS } from '../../tools/watch/src/infrastructure/bands-schema.js';
+import { DIAGNOSIS_TOOLS } from '../../tools/watch/src/infrastructure/bands-schema.js';
 import { ROOT, Then, When, stored } from './helpers.js';
 import { withInput } from '@architect-os/sandbox/child-input';
 
@@ -68,7 +68,7 @@ Then('the control bands and their workflow agree on every name they share', func
     Object.values(tiers).map(({ tools }) => tools),
     [undefined, DIAGNOSIS_TOOLS, DIAGNOSIS_TOOLS],
   );
-  const text = { type: 'string', minLength: 1, maxLength: ANSWER_MAX };
+  const text = { type: 'string', minLength: 1 };
   assert.deepEqual(json('.github/claude-bands/diagnosis.schema.json'), {
     type: 'object',
     additionalProperties: false,

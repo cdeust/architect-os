@@ -89,7 +89,7 @@ Then('the Maintain command refuses invalid identifiers before calling the observ
     ports,
     snapshot: async () => assert.fail('an invalid command must not request an observation'),
   };
-  const bad = ['0', '01', '-1', '+1', '/2', '2 ', '2\n', '١', '1'.repeat(33), Object('2') as string];
+  const bad = ['0', '01', '-1', '+1', '/2', '2 ', '2\n', '١', Object('2') as string];
   for (const operands of [
     [],
     [run],
@@ -109,7 +109,7 @@ Then('the Maintain command refuses invalid identifiers before calling the observ
   assert.deepEqual(refusals, ['MAINTAIN_HOST_UNAVAILABLE']);
   assert.deepEqual(records, []);
 
-  const largest = '9'.repeat(32);
+  const largest = '9'.repeat(200);
   let request: unknown;
   assert.equal(
     await maintainCommand(
@@ -223,7 +223,7 @@ Then(
 );
 
 Then(
-  'the scheduler binding retains authenticated results and accepts only the bounded claims of their attempt',
+  'the scheduler binding retains authenticated results and accepts only the exact claims of their attempt',
   async () => {
     const { ports } = witness();
     const claims = { workflow: 'watch.yml', job: 'advisories', observedUtcDay: day, receipt };
@@ -259,22 +259,17 @@ Then(
     assert.equal(await bind({ ...frame, workflow: 'other.yml' }), undefined);
     assert.equal(await bind({ ...frame, context: { ...context, attempt: '3' } }), undefined);
 
-    const validMaximum = {
+    const padded = {
       ...frame,
-      advisories: { ...frame.advisories, advisoryObservation: wire.padEnd(1024) },
+      advisories: { ...frame.advisories, advisoryObservation: wire.padEnd(65_536) },
     };
-    assert.deepEqual(await bind(validMaximum), snapshot);
+    assert.deepEqual(await bind(padded), snapshot);
 
-    const utf8Oversized = JSON.stringify({ ...claims, observedUtcDay: 'é'.repeat(500) });
-    assert.ok(utf8Oversized.length < 1024);
-    assert.ok(Buffer.byteLength(utf8Oversized) > 1024);
     const invalidWires = [
       null as unknown as string,
       '{',
       '[]',
       '1',
-      wire.padEnd(1025),
-      utf8Oversized,
       JSON.stringify({ ...claims, observedUtcDay: 20240229 }),
       JSON.stringify({ ...claims, receipt: null }),
       JSON.stringify({ ...claims, receipt: receipt.replace('"attempt":"2"', '"attempt":"3"') }),

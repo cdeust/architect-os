@@ -1,11 +1,14 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { LONGEST_TIMER_SECONDS, MODEL_NAME } from '@architect-os/contracts';
 import { z } from 'zod';
 import { createParser, type EventSourceMessage } from 'eventsource-parser';
 
+import { callModel, CutRequest, type ModelCall } from './model-call.js';
 import type { CodexModel } from './step-file.js';
 export interface ProxyBudget {
   requests: number;
-  tokens: number;
+  /** Absent when no figure bounds the tokens: the usage is then only recorded. */
+  tokens?: number;
   bytes: number;
   seconds: number;
 }
@@ -30,7 +33,7 @@ export interface ResponseReceipt<Model extends string = CodexModel> {
 type AccountAccess = (signal: AbortSignal) => Promise<string>;
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const destination = 'https://api.openai.com/v1/responses';
-// Codex rust-v0.170.0 codex-api/src/sse/responses.rs and safety_buffering.rs.
+// Codex rust-v0.180.0 codex-api/src/sse/responses.rs and safety_buffering.rs.
 const responseHeaders = [
   'content-type',
   'openai-model',
@@ -44,6 +47,14 @@ const responseHeaders = [
   'retry-after',
 ] as const;
 const tokenLimit = Symbol();
+/** The provider answered for another model than the one asked for. Its name is kept only if it has the form of one. */
+export class ModelMismatch extends Error {
+  readonly received: string | undefined;
+  constructor(received: string) {
+    super('RESPONSES_MODEL');
+    this.received = MODEL_NAME.test(received) ? received : undefined;
+  }
+}
 const requestHeaders = ['x-codex-turn-state'] as const;
 function select(headers: Headers, names: readonly string[]) {
   const selected: Record<string, string> = {};
@@ -130,19 +141,24 @@ class TerminalObserver {
       this.terminal ||
       (label && label !== type) ||
       type !== 'response.' + response.status ||
-      response.model !== this.model ||
       (!response.usage && response.status === 'completed')
     )
       throw Error();
+    if (response.model !== this.model) throw new ModelMismatch(response.model);
     this.terminal = {
       terminal: response.status,
       inputTokens: response.usage?.input_tokens ?? null,
       outputTokens: response.usage?.output_tokens ?? null,
     };
   }
+  /** Whether the final event has come: nothing after it changes the answer. */
+  get ended() {
+    return this.terminal !== undefined;
+  }
   finish() {
-    this.parser.feed(this.decoder.decode());
-    if (!this.terminal) throw Error();
+    // A stream that closes before its final event was cut, even in the middle of a character.
+    if (!this.terminal) throw new CutRequest();
+    this.decoder.decode();
     return this.terminal;
   }
 }
@@ -152,7 +168,8 @@ export class ResponsesProxy<Model extends string = CodexModel> {
   readonly token = randomBytes(32).toString('base64url');
   private readonly tokenHash = digest(this.token);
   private readonly stop = new AbortController();
-  private readonly signal: AbortSignal;
+  /** Aborted once no further call is served: a refused or cut answer, a revocation, or the end of the session. */
+  readonly signal: AbortSignal;
   private requests = 0;
   private bytes = 0;
   private tokens = 0;
@@ -162,10 +179,12 @@ export class ResponsesProxy<Model extends string = CodexModel> {
     private readonly budget: ProxyBudget,
     private readonly access: AccountAccess,
     private readonly record: (event: ResponseReceipt<Model>) => void,
-    private readonly upstream: typeof fetch = fetch,
+    private readonly upstream: ModelCall = callModel,
   ) {
     for (const value of Object.values(budget))
       if (!Number.isSafeInteger(value) || value <= 0) throw Error('RESPONSES_BUDGET');
+    // Beyond the longest timer of Node, the session would end at once.
+    if (budget.seconds > LONGEST_TIMER_SECONDS) throw Error('RESPONSES_BUDGET');
     this.signal = AbortSignal.any([this.stop.signal, AbortSignal.timeout(budget.seconds * 1000)]);
   }
   revoke() {
@@ -181,7 +200,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
     if (
       this.busy ||
       this.requests >= this.budget.requests ||
-      this.tokens >= this.budget.tokens ||
+      this.tokens >= (this.budget.tokens ?? Infinity) ||
       this.bytes + request.body.length > this.budget.bytes
     )
       throw Error('RESPONSES_BUDGET');
@@ -222,21 +241,27 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       }
       await downstream.start(response.status, select(response.headers, responseHeaders));
       const observer = new TerminalObserver(this.model);
-      for await (const chunk of response.body) {
-        this.signal.throwIfAborted();
-        this.bytes += chunk.length;
-        if (this.bytes > this.budget.bytes) throw Error();
-        await downstream.write(chunk);
-        observer.feed(chunk);
+      try {
+        for await (const chunk of response.body) {
+          this.signal.throwIfAborted();
+          this.bytes += chunk.length;
+          if (this.bytes > this.budget.bytes) throw Error();
+          await downstream.write(chunk);
+          observer.feed(chunk);
+        }
+      } catch (error) {
+        // An answer that is whole is kept when its connection is lost after it. Asked again, it would be paid twice.
+        if (!(error instanceof CutRequest && observer.ended)) throw error;
       }
       this.signal.throwIfAborted();
       Object.assign(receipt, observer.finish());
       this.tokens += (receipt.inputTokens ?? 0) + (receipt.outputTokens ?? 0);
-      if (this.tokens > this.budget.tokens) throw tokenLimit;
+      if (this.tokens > (this.budget.tokens ?? Infinity)) throw tokenLimit;
       if (receipt.terminal !== 'completed') this.revoke();
       return receipt;
     } catch (error) {
       this.revoke();
+      if (error instanceof ModelMismatch || error instanceof CutRequest) throw error;
       throw Error(error === tokenLimit ? 'RESPONSES_BUDGET' : 'RESPONSES_STREAM');
     } finally {
       this.busy = false;

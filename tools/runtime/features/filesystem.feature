@@ -22,23 +22,20 @@ Feature: The RuntimeFilesystem port (contract: the host adapter on real director
       | memory  |
       | node    |
 
-  Scenario Outline: runtime filesystem <adapter> opens a regular marker and refuses any other
+  Scenario Outline: runtime filesystem <adapter> reads a regular marker whole, whatever its size, and refuses any other kind of entry
     Given a runtime filesystem of the <adapter> adapter over a scratch root
     And the scratch entry "absent" is a directory
     And the scratch entry "plain" is a directory
     And the scratch entry "plain/.architect-os-runtime-root" is a file holding "architect-os-runtime-root/v2\nenvironment=server\n"
     And the scratch entry "big" is a directory
-    And the scratch entry "big/.architect-os-runtime-root" is a file of 257 bytes
-    And the scratch entry "edge" is a directory
-    And the scratch entry "edge/.architect-os-runtime-root" is a file of 256 bytes
+    And the scratch entry "big/.architect-os-runtime-root" is a file of 300000 bytes
     And the scratch entry "folder" is a directory
     And the scratch entry "folder/.architect-os-runtime-root" is a directory
     And the scratch entry "linked" is a directory
     And the scratch entry "linked/.architect-os-runtime-root" is a link to "plain/.architect-os-runtime-root"
     Then the runtime filesystem finds no marker in "absent"
     And the runtime filesystem reads the marker of "plain" as "architect-os-runtime-root/v2\nenvironment=server\n", on the device of the scratch root
-    And the runtime filesystem reads a marker of 256 bytes in "edge"
-    And the runtime filesystem cannot read the marker of "big"
+    And the runtime filesystem reads a marker of 300000 bytes in "big"
     And the runtime filesystem cannot read the marker of "folder"
     And the runtime filesystem cannot read the marker of "linked"
 

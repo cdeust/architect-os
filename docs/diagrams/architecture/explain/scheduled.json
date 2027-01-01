@@ -157,7 +157,7 @@
         {
           "kind": "text",
           "while": "codebase-scans",
-          "text": "The first whole run on GitHub is still owed."
+          "text": "The first complete scan has run on GitHub. The owner has not sorted its draft yet."
         }
       ],
       "paths": [
@@ -181,7 +181,11 @@
             },
             {
               "from": "a flaw published",
-              "to": "in a package we use: one draft, kept with its run"
+              "to": "in a package the platform uses: one draft, kept with its run"
+            },
+            {
+              "from": "a flaw in the bench",
+              "to": "the run is red, no draft"
             },
             {
               "from": "any other failure",
@@ -227,7 +231,7 @@
         },
         {
           "kind": "text",
-          "text": "A diagnosis, a new alert or a known flaw in a package leaves one draft of an intent. It is never planned before you have sorted it."
+          "text": "A diagnosis, a new alert or a known flaw in a package the platform uses leaves one draft of an intent. It is never planned before you have sorted it."
         }
       ],
       "paths": [

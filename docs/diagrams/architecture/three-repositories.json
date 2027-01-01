@@ -1,14 +1,11 @@
 {
   "kicker": "ARCHITECT-OS + SPEC + CODEBASE",
   "title": ["One request,", "{repositories} repositories"],
-  "lead": [
-    "The host runs Codebase and Spec one after the other.",
-    "They never call each other. Every hand-over is checked."
-  ],
-  "desc": "One request, from a sentence to main, station by station, across {repositories} repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner's Claude subscription on GitHub, with your own login on your machine. On GitHub, a refused Spec is repaired {spec-repairs} at most. The host lays out a Spec, then a Plan. You approve {merges} merges, {files} files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched {relaunched} at most, on your machine and on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.",
+  "lead": "They never call each other: the host carries each answer.",
+  "desc": "One request, from a sentence to main, station by station, across {repositories} repositories: architect-os, the host; Codebase; and Spec. You write an intent and approve it on GitHub. Codebase, without network, finds the files and declarations the intent names, guesses none, and the host seals the answer. Spec asks, holding no credential, and the host calls the models: on the owner's Claude subscription on GitHub, with your own login on your machine. On GitHub, a refused Spec is repaired {spec-repairs} at most. The host lays out a Spec, then a Plan. You approve {merges} merges, {files} files, and each merge opens the next stage. Isolated sessions build, test and review, and the credential stays with the host; a refused build is relaunched {relaunched} at most, on your machine and on GitHub. GitHub proves it again, a person marks the pull request ready and approves, then it is merged. Each station says what stops it.",
   "rail": "architect-os, the host",
   "intent": {
-    "tag": "YOU WRITE",
+    "tag": "YOU",
     "title": "An intent, approved on GitHub",
     "stop": "the text is not the approved one",
     "paths": [
@@ -17,22 +14,18 @@
     ],
     "lines": [
       {
-        "text": "A constant must name",
-        "cited": "the root"
-      },
-      {
         "text": "Once compiled, it names",
         "cited": "packages"
       },
       {
-        "text": "A scenario",
-        "cited": "fails on the present code"
+        "text": "It must name",
+        "cited": "the root of the checkout"
       }
     ]
   },
   "codebase": {
     "tag": "CODEBASE · NO NETWORK",
-    "title": "Finds the declarations",
+    "title": "Finds files and names",
     "stop": "it is not the attested release",
     "paths": [
       "scripts/hosted-grounding.mjs#observe",
@@ -54,14 +47,10 @@
         "name": "PKG"
       }
     ],
-    "unclear": {
-      "from": "an unclear name",
-      "answer": "left out, not guessed"
-    },
     "seal": "The host seals the answer:"
   },
   "spec": {
-    "tag": "SPEC · HOLDS NO CREDENTIAL",
+    "tag": "SPEC · NO CREDENTIAL",
     "title": "Asks. The host calls models.",
     "stop": "it is still refused after its repairs",
     "paths": [
@@ -90,20 +79,16 @@
     "pages": [
       {
         "name": "Spec",
-        "lines": ["requirements", "criteria to meet", "tasks"]
+        "lines": ["requirements", "criteria to meet"]
       },
       {
         "name": "Plan",
-        "lines": ["files to change", "checks to run", "covers each criterion"]
+        "lines": ["files to change", "checks to run"]
       }
-    ],
-    "notes": [
-      "On GitHub, a refused Spec is repaired {spec-repairs} at most.",
-      "The host lays out both pages without a model."
     ]
   },
   "approve": {
-    "tag": "YOU APPROVE, PAGE BY PAGE",
+    "tag": "YOU",
     "title": "{Merges} merges, {files} files",
     "stop": "one byte differs from what you read",
     "paths": [
@@ -123,11 +108,10 @@
         "name": "Plan",
         "files": ["plan.md", "reviewed-plan.json", "policy.json"]
       }
-    ],
-    "next": "Each merge opens the next stage: Spec, Plan, Build."
+    ]
   },
   "build": {
-    "tag": "ISOLATED SESSIONS",
+    "tag": "AGENTS",
     "title": "Builds in sealed rooms",
     "stop": "the tests or the review refuse it",
     "paths": [
@@ -153,8 +137,7 @@
       }
     ],
     "back": "relaunch: {relaunches} at most",
-    "key": "The credential stays with the host, on the left.",
-    "hosted": "The host relaunches, on your machine and on GitHub."
+    "key": "The credential stays with the host."
   },
   "github": {
     "tag": "GITHUB",

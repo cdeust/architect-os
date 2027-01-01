@@ -22,11 +22,11 @@ export interface BuildRequest {
   readonly onOutput: (chunk: Uint8Array) => void;
 }
 
-/** A direct API turn has a provider response id, including on the writing side. */
+/** A session of the Responses API: its last answer names it. One its time limit ended before any answer has no name. */
 export interface ResponsesIdentity {
   readonly backend: 'responses';
   readonly billing: 'api-grant';
-  readonly sessionId: string;
+  readonly sessionId?: string;
 }
 
 export type BuildOutcome = {

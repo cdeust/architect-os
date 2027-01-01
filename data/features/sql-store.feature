@@ -190,9 +190,9 @@ Feature: SQL store, statement table and migrations
     Given a SQL data store over a recording executor answering no row
     When I execute "memory.search" with the input '{"query":"100%_x","limit":3}'
     And I execute "memory.search" with the input '{"query":"","embedding":[1,2],"limit":2}'
-    Then the recorded statement 0 has the parameters '["100%_x",3]'
+    Then the recorded statement 0 has the parameters '["100%_x",3,null]'
     And the recorded statement 0 contains "ILIKE"
-    And the recorded statement 1 has the parameters '["[1,2]",2]'
+    And the recorded statement 1 has the parameters '["[1,2]",2,null]'
     And the recorded statement 1 contains "<=>"
 
   Scenario: maps declared SQLSTATEs to named failures and an empty answer to NOT_FOUND
@@ -205,7 +205,7 @@ Feature: SQL store, statement table and migrations
 
   Scenario: applies each versioned migration once, in order
     When I migrate twice from the committed migrations directory with an in-memory ledger
-    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql"
+    Then the first migration applies "0001_runs.sql, 0002_memory.sql, 0003_runs_immutable.sql, 0004_usage_records.sql, 0005_tasks.sql, 0006_steps.sql, 0007_run_events_sequence.sql, 0008_steps_fresh_artifacts.sql, 0009_steps_review_dimension_artifacts.sql, 0010_steps_pass_commit_artifact.sql, 0011_steps_without_bounds.sql, 0012_memory_search_whole.sql"
     And the second migration applies nothing
     And the migration statements include "CREATE EXTENSION IF NOT EXISTS vector"
 
@@ -217,7 +217,7 @@ Feature: SQL store, statement table and migrations
     And the database refuses "DELETE FROM usage_records" with SQLSTATE "55000"
     And the database refuses "TRUNCATE usage_records" with SQLSTATE "55000"
     When I execute "usage.aggregate" with the input '{}'
-    Then the answer matches '[{"task":"t1","layer":"broker","model":"m1","requests":1,"input_tokens":3}]'
+    Then the answer matches '{"items":[{"task":"t1","layer":"broker","model":"m1","requests":1,"input_tokens":3}]}'
 
   @postgres
   Scenario: an ended task cannot change, an open task can only end, and no task is removed
@@ -258,7 +258,6 @@ Feature: SQL store, statement table and migrations
     And the database refuses "DELETE FROM step_artifacts" with SQLSTATE "55000"
     And the database refuses "TRUNCATE step_artifacts" with SQLSTATE "55000"
     And the database refuses "INSERT INTO step_artifacts (run, step, kind, name, content) VALUES ('r1', 's', 'check', '', 'x')" with SQLSTATE "23514"
-    And the database refuses "INSERT INTO step_artifacts (run, step, kind, name, content) VALUES ('r1', 's', 'build.report', '', decode(repeat('61', 1048577), 'hex'))" with SQLSTATE "23514"
     When I execute "steps.get" with the input '{"run":"r1","step":"s"}'
     Then the answer matches '{"events":[{"seq":0,"phase":"build"}],"artifacts":[{"kind":"build.brief","bytes":"YnJpZWY="}]}'
 

@@ -1,5 +1,5 @@
 Feature: the hosted part of the control bands
-  Journal §406, gap C-3 (the playbook, p. 48-51). tools/watch detects and holds (tools/watch/features/bands.feature).
+  Journal §406, C-3 (the playbook, p. 48-51). tools/watch detects and holds (tools/watch/features/bands.feature).
   Here: the names bands.yml shares with that code, the guard of the one command of the model, and the script that
   reverts one commit on a new branch. Nothing here reaches GitHub or a model: the guard is run by python3 as Claude Code
   runs it, the revert against a bare repository of this machine. What a real Claude Code does with the guard is in

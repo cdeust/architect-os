@@ -4,11 +4,11 @@ import { readableLine, readableText } from './text.js';
 
 // Producer c5fc803ae0cd5b154c60fdbc8843698be3042d0b, packages/core/src/domain/define-handoff.ts.
 export function defineHandoffSchema() {
-  const requirementId = z.string().regex(/^(?:FR|NFR)-\d{1,9}$/);
+  const requirementId = z.string().regex(/^(?:FR|NFR)-\d+$/);
   const acceptanceId = acceptanceIdSchema();
   // What a person approves is what the model building the change reads: no character either could miss (§282).
   const statement = readableText(z.string()).refine((text) =>
-    /[\p{L}\p{N}]/u.test(text.replace(/(?<![\w-])(?:FR|NFR)-\d{1,9}(?![\w-])/g, '')),
+    /[\p{L}\p{N}]/u.test(text.replace(/(?<![\w-])(?:FR|NFR)-\d+(?![\w-])/g, '')),
   );
 
   return z

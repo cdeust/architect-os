@@ -5,8 +5,30 @@ import type { Lookup, Registry } from '../domain/ports.js';
 const TITLE = z.string().regex(/[\p{L}\p{N}]/u);
 const ISSUED = z.object({ 'date-parts': z.tuple([z.tuple([z.int()], z.unknown())], z.unknown()) });
 const RETRACTION = z.looseObject({ type: z.literal('retraction') });
-const TIMEOUT_MS = 20_000;
-const MAX_BODY_BYTES = 1024 * 1024;
+
+/**
+ * doi.org sends a request for metadata to the service of the agency that registered the DOI. These are the ones it
+ * documents for CSL JSON, and the only hosts the desk asks.
+ * source: https://citation.doi.org/docs.html (Crossref, DataCite, mEDRA; api.crossref.org)
+ * source: https://support.datacite.org/docs/datacite-content-resolver (data.crosscite.org)
+ * source: https://www.medra.org/en/guide.htm (data.medra.org)
+ */
+const METADATA_ORIGINS = [
+  'https://doi.org',
+  'https://api.crossref.org',
+  'https://data.crosscite.org',
+  'https://data.medra.org',
+];
+
+/** source: https://fetch.spec.whatwg.org/#redirect-status */
+const REDIRECTIONS = [301, 302, 303, 307, 308];
+
+/** One answer of a service: where it sends the request on, or the text of the record it carries. */
+interface Answered {
+  readonly status: number;
+  readonly location: string | null;
+  readonly text: string | undefined;
+}
 
 /** Every character outside the unreserved set and `/`, as the percent-encoded bytes of its UTF-8 form. */
 function encodeDoi(doi: string): string {
@@ -17,46 +39,61 @@ function encodeDoi(doi: string): string {
   );
 }
 
-/** The whole body, or undefined as soon as it passes MAX_BODY_BYTES (the stream is then cancelled). */
-async function readLimited(body: ReadableStream<Uint8Array> | null): Promise<Buffer | undefined> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of body ?? []) {
-    size += chunk.byteLength;
-    if (size > MAX_BODY_BYTES) return undefined;
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks);
-}
-
 export class DoiOrgRegistry implements Registry {
-  /** `timeout` is `AbortSignal.timeout`, injected so that the limit can be seen. */
-  constructor(
-    private readonly fetchUrl: typeof fetch,
-    private readonly timeout: (ms: number) => AbortSignal,
-  ) {}
+  constructor(private readonly fetchUrl: typeof fetch) {}
+
+  /**
+   * One answer, and where it redirects to. Only a 200 carries the record, and only its body is read, to its end: any
+   * other status is a verdict by itself, that a broken body must not change.
+   */
+  private async get(url: string): Promise<Answered> {
+    const response = await this.fetchUrl(url, {
+      method: 'GET',
+      redirect: 'manual',
+      headers: {
+        Accept: 'application/vnd.citationstyles.csl+json',
+        'User-Agent': 'architect-os-evidence/0.1',
+      },
+    });
+    const read = response.status === 200;
+    // Let go, so that its connection does not stay open; a body already broken says so again, which changes nothing.
+    if (!read) void response.body?.cancel().catch(() => undefined);
+    return {
+      status: response.status,
+      location: REDIRECTIONS.includes(response.status) ? response.headers.get('location') : null,
+      text: read ? await response.text() : undefined,
+    };
+  }
 
   async lookup(doi: string): Promise<Lookup> {
-    let response: Response;
-    try {
-      response = await this.fetchUrl(`https://doi.org/${encodeDoi(doi)}`, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/vnd.citationstyles.csl+json',
-          'User-Agent': 'architect-os-evidence/0.1',
-        },
-        signal: this.timeout(TIMEOUT_MS),
-      });
-    } catch (error) {
-      return { kind: 'unavailable', detail: `fetch failed: ${String(error)}` };
+    const path = `/${encodeDoi(doi)}`;
+    let url = `https://doi.org${path}`;
+    // A segment `.` or `..` would have the address name another DOI: no address of doi.org names this one.
+    if (new URL(url).pathname !== path) return { kind: 'unknown' };
+    // An address asked again is what ends a chain. Nothing else in an answer tells one that would never end from a long
+    // one: each address is new, on a host the desk knows, and only the next answer says whether it is the last. Such a
+    // chain takes one of these four services to misbehave; it keeps an address a turn, and ends with the command.
+    const asked = new Set<string>();
+    let answer: Answered;
+    for (;;) {
+      if (asked.has(url)) return { kind: 'unavailable', detail: `the redirections come back to ${url}` };
+      asked.add(url);
+      try {
+        answer = await this.get(url);
+        if (answer.location === null) break;
+        url = new URL(answer.location, url).href;
+      } catch (error) {
+        return { kind: 'unavailable', detail: `fetch failed: ${String(error)}` };
+      }
+      const { origin } = new URL(url);
+      if (!METADATA_ORIGINS.includes(origin)) return { kind: 'elsewhere', host: origin };
     }
-    if (response.status === 404) return { kind: 'unknown' };
-    if (response.status !== 200) return { kind: 'unavailable', detail: `status ${response.status}` };
-    const bytes = await readLimited(response.body);
-    if (bytes === undefined) return { kind: 'unavailable', detail: 'body is larger than 1 MiB' };
+    const { status, text } = answer;
+    if (status === 404) return { kind: 'unknown' };
+    if (text === undefined) return { kind: 'unavailable', detail: `status ${status}` };
     let body: unknown;
     try {
-      body = JSON.parse(bytes.toString('utf8'));
+      body = JSON.parse(text);
     } catch {
       return { kind: 'unavailable', detail: 'body is not JSON' };
     }

@@ -1,3 +1,4 @@
+import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import {
@@ -22,6 +23,7 @@ import { PassThrough, Writable } from 'node:stream';
 import { mock } from 'node:test';
 import { ClaudeBuilder } from '../../src/builder.js';
 import { responsesClient } from '../../src/native-specimen-evidence.js';
+import type { QualifiedEvidence } from './qualification-fixture.js';
 import * as issuer from '../../src/step-admission-issuer.js';
 import {
   parseSealedStepAdmission,
@@ -42,6 +44,8 @@ import { heldSpecimens } from './specimen-fixture.js';
 import { fixtureGit } from './pass-repository.js';
 import { Given, PKG, Then, When, launcherUnderFile, stored, type SandboxWorld } from './helpers.js';
 import { repoOf } from './runner.js';
+
+const [ASTRA, SOL] = codexModels;
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 
@@ -94,26 +98,26 @@ function makeRefusedRecord(
     sessions: [
       {
         role: 'build',
-        model: 'claude-sonnet-5-5',
+        model: 'claude-sonnet-5-6',
         effort: 'medium',
         completed: true,
         exitCode: 0,
         stopped: false,
         durationSeconds: 10,
         costUsd: 0.05,
-        costByModel: { 'claude-sonnet-5-5': 0.05 },
+        costByModel: { 'claude-sonnet-5-6': 0.05 },
       },
       {
         role: 'review',
         name: 'quality',
-        model: 'claude-opus-5-5',
+        model: 'claude-opus-5-6',
         effort: 'high',
         completed: true,
         exitCode: 0,
         stopped: false,
         durationSeconds: 12,
         costUsd: 0.08,
-        costByModel: { 'claude-opus-5-5': 0.08 },
+        costByModel: { 'claude-opus-5-6': 0.08 },
       },
     ],
     checks: [
@@ -233,7 +237,7 @@ function admitFirstPass(
   version: 1 | 2,
   name: string,
   step: Record<string, unknown>,
-  responses?: ReadonlyMap<string, string>,
+  responses?: QualifiedEvidence,
 ): FirstPass {
   const { worktree } = repoOf(world);
   // The destination the target names, as a clone holds it.
@@ -245,7 +249,7 @@ function admitFirstPass(
   );
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-admit-next-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-  const first = issueFirstPass(root, worktree, name, step, undefined, responses);
+  const first = issueFirstPass(root, worktree, name, step, responses);
   return version === 1 ? { ...first, receipt: sealedBeforeApprovalAuthority(first.receipt) } : first;
 }
 
@@ -306,10 +310,10 @@ function refusedFirstPass(
 const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before282 = false) =>
   function (this: SandboxWorld, nextName: string) {
     const admitted = admitFirstPass(this, version, 'delivery', {
-      build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
-      scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
+      build: { model: 'claude-sonnet-5-6', effort: 'medium', limitSeconds: 600 },
+      scouts: [{ name: 'history', model: 'claude-sonnet-5-6', effort: 'low', limitSeconds: 300 }],
       checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
-      reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
+      reviews: [{ name: 'quality', model: 'claude-opus-5-6', effort: 'high', limitSeconds: 900 }],
       acceptance: ['AC-001'],
     });
     const { 'plan.md': _document, ...bundle } = admitted.files;
@@ -334,9 +338,9 @@ const prepareRefusedStep = (version: 1 | 2, verdictReason?: () => string, before
   };
 
 When('a refused direct Step carries its admitted proofs to the folder {string}', function (next: string) {
-  const proofs = stored<Map<string, string>>(this, 'responses-proofs');
-  const build = { provider: 'openai', model: 'gpt-6.2-astra', effort: 'high', limitSeconds: 600 };
-  const review = { ...build, model: 'gpt-6.2-sol', name: 'quality' };
+  const proofs = stored<QualifiedEvidence>(this, 'responses-proofs');
+  const build = { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds: 600 };
+  const review = { ...build, model: SOL, name: 'quality' };
   const first = admitFirstPass(
     this,
     2,
@@ -574,10 +578,10 @@ Given(
     );
     commitAllInFixture(worktree, 'the source the sessions quote');
     const first = admitFirstPass(this, 2, name, {
-      build: { model: 'claude-sonnet-5-5', effort: 'medium', limitSeconds: 600 },
-      scouts: [{ name: 'history', model: 'claude-sonnet-5-5', effort: 'low', limitSeconds: 300 }],
+      build: { model: 'claude-sonnet-5-6', effort: 'medium', limitSeconds: 600 },
+      scouts: [{ name: 'history', model: 'claude-sonnet-5-6', effort: 'low', limitSeconds: 300 }],
       checks: [{ name: 'unit', command: ['npm', 'test'], limitSeconds: 60 }],
-      reviews: [{ name: 'quality', model: 'claude-opus-5-5', effort: 'high', limitSeconds: 900 }],
+      reviews: [{ name: 'quality', model: 'claude-opus-5-6', effort: 'high', limitSeconds: 900 }],
     });
     const published = join(worktree, 'steps', name);
     const retained = join(

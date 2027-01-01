@@ -1,6 +1,6 @@
 //! Which requested provider may answer a bounded planning invocation. A missing provider, account or
 //! receipt is a refusal, never an invitation to switch to another provider. The host reads these decisions
-//! in provider-sessions.ts and openai-sessions.ts, from the table that this program prints.
+//! in provider-sessions.ts, openai-sessions.ts and openai-host.mjs, from the table that this program prints.
 
 #![targets("x86_64-linux")]
 
@@ -371,12 +371,14 @@ pub struct NativeReplayFacts {
     role: bool,
     distinct: bool,
     oracle: bool,
+    cohort: bool,
+    provenance: bool,
 }
 #[total]
 pub fn native_replay(it: NativeReplayFacts) -> NativeReplayDecision
     ensures { result ≡ specs.native_replay it }
 {
-    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
+    if it.binding && it.terminal && it.receipts && it.role && it.distinct && it.oracle && it.cohort && it.provenance { NativeReplayDecision::ReplayHeld } else { NativeReplayDecision::ReplayRefused }
 }
 
 #[total]
@@ -393,15 +395,15 @@ struct NativeReplayTable;
 impl Decision for NativeReplayTable {
     ghost name = { specs.native_replay_section.name };
     ghost title = { specs.native_replay_section.title };
-    ghost columns = { 6 };
+    ghost columns = { 8 };
     ghost answer = { specs.native_replay_answer };
 
     #[total]
     fn name() -> &'static str { "native_replay\t" }
     #[total]
-    fn title() -> &'static str { "binding\tterminal\treceipts\trole\tdistinct\toracle\tanswer" }
+    fn title() -> &'static str { "binding\tterminal\treceipts\trole\tdistinct\toracle\tcohort\tprovenance\tanswer" }
     #[total]
-    fn columns() -> usize { 6 }
+    fn columns() -> usize { 8 }
     #[total]
     fn answer(cells: &[bool]) -> &'static str {
         native_replay_name(native_replay(NativeReplayFacts {
@@ -411,6 +413,8 @@ impl Decision for NativeReplayTable {
             role: cells[3],
             distinct: cells[4],
             oracle: cells[5],
+            cohort: cells[6],
+            provenance: cells[7],
         }))
     }
 }
@@ -466,6 +470,57 @@ impl Decision for PublicationTable {
     }
 }
 
+#[derive(Clone, Copy)]
+pub enum BudgetDecision {
+    Reserved,
+    BudgetRefused,
+}
+
+#[derive(Clone, Copy)]
+pub struct BudgetFacts {
+    unexpired: bool,
+    running: bool,
+}
+
+#[total]
+pub fn budget_reservation(it: BudgetFacts) -> BudgetDecision
+    ensures { result ≡ specs.budget_reservation it }
+{
+    if it.unexpired && it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
+}
+
+#[total]
+fn budget_name(it: BudgetDecision) -> &'static str
+    ensures { result.now ≡ specs.budget_name it }
+{
+    match it {
+        BudgetDecision::Reserved => "reserved",
+        BudgetDecision::BudgetRefused => "refused",
+    }
+}
+
+struct BudgetTable;
+impl Decision for BudgetTable {
+    ghost name = { specs.budget_section.name };
+    ghost title = { specs.budget_section.title };
+    ghost columns = { 2 };
+    ghost answer = { specs.budget_answer };
+
+    #[total]
+    fn name() -> &'static str { "budget_reservation\t" }
+    #[total]
+    fn title() -> &'static str { "unexpired\trunning\tanswer" }
+    #[total]
+    fn columns() -> usize { 2 }
+    #[total]
+    fn answer(cells: &[bool]) -> &'static str {
+        budget_name(budget_reservation(BudgetFacts {
+            unexpired: cells[0],
+            running: cells[1],
+        }))
+    }
+}
+
 #[total]
 fn table() -> Vec<u8>
     ensures { result ≡ specs.table }
@@ -479,6 +534,7 @@ fn table() -> Vec<u8>
     push_table::<ContainerTable>(&mut text);
     push_table::<NativeReplayTable>(&mut text);
     push_table::<PublicationTable>(&mut text);
+    push_table::<BudgetTable>(&mut text);
     text
 }
 

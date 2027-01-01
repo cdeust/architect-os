@@ -104,13 +104,47 @@ Feature: The store of questions, answers and verified records
       | fs        | a b     |
       | fs        |         |
 
-  Scenario Outline: the Store publishes a name of 120 characters and refuses one of 121 for <adapter>
+  Scenario Outline: the Store publishes a name of 200 characters for <adapter>
     Given the evidence store adapter "<adapter>"
-    When the evidence file of 120 characters is published
-    Then the evidence file of 120 characters is read back
-    And publishing the evidence file of 121 characters is refused
+    When the evidence file of 200 characters is published
+    Then the evidence file of 200 characters is read back
 
     Examples:
       | adapter   |
       | in-memory |
       | fs        |
+
+  # expected because: journal §492, a file system bounds a name to 255 bytes; an identifier is not one
+  Scenario Outline: the Store keeps everything of an identifier of 300 characters for <adapter>
+    Given the evidence store adapter "<adapter>"
+    When the evidence questions "z,LONG,a" are saved in that order
+    And Science has answered "LONG" with "raw"
+    And the evidence rejection "LONG" is saved
+    Then the evidence asked identifiers are "a,LONG,z"
+    And the evidence question "LONG" is read back
+    And the evidence answer identifiers are "LONG"
+    And the evidence raw answer "LONG" is "raw"
+    And the evidence rejection "LONG" is read back
+    And the evidence record "LONG" is verified with its text
+    And the evidence verified identifiers are "LONG"
+    And the evidence verified record "LONG" is read back
+    And the evidence rejection "LONG" is absent
+    And every evidence file name fits in the 255 bytes a file system gives it
+
+    Examples:
+      | adapter   |
+      | in-memory |
+      | fs        |
+
+  Scenario Outline: the Store records nothing on a text that is <case> for <adapter>
+    Given the evidence store adapter "<adapter>"
+    And Science has supplied the text "now.txt" as "a text written since"
+    Then the evidence record "a" is not verified with the text "<name>", which is "<why>"
+    And no temporary file is left in the evidence store
+
+    Examples:
+      | adapter   | case    | name     | why                          |
+      | in-memory | changed | now.txt  | it changed while it was read |
+      | in-memory | gone    | gone.txt | absent or not a regular file |
+      | fs        | changed | now.txt  | it changed while it was read |
+      | fs        | gone    | gone.txt | absent or not a regular file |

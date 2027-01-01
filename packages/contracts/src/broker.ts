@@ -7,7 +7,7 @@ import { IdSchema } from './ids.js';
  */
 
 /** A task token: random, url-safe, at least 32 characters, so that it cannot be guessed by joining the port. */
-export const BrokerTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,128}$/);
+export const BrokerTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{32,}$/);
 
 export const BROKER_TOOLS = {
   token_grant: {

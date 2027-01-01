@@ -1,16 +1,23 @@
 // The in-memory RootJanitor of the scenarios: a tree of absolute paths below one root, of directories, files, links and
-// owner FIFOs, each on a device, a FIFO held or released, directories that refuse a change of their entries (as a
-// directory the account cannot write), and a root that can be replaced. It changes nothing on the disk of the host. A
-// link is never followed: it is removed as itself and never entered, and nothing is ever placed below one. A path that
-// is not made of plain components names no node: `Map.get` of none finds nothing.
+// owner FIFOs, each on a device, of this account or of another one, a FIFO held or released, directories shared with
+// every account or that refuse a change of their entries, and a root that can be replaced. It changes nothing on the disk
+// of the host. A link is never followed: it is removed as itself and never entered, and nothing is ever placed below one.
+// A path that is not made of plain components names no node: `Map.get` of none finds nothing.
 import type { Creation, OwnerState, RootJanitor, TreeSize } from '#runtime/domain/janitor.js';
 import type { DirectoryIdentity } from '#runtime/domain/ports.js';
 import { isComponent, type Below } from '#runtime/domain/root.js';
 
-type Node = { readonly device: bigint } & (
-  | { readonly kind: 'directory' }
+/** Who can change the entries of a directory, when it is not its account alone: every account, or none. */
+export type Access = 'shared' | 'sealed';
+
+type Node = {
+  readonly device: bigint;
+  /** Of another account. */
+  readonly foreign?: boolean;
+} & (
+  | { readonly kind: 'directory'; readonly access?: Access | undefined }
   | { readonly kind: 'file'; readonly text: string }
-  | { readonly kind: 'fifo'; readonly held: boolean; readonly foreign: boolean }
+  | { readonly kind: 'fifo'; readonly held: boolean }
   | { readonly kind: 'link' }
 );
 
@@ -18,7 +25,6 @@ const parentOf = (path: string): string => path.slice(0, path.lastIndexOf('/'));
 
 export class MemoryRootJanitor implements RootJanitor {
   private readonly nodes = new Map<string, Node>();
-  private readonly locked = new Set<string>();
   private replaced = false;
 
   private readonly root: string;
@@ -42,8 +48,8 @@ export class MemoryRootJanitor implements RootJanitor {
     return this.place(path, { kind: 'directory', device });
   }
 
-  file(path: string, text: string): this {
-    return this.place(path, { kind: 'file', device: this.identity.device, text });
+  file(path: string, text: string, device = this.identity.device): this {
+    return this.place(path, { kind: 'file', device, text });
   }
 
   /** An owner FIFO, held by a process or released; `foreign`: of another account. */
@@ -55,10 +61,15 @@ export class MemoryRootJanitor implements RootJanitor {
     return this.place(path, { kind: 'link', device: this.identity.device });
   }
 
-  /** A directory whose entries can be neither added, removed nor renamed. */
-  lock(path: string): this {
-    this.locked.add(path);
+  /** Gives a directory already there its access; `foreign`: it is of another account. */
+  allow(path: string, access?: Access, foreign = false): this {
+    this.nodes.set(path, { kind: 'directory', device: this.nodes.get(path)!.device, access, foreign });
     return this;
+  }
+
+  /** The access of the directory at `path`; none when only its account can change it. */
+  access(path: string): Access | undefined {
+    return (this.nodes.get(path) as { readonly access?: Access }).access;
   }
 
   /** The root is replaced by another directory, of another identity. */
@@ -86,10 +97,10 @@ export class MemoryRootJanitor implements RootJanitor {
     return false;
   }
 
-  /** Whether the entries of `directory` can change: a directory of `device`, not locked. */
+  /** Whether the entries of `directory` can change: a directory of `device`, not sealed. */
   private changeable(directory: string, device: bigint): boolean {
     const node = this.nodes.get(directory);
-    return node?.kind === 'directory' && node.device === device && !this.locked.has(directory);
+    return node?.kind === 'directory' && node.device === device && node.access !== 'sealed';
   }
 
   private children(path: string): string[] {
@@ -97,6 +108,12 @@ export class MemoryRootJanitor implements RootJanitor {
     return [...this.nodes.keys()]
       .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes('/'))
       .map((key) => key.slice(prefix.length));
+  }
+
+  /** The names in a directory of this account, once it is private to it. */
+  private enter(path: string): string[] {
+    this.allow(path);
+    return this.children(path);
   }
 
   private sameRoot(identity: DirectoryIdentity): boolean {
@@ -118,11 +135,11 @@ export class MemoryRootJanitor implements RootJanitor {
   size(_root: string, device: bigint, below: Below): TreeSize | undefined {
     let bytes = 0n;
     let entries = 0;
-    /** Counts what is below `directory`; false when it is not a directory of `device`. */
+    /** Counts what is below `directory`; false when it is not a directory of `device` and of this account. */
     const walk = (directory: string): boolean => {
       const node = this.nodes.get(directory);
-      if (node?.kind !== 'directory' || node.device !== device) return false;
-      for (const name of this.children(directory)) {
+      if (node?.kind !== 'directory' || node.device !== device || node.foreign) return false;
+      for (const name of this.enter(directory)) {
         const child = `${directory}/${name}`;
         const found = this.nodes.get(child)!;
         entries += 1;
@@ -135,11 +152,9 @@ export class MemoryRootJanitor implements RootJanitor {
     return walk(this.pathOf(below)!) ? { bytes, entries } : undefined;
   }
 
-  read(_root: string, device: bigint, below: Below, maxBytes: number): string | undefined {
+  read(_root: string, device: bigint, below: Below): string | undefined {
     const node = this.nodes.get(this.pathOf(below)!);
-    return node?.kind === 'file' && node.device === device && Buffer.byteLength(node.text) <= maxBytes
-      ? node.text
-      : undefined;
+    return node?.kind === 'file' && node.device === device ? node.text : undefined;
   }
 
   create(_root: string, device: bigint, below: Below, text: string): Creation {
@@ -160,9 +175,11 @@ export class MemoryRootJanitor implements RootJanitor {
 
   /** Removes the node at `path` and everything below it; false at the first that cannot go. */
   private removeEntry(path: string, device: bigint): boolean {
-    if (this.nodes.get(path)!.device !== device || !this.changeable(parentOf(path), device)) return false;
-    // Only a directory has children.
-    for (const name of this.children(path)) if (!this.removeEntry(`${path}/${name}`, device)) return false;
+    const node = this.nodes.get(path)!;
+    if (node.device !== device || !this.changeable(parentOf(path), device)) return false;
+    // Only a directory has children. One of another account goes when it is empty, and is never entered.
+    if (node.foreign && this.children(path).length > 0) return false;
+    for (const name of this.enter(path)) if (!this.removeEntry(`${path}/${name}`, device)) return false;
     this.nodes.delete(path);
     return true;
   }
@@ -182,11 +199,9 @@ export class MemoryRootJanitor implements RootJanitor {
       return false;
     for (const key of [...this.nodes.keys()])
       if (key === source || key.startsWith(`${source}/`)) {
-        const moved = target + key.slice(source.length);
-        this.nodes.set(moved, this.nodes.get(key)!);
-        this.nodes.delete(key);
         // A directory that refuses changes keeps refusing them under its new name.
-        if (this.locked.delete(key)) this.locked.add(moved);
+        this.nodes.set(target + key.slice(source.length), this.nodes.get(key)!);
+        this.nodes.delete(key);
       }
     return true;
   }

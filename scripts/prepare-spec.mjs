@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { isUtf8 } from 'node:buffer';
 import { appendFileSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { REVIEW_ROOT, reviewFolder, STEP_ARTIFACT_MAX_BYTES } from '@architect-os/contracts';
+import { REVIEW_ROOT, reviewFolder } from '@architect-os/contracts';
 import { readBoundedFile } from '@architect-os/sandbox/private-text';
 import { prepareStage, reviewedStage } from './stage-git.mjs';
 
@@ -27,7 +27,7 @@ function readPackage(root, step, expected, names, code) {
       names.map((name) => {
         const bytes = readBoundedFile(
           join(dir, name),
-          STEP_ARTIFACT_MAX_BYTES,
+          Infinity,
           code + 'FILE_INVALID',
           (stat) => stat.nlink === 1 && (stat.mode & 0o111) === 0,
         );

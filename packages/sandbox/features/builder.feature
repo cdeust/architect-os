@@ -29,6 +29,8 @@ Feature: The Step builder
       | no requests | refused |
       | bad token | refused |
       | abort during run | stopped |
+      | mute after its right ended | stopped |
+      | right ended before its start | stopped |
       | bad request | SBX_RESULT_INVALID |
       | invalid JSON | SBX_FRAME_INVALID |
       | oversize | SBX_FRAME_LIMIT |
@@ -41,7 +43,7 @@ Feature: The Step builder
       | version | SBX_CLIENT_FAILED |
       | empty | SBX_CLIENT_FAILED |
       | bad child exit | SBX_CLIENT_FAILED |
-      | failed terminal | refused |
+      | failed terminal | stopped |
       | frame boundary | accepted |
       | invalid UTF8 | SBX_FRAME_INVALID |
       | null frame | SBX_RESULT_INVALID |
@@ -52,6 +54,6 @@ Feature: The Step builder
       | other provider | BUILDER_PROVIDER |
       | long report | BUILDER_OUTPUT_LIMIT |
       | boundary report | accepted |
-      | over budget | refused |
-      | mixed terminals | refused |
+      | over budget | stopped |
+      | mixed terminals | stopped |
       | broken pipe | SBX_PIPE_WRITE |

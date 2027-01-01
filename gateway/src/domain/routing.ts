@@ -6,13 +6,12 @@ import type { ServiceResponse, TaskGrant } from './ports.js';
  * opérationnelles, brick 1b.4). Each has an in-memory adapter (src/infrastructure/in-memory-routing.ts).
  */
 
-/** One `tools/call` to a module: its call identifier goes in `_meta`, its deadline is `timeoutMs` and `signal`. */
+/** One `tools/call` to a module: its call identifier goes in `_meta`, its deadline aborts `signal`. */
 export interface ModuleCall {
   module: string;
   tool: string;
   args: Record<string, unknown>;
   call: string;
-  timeoutMs: number;
   signal: AbortSignal;
 }
 
@@ -56,7 +55,6 @@ export interface WorkerRun {
   module: string;
   tool: string;
   call: string;
-  timeoutMs: number;
   signal: AbortSignal;
 }
 

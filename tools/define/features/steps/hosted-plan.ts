@@ -4,11 +4,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { Then } from '@cucumber/cucumber';
-import { INTENT_MAX_BYTES, type SpecHostAction } from '@architect-os/contracts';
+import { codexModels, type SpecHostAction } from '@architect-os/contracts';
 import * as planning from '../../src/planning.js';
 import { withHostedStartupFixture, replacePinnedFixture, type PlanningWorld } from './planning-transport.js';
 import { fixture, noBatch, passedProducer } from './spec-host-recovery.js';
 import { driveHostedPlan, driveHostedDefine, driveSpec } from '../../src/application/drive-spec.js';
+
+const [ASTRA, SOL] = codexModels;
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const json = (value: unknown) => JSON.stringify(value) + '\n';
@@ -31,8 +33,8 @@ function mergedIntent() {
   const accepted = { source_sha256: sha(intent), feature_sha256: sha(feature) };
   const decision = { step: 'audit', execution_sha: 'a'.repeat(40), accepted };
   const reader = {
-    async file(...args: [string, string, number]) {
-      assert.deepEqual(args, [decision.execution_sha, 'steps/_review/audit/intent.md', INTENT_MAX_BYTES]);
+    async file(...args: [string, string]) {
+      assert.deepEqual(args, [decision.execution_sha, 'steps/_review/audit/intent.md']);
       return Buffer.from(intent);
     },
   };
@@ -552,8 +554,8 @@ Then<PlanningWorld>(
   async function () {
     await withHostedStartupFixture(this, async (p, directory, _run, model) => {
       const config = p.config;
-      const route = { provider: 'openai', model: 'gpt-6.2-astra' } as const;
-      const review = { ...route, model: 'gpt-6.2-sol' };
+      const route = { provider: 'openai', model: ASTRA } as const;
+      const review = { ...route, model: SOL };
       const role = { ...config.drafter, route };
       const other = {
         ...config.reviewer,

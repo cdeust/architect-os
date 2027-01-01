@@ -7,7 +7,7 @@ description: Guide setup or supervise a requested Architect OS delivery in Codex
 
 Distinguish a setup question, a Plan preview, preparation for later sign-in and an explicit request to run a supervised delivery. For setup or preview, keep the session read-only.
 
-- For a preview, point to the [project quickstart](https://github.com/cdeust/architect-os#quick-start) and [versioned source archive guide](https://github.com/cdeust/architect-os/blob/main/docs/install-artifact.md). Explain that previewing a Plan does not approve it or start a Step.
+- For a preview, point to the [project quickstart](https://github.com/cdeust/architect-os/blob/main/docs/first-plan.md) and [versioned source archive guide](https://github.com/cdeust/architect-os/blob/main/docs/install-artifact.md). Explain that previewing a Plan does not approve it or start a Step.
 - For a real project, point to the [workstation guide](https://github.com/cdeust/architect-os/blob/main/docs/workstation.md) and [Plan approval guide](https://github.com/cdeust/architect-os/blob/main/docs/plan.md). The operator chooses a trusted checkout and reviews the exact rendered Plan before approving it.
 - Report confirmed prerequisites and open questions. If sign-in is deferred, stop after preparation. Keep the private Intent outside Git. Never start a login, request a credential in chat or claim a live run from a fixture.
 

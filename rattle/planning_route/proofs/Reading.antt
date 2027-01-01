@@ -7,9 +7,9 @@ from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use refl, ◌≡◌
 from Rattle.planning_route.specs use
-    selection, selection_cells, selection_name, selection_of, selection_section, admission, admission_cells, admission_name, admission_of, admission_section, account, account_cells, account_name, account_of, account_section, answer, answer_cells, answer_name, answer_of, answer_section, step_review, step_review_cells, step_review_name, step_review_of, step_review_section, container, container_cells, container_name, container_of, container_section, native_replay, native_replay_cells, native_replay_name, native_replay_of, native_replay_section, draft_publication, publication_cells, publication_name, publication_of, publication_section, table
+    selection, selection_cells, selection_name, selection_of, selection_section, admission, admission_cells, admission_name, admission_of, admission_section, account, account_cells, account_name, account_of, account_section, answer, answer_cells, answer_name, answer_of, answer_section, step_review, step_review_cells, step_review_name, step_review_of, step_review_section, container, container_cells, container_name, container_of, container_section, native_replay, native_replay_cells, native_replay_name, native_replay_of, native_replay_section, draft_publication, publication_cells, publication_name, publication_of, publication_section, budget_reservation, budget_cells, budget_name, budget_of, budget_section, table
 from Rattle.planning_route.types use
-    Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, ContainerDecision, ContainerFacts, ContainerAdmitted, ContainerRefused, PublicationMode, PublicationFacts, MustDraft, ReadyAllowed, NativeReplayDecision, NativeReplayFacts, ReplayHeld, ReplayRefused, CrossProviderRequired, Denied, Eligible, IndependentModelRequired, Ineligible, Rejected, ReviewAdmitted, ReviewFacts, ReviewRoute, RouteRefused, Selected, Selection, Unsupported
+    BudgetDecision, BudgetFacts, Reserved, BudgetRefused, Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, ContainerDecision, ContainerFacts, ContainerAdmitted, ContainerRefused, PublicationMode, PublicationFacts, MustDraft, ReadyAllowed, NativeReplayDecision, NativeReplayFacts, ReplayHeld, ReplayRefused, CrossProviderRequired, Denied, Eligible, IndependentModelRequired, Ineligible, Rejected, ReviewAdmitted, ReviewFacts, ReviewRoute, RouteRefused, Selected, Selection, Unsupported
 
 selection_name_fits : (it : Chosen) → is_in_line (selection_name it) ≡ true
 selection_name_fits Unsupported = refl
@@ -29,7 +29,7 @@ reads_selection it =
     reads_back
       []
       selection_section
-      [ admission_section, account_section, answer_section, step_review_section, container_section, native_replay_section, publication_section ]
+      [ admission_section, account_section, answer_section, step_review_section, container_section, native_replay_section, publication_section, budget_section ]
       (selection_cells it)
       tt
       selection_fits refl
@@ -50,7 +50,7 @@ reads_admission it =
     reads_back
       [ selection_section ]
       admission_section
-      [ account_section, answer_section, step_review_section, container_section, native_replay_section, publication_section ]
+      [ account_section, answer_section, step_review_section, container_section, native_replay_section, publication_section, budget_section ]
       (admission_cells it)
       ((refl, selection_fits), tt)
       admission_fits refl
@@ -71,7 +71,7 @@ reads_account it =
     reads_back
       [ selection_section, admission_section ]
       account_section
-      [ answer_section, step_review_section, container_section, native_replay_section, publication_section ]
+      [ answer_section, step_review_section, container_section, native_replay_section, publication_section, budget_section ]
       (account_cells it)
       ((refl, selection_fits), ((refl, admission_fits), tt))
       account_fits refl
@@ -92,7 +92,7 @@ reads_answer it =
     reads_back
       [ selection_section, admission_section, account_section ]
       answer_section
-      [ step_review_section, container_section, native_replay_section, publication_section ]
+      [ step_review_section, container_section, native_replay_section, publication_section, budget_section ]
       (answer_cells it)
       ((refl, selection_fits), ((refl, admission_fits), ((refl, account_fits), tt)))
       answer_fits refl
@@ -114,7 +114,7 @@ reads_step_review it =
     reads_back
       [ selection_section, admission_section, account_section, answer_section ]
       step_review_section
-      [ container_section, native_replay_section, publication_section ]
+      [ container_section, native_replay_section, publication_section, budget_section ]
       (step_review_cells it)
       ((refl, selection_fits), ((refl, admission_fits), ((refl, account_fits), ((refl, answer_fits), tt))))
       step_review_fits refl
@@ -136,7 +136,7 @@ reads_container it =
     reads_back
       [ selection_section, admission_section, account_section, answer_section, step_review_section ]
       container_section
-      [ native_replay_section, publication_section ]
+      [ native_replay_section, publication_section, budget_section ]
       (container_cells it)
       ((refl, selection_fits), ((refl, admission_fits), ((refl, account_fits), ((refl, answer_fits), ((refl, step_review_fits), tt)))))
       container_fits refl
@@ -158,7 +158,7 @@ reads_native_replay it =
     reads_back
       [ selection_section, admission_section, account_section, answer_section, step_review_section, container_section ]
       native_replay_section
-      [ publication_section ]
+      [ publication_section, budget_section ]
       (native_replay_cells it)
       ((refl, selection_fits), ((refl, admission_fits), ((refl, account_fits), ((refl, answer_fits), ((refl, step_review_fits), ((refl, container_fits), tt))))))
       native_replay_fits refl
@@ -180,7 +180,28 @@ reads_publication it =
     reads_back
       [ selection_section, admission_section, account_section, answer_section, step_review_section, container_section, native_replay_section ]
       publication_section
-      []
+      [ budget_section ]
       (publication_cells it)
       ((refl, selection_fits), ((refl, admission_fits), ((refl, account_fits), ((refl, answer_fits), ((refl, step_review_fits), ((refl, container_fits), ((refl, native_replay_fits), tt)))))))
       publication_fits refl
+
+budget_name_fits : (it : BudgetDecision) → is_in_line (budget_name it) ≡ true
+budget_name_fits Reserved = refl
+budget_name_fits BudgetRefused = refl
+
+budget_fits : Fits budget_section
+budget_fits =
+    (refl, refl, refl, λ (cells : List Bool).
+      budget_name_fits (budget_reservation (budget_of cells)))
+
+pub reads_budget : (it : BudgetFacts)
+    → read budget_section.name (budget_cells it) table
+      ≡ some (budget_name (budget_reservation it))
+reads_budget it =
+    reads_back
+      [ selection_section, admission_section, account_section, answer_section, step_review_section, container_section, native_replay_section, publication_section ]
+      budget_section
+      []
+      (budget_cells it)
+      ((refl, selection_fits), ((refl, admission_fits), ((refl, account_fits), ((refl, answer_fits), ((refl, step_review_fits), ((refl, container_fits), ((refl, native_replay_fits), ((refl, publication_fits), tt))))))))
+      budget_fits refl

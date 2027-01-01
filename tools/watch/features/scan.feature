@@ -138,7 +138,6 @@ Feature: The recurring scan reads every part that is due, and its new alerts bec
       | decision | table       | case             | fault                                  | question                                                                          |
       | wait     | github_wait | it is absent     | lacks the decision "wait"              | wait: answered server_error limit too_many retry_after spent names_a_limit answer |
       | wait     | github_wait | its facts differ | reads "read" for "answered" in "wait"  | wait: answered server_error limit too_many retry_after spent names_a_limit answer |
-      | patience | github_wait | it is absent     | lacks the decision "patience"          | patience: asked_again fits answer                                                 |
       | turn     | scan_rhythm | its facts differ | reads "over" for "days_over" in "turn" | turn: ended days_over answer                                                      |
 
   Scenario: a link and a module are no file to read

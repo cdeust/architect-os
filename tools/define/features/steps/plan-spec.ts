@@ -40,14 +40,16 @@ interface Ran {
   code: number;
   stdout: string;
   stderr: string;
-  limits: number[];
   turns: number;
 }
 const SESSION = 'stand-in';
 
-/** The last line of the standard error of a run the host accepted: the estimated cost of its answers (journal 283). */
+/**
+ * The last line of the standard error of a run the host accepted: the estimated cost of its answers (journal 283).
+ * The day the prices were read is the one of the pricing file, which `planning-cost.feature` pins to the day.
+ */
 const COST =
-  /architect-os plan:spec: estimated cost at the public API price \(https:\/\/platform\.claude\.com\/docs\/en\/about-claude\/pricing, read on 2026-12-18\), not an invoice, billed as subscription: this command (?<command>[^\n]*) USD over (?<answers>\d+) answers; the planning so far (?<planning>[^\n]*) USD over (?<total>\d+) answers; unpriced so far: (?<unpriced>[^\n;]*); unreadable lines so far: (?<unreadable>\d+)\n$/;
+  /architect-os plan:spec: estimated cost at the public API price \(https:\/\/platform\.claude\.com\/docs\/en\/about-claude\/pricing, read on \d{4}-\d{2}-\d{2}\), not an invoice, billed as subscription: this command (?<command>[^\n]*) USD over (?<answers>\d+) answers; the planning so far (?<planning>[^\n]*) USD over (?<total>\d+) answers; unpriced so far: (?<unpriced>[^\n;]*); unreadable lines so far: (?<unreadable>\d+)\n$/;
 
 /** The line of a run whose cost the host could not read: named, after the outcome, which it does not change. */
 const UNAVAILABLE =
@@ -90,8 +92,6 @@ function pluginRoot(world: World) {
     bundle_sha256: createHash('sha256').update(readFileSync(bundle)).digest('hex'),
     feature_description: 'Test a planning run',
     plan_step: 'delivery',
-    session_limit_seconds: 600,
-    verdict_cap: 30,
     drafter: account('openai', 'fixture-author'),
     reviewer: account('google', 'fixture-reviewer'),
   };
@@ -193,8 +193,8 @@ Then(
             requested.push(runtime);
             return {
               account: 'openai-subscription',
-              async ready(model, limit) {
-                requested.push([model, limit]);
+              async ready(model) {
+                requested.push(model);
                 return true;
               },
               answer: async () => assert.fail('no inference before an Intent'),
@@ -207,10 +207,7 @@ Then(
           assert.deepEqual(requested, []);
           assert.equal(command.error(), 'architect-os plan:spec: SPEC_ROUTE_REFUSED\n');
         } else {
-          assert.deepEqual(requested, [
-            ctx.root,
-            [drafter.route.model, plugin.request.session_limit_seconds],
-          ]);
+          assert.deepEqual(requested, [ctx.root, drafter.route.model]);
           assert.equal(costOff(command.error()), 'architect-os plan:spec: SPEC_DEFINE_INPUT_REQUIRED\n');
           const file = join(ctx.root, 'state', 'spec-planning', SESSION, 'cost.jsonl');
           assert.equal(readFileSync(file, 'utf8').trim().split('\n').length, 1);
@@ -228,7 +225,6 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
   const p = pluginRoot(world);
   const out: string[] = [];
   const err: string[] = [];
-  const limits: number[] = [];
   const recorded = recordedAnswers([], 'subscription');
   const usage = recordedUsage([BEFORE]);
   // One ledger per scenario: the commands of one planning add to it, as its start and resumes do.
@@ -258,8 +254,7 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
         stdout: { write: (text: string) => out.push(text) },
         stderr: { write: (text: string) => err.push(text) },
       },
-      (limitSeconds) => {
-        limits.push(limitSeconds);
+      () => {
         // As the entry makes it: billed as the host's Claude mode says, read when the dispatcher is made.
         if (world.state['dispatcher from the mode'] === true) hostBilling(process.env);
         return answers;
@@ -278,7 +273,6 @@ async function inRun(world: World, argv: (p: Plugin) => string[], env: Record<st
       code,
       stdout: out.join(''),
       stderr: err.join(''),
-      limits,
       turns: recorded.requests.length,
     } satisfies Ran;
   } finally {
@@ -341,22 +335,18 @@ Then(
   },
 );
 
-Then(
-  "the dispatcher was made for the operator's {int} seconds and was asked no model turn",
-  function (this: World, limit: number) {
-    const r = ran(this);
-    assert.deepEqual(r.limits, [limit]);
-    assert.equal(r.turns, 0);
-    const ctx = this.state['runtime fixture'] as { root: string };
-    const submitted = readFileSync(
-      join(ctx.root, 'state', 'spec-planning', SESSION, 'submitted.ndjson'),
-      'utf8',
-    );
-    assert.deepEqual(JSON.parse(submitted).responses, [
-      { invocation_id: 'first', error: 'SPEC_ACCOUNT_OR_QUOTA_REFUSED' },
-    ]);
-  },
-);
+Then('the dispatcher was asked no model turn', function (this: World) {
+  const r = ran(this);
+  assert.equal(r.turns, 0);
+  const ctx = this.state['runtime fixture'] as { root: string };
+  const submitted = readFileSync(
+    join(ctx.root, 'state', 'spec-planning', SESSION, 'submitted.ndjson'),
+    'utf8',
+  );
+  assert.deepEqual(JSON.parse(submitted).responses, [
+    { invocation_id: 'first', error: 'SPEC_ACCOUNT_OR_QUOTA_REFUSED' },
+  ]);
+});
 
 function targetRequest(p: Plugin, version?: string) {
   if (version) {
@@ -393,7 +383,7 @@ const refusals: Record<string, (p: Plugin) => string[]> = {
     return ['start', SESSION, p.root, join(p.root, 'prose.json')];
   },
   'a request of another shape': (p) => {
-    writeFileSync(join(p.root, 'shape.json'), JSON.stringify({ ...p.request, session_limit_seconds: 0 }));
+    writeFileSync(join(p.root, 'shape.json'), JSON.stringify({ ...p.request, plan_step: 'Not a step' }));
     return ['start', SESSION, p.root, join(p.root, 'shape.json')];
   },
   'an answer of another shape': (p) => {
@@ -498,7 +488,6 @@ Then(
         reviewed_plan: join(directory, 'reviewed-plan.json'),
       }) + '\n',
     );
-    assert.deepEqual(r.limits, [600]);
     assert.equal(r.turns, 0);
   },
 );

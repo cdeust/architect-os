@@ -4,7 +4,7 @@ import { MOTION_STYLE, measure, type PaperRole, type Scale } from './paper-kit.j
 
 // What a reader sees go wrong in a figure, read from the geometry the SVG holds and the measure of its fonts, with no
 // browser: two texts that touch, an edge that runs on a text (a line, or the side of the frame it leaves), a shape drawn
-// over a text, a text that leaves the image, and a text too small on a phone. The founder saw a label on a dashed line
+// over a text, a text that leaves the image, and a text too small where it is read. The founder saw a label on a dashed line
 // in a mockup that every other check accepted (journal §409); this reads the figure the way that eye did.
 //
 // It reads the elements and the attributes that READ names, their numbers written plainly, and the paths in absolute M,
@@ -14,8 +14,14 @@ import { MOTION_STYLE, measure, type PaperRole, type Scale } from './paper-kit.j
 // the widest of the fonts of its stack, so what holds here holds in each of them; its height takes the capital and the
 // descender of those fonts. A round corner is read as a square one.
 
-/** The screen of the phone the founder reads the README on, in px, and the smallest text it must show. */
-export const PHONE = { width: 390, floor: 10 };
+/** Where a figure is read: how wide it is shown, in px, the smallest text it must show there, and how a reason says it. */
+export interface Reading {
+  screen: number;
+  floor: number;
+  on: string;
+}
+/** The phone the founder reads the pages of docs/ on. */
+export const PHONE: Reading = { screen: 390, floor: 10, on: 'on a phone' };
 const ASCENT = 0.74;
 const DESCENT = 0.22;
 /** The least distance between two texts, an edge and a text, and a text and the side of the image, in units. */
@@ -69,8 +75,8 @@ const unescape = (text: string) =>
     return { lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'", amp: '&' }[name]!;
   });
 
-/** Every defect of the figure `svg`, drawn in `scale`; an empty list when a reader sees none of them. */
-export function figureDefects(svg: string, scale: Scale): string[] {
+/** Every defect of the figure `svg`, drawn in `scale`; an empty list when a reader sees none of them where it is read. */
+export function figureDefects(svg: string, scale: Scale, { screen, floor, on }: Reading = PHONE): string[] {
   const view = /^<svg [^>]*viewBox="0 0 (\d+) (\d+)"/.exec(svg);
   if (!view) return ['the figure has no viewBox from 0 0'];
   const image: Box = { x1: 0, y1: 0, x2: Number(view[1]), y2: Number(view[2]) };
@@ -123,9 +129,8 @@ export function figureDefects(svg: string, scale: Scale): string[] {
   if (end !== svg.length) defects.push(`this check does not read "${svg.slice(end, end + 40)}"`);
   defects.push(...asideDefects(asides));
   const smallest = Math.min(...Object.values(scale).map((t) => t.size));
-  const seen = (smallest * PHONE.width) / image.x2;
-  if (seen < PHONE.floor)
-    defects.push(`the smallest text is ${seen.toFixed(1)} px on a phone, ${PHONE.floor} px at least`);
+  const seen = (smallest * screen) / image.x2;
+  if (seen < floor) defects.push(`the smallest text is ${seen.toFixed(1)} px ${on}, ${floor} px at least`);
   texts.forEach((t, i) => defects.push(...textDefects(t, texts.slice(i + 1), shapes, image)));
   const motions = asides.filter((aside) => aside.startsWith('<g '));
   defects.push(...motions.flatMap((motion) => motionDefects(motion, texts, GAP)));

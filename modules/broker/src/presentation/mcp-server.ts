@@ -1,8 +1,8 @@
 import type { Readable, Writable } from 'node:stream';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { deserializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { BROKER_TOOLS, USAGE_LOGGER } from '@architect-os/contracts';
+import { BROKER_TOOLS, StreamTransport, USAGE_LOGGER } from '@architect-os/contracts';
 import type { z } from 'zod';
 import type { BrokerService } from '../application/broker-service.js';
 
@@ -72,4 +72,4 @@ export async function openChannel(service: BrokerService, transport: Transport):
 
 /** The stdio of the broker's process: stdin and stdout carry MCP and nothing else. */
 export const stdioTransport = (stdin: Readable, stdout: Writable): Transport =>
-  new StdioServerTransport(stdin, stdout);
+  new StreamTransport(stdin, stdout, deserializeMessage);

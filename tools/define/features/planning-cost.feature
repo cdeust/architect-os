@@ -10,11 +10,11 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
 
   Rule: the committed pricing is read from the page it names, one column per price
 
-    Scenario: the committed pricing holds the three planning models at the price of the page read on 18 December 2026
+    Scenario: the committed pricing holds the three planning models at the price of the page read on 29 December 2026
       When the committed pricing is loaded
       Then it prices "claude-fable-5-2" at 8, 10, 16, 0.2 and 40 USD per million tokens
-      And it prices "claude-opus-5-5" at 4, 5, 8, 0.2 and 20 USD per million tokens
-      And it prices "claude-sonnet-5-5" at 2, 2.5, 4, 0.1 and 10 USD per million tokens
+      And it prices "claude-opus-5-6" at 4, 5, 8, 0.2 and 20 USD per million tokens
+      And it prices "claude-sonnet-5-6" at 2, 2.5, 4, 0.1 and 10 USD per million tokens
       And it holds no other model
 
     Scenario Outline: a broken copy of the pricing is refused: <case>
@@ -59,29 +59,29 @@ Feature: The cost of a planning, estimated at the public API price (tools/define
       Examples:
         | case                                                        | lines                                                                                                                                                              | low       | high      | answers | unpriced              | unreadable |
         | an answer of each column, hand-computed                     | {"model":"claude-fable-5-2","input_tokens":4,"output_tokens":256,"cache_read_input_tokens":1874,"cache_creation_input_tokens":464}                                 | 0.0152868 | 0.0180708 | 1       |                       | 0          |
-        | a cache write alone, at the 5-minute and the 1-hour price   | {"model":"claude-opus-5-5","cache_creation_input_tokens":1000000}                                                                                                  | 5         | 8         | 1       |                       | 0          |
-        | input and output of the third model                         | {"model":"claude-sonnet-5-5","input_tokens":1000000,"output_tokens":1000000}                                                                                       | 12        | 12        | 1       |                       | 0          |
-        | answers of two models add up                                | {"model":"claude-sonnet-5-5","cache_read_input_tokens":1000000} ++ {"model":"claude-fable-5-2","output_tokens":1000000}                                              | 40.1      | 40.1      | 2       |                       | 0          |
+        | a cache write alone, at the 5-minute and the 1-hour price   | {"model":"claude-opus-5-6","cache_creation_input_tokens":1000000}                                                                                                  | 5         | 8         | 1       |                       | 0          |
+        | input and output of the third model                         | {"model":"claude-sonnet-5-6","input_tokens":1000000,"output_tokens":1000000}                                                                                       | 12        | 12        | 1       |                       | 0          |
+        | answers of two models add up                                | {"model":"claude-sonnet-5-6","cache_read_input_tokens":1000000} ++ {"model":"claude-fable-5-2","output_tokens":1000000}                                              | 40.1      | 40.1      | 2       |                       | 0          |
         | a model the pricing does not hold is shown, not added       | {"model":"claude-haiku-5-5","input_tokens":10} ++ {"model":"claude-haiku-5-5","output_tokens":10}                                                                    | 0         | 0         | 2       | claude-haiku-5-5 x2   | 0          |
         | an answer that names no model but spent tokens is shown     | {"status":200,"input_tokens":10}                                                                                                                                   | 0         | 0         | 1       | unknown x1            | 0          |
         | an error answer spends nothing, whatever its model          | {"status":400,"error_type":"invalid_request_error"} ++ {"status":529,"model":"claude-haiku-5-5"}                                                                     | 0         | 0         | 2       |                       | 0          |
-        | a line that is no JSON object is counted, never guessed     | not json ++ [1] ++ null ++ {"model":"claude-opus-5-5","output_tokens":1000000}                                                                                           | 20        | 20        | 4       |                       | 3          |
-        | a count that is no count of tokens is read as none          | {"model":"claude-opus-5-5","input_tokens":-5,"output_tokens":"9","cache_read_input_tokens":1000000}                                                                | 0.2       | 0.2       | 1       |                       | 0          |
+        | a line that is no JSON object is counted, never guessed     | not json ++ [1] ++ null ++ {"model":"claude-opus-5-6","output_tokens":1000000}                                                                                           | 20        | 20        | 4       |                       | 3          |
+        | a count that is no count of tokens is read as none          | {"model":"claude-opus-5-6","input_tokens":-5,"output_tokens":"9","cache_read_input_tokens":1000000}                                                                | 0.2       | 0.2       | 1       |                       | 0          |
         | a model named after a key of every object is not priced     | {"model":"constructor","input_tokens":10}                                                                                                                          | 0         | 0         | 1       | constructor x1        | 0          |
         | a model that is no model id reaches no terminal, as unknown | {"model":"\u001b[2J\u001b]0;pwn\u0007\\nSPEC_OK fake","input_tokens":1} ++ {"model":"__proto__","input_tokens":1} ++ {"model":"Claude-Opus","input_tokens":1} | 0 | 0 | 3 | unknown x3 | 0 |
-        | a model id followed by a line break or an escape is unknown | {"model":"claude-opus-5-5\\nSPEC_OK fake","input_tokens":1} ++ {"model":"claude-opus-5-5\u001b[2J","input_tokens":1} | 0 | 0 | 2 | unknown x2 | 0 |
-        | a model id of 64 characters is kept, one of 65 is unknown | {"model":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","input_tokens":1} ++ {"model":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","input_tokens":1} | 0 | 0 | 2 | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa x1, unknown x1 | 0 |
+        | a model id followed by a line break or an escape is unknown | {"model":"claude-opus-5-6\\nSPEC_OK fake","input_tokens":1} ++ {"model":"claude-opus-5-6\u001b[2J","input_tokens":1} | 0 | 0 | 2 | unknown x2 | 0 |
+        | a model id of any length is kept | {"model":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","input_tokens":1} | 0 | 0 | 1 | aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa x1 | 0 |
         | a model id may start with a digit and hold dots | {"model":"5.5-claude","input_tokens":1} | 0 | 0 | 1 | 5.5-claude x1 | 0 |
-        | a count beyond any number is read as none                   | {"model":"claude-opus-5-5","input_tokens":1e999,"output_tokens":1000000} | 20 | 20 | 1 | | 0 |
+        | a count beyond any number is read as none                   | {"model":"claude-opus-5-6","input_tokens":1e999,"output_tokens":1000000} | 20 | 20 | 1 | | 0 |
         | a line of JSON that is no object is counted unreadable      | 5 ++ "text" ++ true | 0 | 0 | 3 | | 3 |
 
     Scenario: the operator's line names both figures, their source and day, that they are no invoice, and how the host pays
-      When the answers {"model":"claude-opus-5-5","cache_creation_input_tokens":1000000} ++ {"model":"claude-haiku-5-5","input_tokens":1} ++ not json are priced at the committed pricing
-      Then the operator reads "estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice, billed as api-key: this command 5.0000 to 8.0000 USD over 3 answers; the planning so far 5.0000 to 8.0000 USD over 3 answers; unpriced so far: claude-haiku-5-5 x1; unreadable lines so far: 1" for the host billed "api-key", the command alone so far
+      When the answers {"model":"claude-opus-5-6","cache_creation_input_tokens":1000000} ++ {"model":"claude-haiku-5-5","input_tokens":1} ++ not json are priced at the committed pricing
+      Then the operator reads "estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-29), not an invoice, billed as api-key: this command 5.0000 to 8.0000 USD over 3 answers; the planning so far 5.0000 to 8.0000 USD over 3 answers; unpriced so far: claude-haiku-5-5 x1; unreadable lines so far: 1" for the host billed "api-key", the command alone so far
 
     Scenario: a figure that does not depend on the cache duration is written once
-      When the answers {"model":"claude-opus-5-5","output_tokens":1000000} are priced at the committed pricing
-      Then the operator reads "estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-18), not an invoice, billed as subscription: this command 20.0000 USD over 1 answers; the planning so far 20.0000 USD over 1 answers; unpriced so far: none; unreadable lines so far: 0" for the host billed "subscription", the command alone so far
+      When the answers {"model":"claude-opus-5-6","output_tokens":1000000} are priced at the committed pricing
+      Then the operator reads "estimated cost at the public API price (https://platform.claude.com/docs/en/about-claude/pricing, read on 2026-12-29), not an invoice, billed as subscription: this command 20.0000 USD over 1 answers; the planning so far 20.0000 USD over 1 answers; unpriced so far: none; unreadable lines so far: 0" for the host billed "subscription", the command alone so far
 
   Rule: the usage meter gives the lines written after its mark, in order, whatever its adapter
 

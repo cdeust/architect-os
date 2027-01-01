@@ -1,5 +1,4 @@
 import {
-  BEHAVIOR_CONTRACT_MAX_BYTES,
   parsePlanPolicy,
   readModernizationBehaviorContract,
   type ModernizationBehaviorContract,
@@ -16,8 +15,6 @@ export class BehaviorContractRefusal extends Error {}
 function behaviorInputs(raw: unknown): ModernizationBehaviorContract | undefined {
   if (raw === undefined) return undefined;
   let preview: ReturnType<typeof readModernizationBehaviorContract>;
-  if (Buffer.byteLength(JSON.stringify(raw)) > BEHAVIOR_CONTRACT_MAX_BYTES)
-    throw new BehaviorContractRefusal(INVALID_BEHAVIOR_CONTRACT);
   try {
     preview = readModernizationBehaviorContract(raw);
   } catch {

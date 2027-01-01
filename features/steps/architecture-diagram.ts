@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { BREAKS } from '../support/architecture-breaks.js';
+import { readsTheChange } from '../support/files-run-breaks.js';
 import {
   type Json,
   brick,
@@ -252,6 +253,18 @@ When('the brick {string} takes the slot {int} in the copy', function (id: string
   b['slot'] = slot;
 });
 
+When(
+  'the entry of {string} in the ledger takes the slot {int} in the copy',
+  function (id: string, slot: number) {
+    (brick(copy(this), id)['beyond'] as Json)['slot'] = slot;
+  },
+);
+
+Then('the image of the part {string} has {int} places', function (part: string, places: number) {
+  const svg = views(copy(this)).get(`docs/diagrams/catalogue/${part}.svg`)!;
+  assert.equal([...svg.matchAll(/<!-- place /g)].length, places);
+});
+
 Then('the copy of overview.json is as committed', function () {
   const c = copy(this);
   assert.deepEqual(c.overview, c.committedOverview);
@@ -261,6 +274,10 @@ When('the copy of the files is broken with {}', function (defect: string) {
   const change = BREAKS[defect];
   assert.ok(change, `no defect named "${defect}"`);
   change(copy(this));
+});
+
+When('the job of main in the copy takes the change too, and only gives it to scripts of main', function () {
+  readsTheChange(copy(this));
 });
 
 Then('the views are refused, including: {}', function (reason: string) {

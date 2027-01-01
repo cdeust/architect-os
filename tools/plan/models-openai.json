@@ -3,7 +3,7 @@
   "planning": {
     "drafter": {
       "provider": "openai",
-      "model": "gpt-6.2-astra"
+      "model": "gpt-6.3-astra"
     },
     "reviewer": {
       "provider": "openai",
@@ -17,7 +17,7 @@
   "execution": {
     "build": {
       "provider": "openai",
-      "model": "gpt-6.2-astra",
+      "model": "gpt-6.3-astra",
       "effort": "high"
     },
     "build_fast": {
@@ -29,6 +29,16 @@
       "provider": "openai",
       "model": "gpt-6.2-sol",
       "effort": "high"
+    }
+  },
+  "published": {
+    "gpt-6.3-astra": {
+      "maxInputTokens": 922000,
+      "source": "https://developers.openai.com/api/docs/models/gpt-6.3-astra"
+    },
+    "gpt-6.2-sol": {
+      "maxInputTokens": 922000,
+      "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
     }
   }
 }

@@ -1,5 +1,5 @@
-import { SLOTS_PER_ROW, type Anchor, type Brick, type Model } from './architecture-files.js';
-import { SQUARE, brickSquare, legendRow } from './brick-square.js';
+import { roomOf, type Anchor, type Brick, type Model } from './architecture-files.js';
+import { PER_LINE, SQUARE, brickSquare, legendRow } from './brick-square.js';
 import { IN, IN_W, box, cardLines, text, width } from './card-kit.js';
 import {
   BODY,
@@ -41,24 +41,32 @@ const GAP_STEP = GAP_ROOM + 8;
 
 const describe = (b: Brick) => escapeXml(`${b.title} · ${badgeLabel(b)}`);
 
-/** A group per place, empty when the place is free: the static reading of a view admits no comment inside a card. */
-function squares(anchor: string, bricks: readonly Brick[], places: number): Piece {
+/**
+ * A group per place, empty when the place is free: the static reading of a view admits no comment inside a card. As many
+ * places as the bricks ask for, on as many lines as they take; the group of them all is identified by the bricks of the last row.
+ */
+function squares(anchor: string, bricks: readonly Brick[]): Piece {
+  const { places, last } = roomOf(bricks);
+  const lines = Math.max(1, Math.ceil(places / PER_LINE));
   return {
-    height: SQUARE.h + 24,
+    height: (lines - 1) * SQUARE.row + SQUARE.h + 24,
     draw(y, pen) {
+      pen(`<g id="${['places', anchor, ...last].join('_')}">`);
       for (let slot = 0; slot < places; slot += 1) {
-        const x = IN + 3 + slot * SQUARE.step;
+        const x = IN + 3 + (slot % PER_LINE) * SQUARE.step;
+        const top = y + Math.floor(slot / PER_LINE) * SQUARE.row;
         pen(`<g id="place-${anchor}-${slot}">`);
         const brick = bricks.find((b) => b.slot === slot);
         if (brick)
           pen(
             `<g id="chip-${brick.id}" role="group" aria-label="${describe(brick)}">`,
             `<title>${describe(brick)}</title>`,
-            brickSquare(x, y, brick.status),
+            brickSquare(x, top, brick.status),
             '</g>',
           );
         pen('</g>');
       }
+      pen('</g>');
     },
   };
 }
@@ -116,7 +124,7 @@ function card(model: Model, anchor: Anchor, c: OverviewCard, reasons: string[], 
   const pieces: Piece[] = [
     title.rest,
     prose(says, IN_W - 2, wrap),
-    squares(anchor.id, bricks, anchor.rows * SLOTS_PER_ROW),
+    squares(anchor.id, bricks),
     gaps(anchor.id, bricks, reasons, wrap),
   ];
   const height = BODY + heightOf(pieces);

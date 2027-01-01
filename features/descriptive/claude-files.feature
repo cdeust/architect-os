@@ -7,6 +7,7 @@ Feature: .claude descriptive files
     Given the committed file ".claude/agents/<file>"
     Then it has a valid subagent frontmatter and a prompt
     And its subagent name is the name of the file
+    And it can read and search, and run nothing
 
     Examples:
       | file                       |
@@ -14,10 +15,13 @@ Feature: .claude descriptive files
       | security-reviewer.md       |
       | test-reviewer.md           |
 
-  Scenario Outline: command <file> has a valid frontmatter, and every subagent it names exists
+  Scenario Outline: command <file> has a valid frontmatter, and names the three reviewers
     Given the committed file ".claude/commands/<file>"
     Then it has a valid command frontmatter and a prompt
-    And every subagent it names exists in .claude/agents
+    And it names each reviewer of .claude/agents and no other
+    And a copy that names no architecture-reviewer is rejected
+    And a copy that names no security-reviewer is rejected
+    And a copy that names no test-reviewer is rejected
 
     Examples:
       | file         |
@@ -71,3 +75,60 @@ Feature: .claude descriptive files
       | Bash(gh api --method DELETE *rulesets*)  |
       | Bash(gh api *rulesets* --input*)         |
       | Bash(gh api --input* *rulesets*)         |
+
+  Scenario: .claude/settings.json allows the checks of the repository through ./aos, and nothing else
+    Then the committed .claude/settings.json allows the repository launcher commands and no other
+
+  Scenario Outline: a .claude/settings.json that allows <rule> is rejected
+    Then a .claude/settings.json that allows "<rule>" is rejected
+
+    Examples:
+      | rule                     |
+      | Bash(./aos -- npm run *) |
+      | Bash(npm run *)          |
+      | Bash(npm test)           |
+      | Bash(npx cucumber-js *)  |
+      | Bash(*)                  |
+      | Bash                     |
+
+  Scenario Outline: skill <file> has a valid frontmatter, matching folder name, and no banned guidance
+    Given the committed file ".claude/skills/<file>"
+    Then it has a valid skill frontmatter and a prompt
+    And its skill name matches its parent folder
+    And the skill contains no reference to rejected tools or pushing to main
+
+    Examples:
+      | file             |
+      | ub-mode/SKILL.md |
+      | verify/SKILL.md  |
+
+  Scenario: a skill with an invalid frontmatter or banned guidance is rejected
+    Then a skill frontmatter without description is rejected
+    And a skill that mentions crapper, dryer, or pushing to main is rejected
+
+  Scenario Outline: rule <file> has valid path scoping and a prompt
+    Given the committed file ".claude/rules/<file>"
+    Then it has a valid rule frontmatter with non-empty paths and a prompt
+
+    Examples:
+      | file               |
+      | testing.md         |
+      | sandbox-and-ci.md  |
+      | rattle-and-docs.md |
+
+  Scenario: a rule without paths is rejected
+    Then a rule frontmatter without paths is rejected
+
+  Scenario: dev-mcp.json example defines a read-only official GitHub MCP server
+    Then the committed docs/examples/dev-mcp.json is a valid read-only GitHub MCP config
+
+  Scenario Outline: a broken copy of docs/examples/dev-mcp.json is rejected: <defect>
+    Then a copy of docs/examples/dev-mcp.json broken with "<defect>" is rejected
+
+    Examples:
+      | defect                   |
+      | gh mcp                   |
+      | missing stdio subcommand |
+      | missing read-only arg    |
+      | missing read-only env    |
+      | hardcoded token          |

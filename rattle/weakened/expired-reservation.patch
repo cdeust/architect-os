@@ -1,0 +1,23 @@
+A declaration that has expired could reserve a request. The independent property must refuse it.
+
+Refused: planning_route/proofs/Properties.antt
+
+--- a/planning_route/src/main.rt
++++ b/planning_route/src/main.rt
+@@ -487,5 +487,5 @@
+     ensures { result ≡ specs.budget_reservation it }
+ {
+-    if it.unexpired && it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
++    if it.running { BudgetDecision::Reserved } else { BudgetDecision::BudgetRefused }
+ }
+
+
+--- a/planning_route/specs/Lib.antt
++++ b/planning_route/specs/Lib.antt
+@@ -246,5 +246,5 @@
+
+ abbrev pub budget_reservation : BudgetFacts → BudgetDecision
+-budget_reservation it = cond it.unexpired (cond it.running Reserved BudgetRefused) BudgetRefused
++budget_reservation it = cond it.running Reserved BudgetRefused
+
+ abbrev pub budget_name : BudgetDecision → List ℕ

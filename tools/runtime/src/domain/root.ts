@@ -8,6 +8,9 @@ export type RootSpelling = 'required' | 'unsafe' | 'canonical';
 export const isComponent = (text: string): boolean =>
   text !== '' && text !== '.' && text !== '..' && !text.includes('/') && !text.includes('\0');
 
+/** A text as one word of a shell command. */
+export const shellWord = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
+
 /**
  * An absent or empty setting is required; a relative path, `/`, a NUL, an empty, `.` or `..` component, or a final
  * slash is unsafe: a canonical absolute path has none of them. Whether it is also free of links is for the filesystem.

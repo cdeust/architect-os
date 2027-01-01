@@ -30,10 +30,14 @@ export interface RootJanitor {
   names(root: string, device: bigint, below: Below): readonly string[] | undefined;
   /** Whether the owner FIFO at `below` is held. */
   owner(root: string, device: bigint, below: Below): OwnerState;
-  /** The size of the tree at `below`, a directory on `device`; none when it cannot be walked whole. */
+  /**
+   * The size of the tree at `below`, a directory on `device`; none when it cannot be walked whole, which a directory of
+   * another account in it prevents. Only for a tree whose owner has let go: every directory of this account is shut to
+   * any other account before it is listed, and stays so.
+   */
   size(root: string, device: bigint, below: Below): TreeSize | undefined;
-  /** The text of a regular file at `below`, of at most `maxBytes`; none otherwise. */
-  read(root: string, device: bigint, below: Below, maxBytes: number): string | undefined;
+  /** The whole text of a regular file at `below`; none otherwise. */
+  read(root: string, device: bigint, below: Below): string | undefined;
   /**
    * A new regular file at `below`, made exclusively with this text, private to the account: `made` once all of it is
    * written. A write that fails midway leaves what it wrote: the caller judges what it reads back.
@@ -41,8 +45,10 @@ export interface RootJanitor {
   create(root: string, device: bigint, below: Below, text: string): Creation;
   /**
    * Removes the tree at `below`, when the root still has `identity`: every entry below it, a link as itself, then
-   * `below` itself. A directory on another device, or anything that cannot be removed, stops the removal and leaves the
-   * rest. True when nothing is left at `below`.
+   * `below` itself. A directory of this account is shut to any other before it is listed, and goes whatever its mode, as
+   * long as the account can read it: the seals of a session end with it. One of another account is never listed: it goes
+   * when it is empty. Any other one, a directory on another device, or anything else that cannot be removed, stops the
+   * removal and leaves the rest. True when nothing is left at `below`.
    */
   remove(root: string, identity: DirectoryIdentity, below: Below): boolean;
   /** Renames `from` to `to`, both below the root, on its device, when nothing is at `to`. */

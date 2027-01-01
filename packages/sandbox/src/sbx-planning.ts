@@ -3,7 +3,7 @@ import { findPackageJSON } from 'node:module';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { MODEL_NAME } from '@architect-os/contracts';
-import { installedAccountHost } from './sbx-step.js';
+import { installedAccountHost } from './host-settings.js';
 import { storedAccount } from './sbx-keychain.js';
 import { readPrivateText } from './private-text.js';
 import { privateStateDirectory } from './state-journal.js';
@@ -12,9 +12,8 @@ import { usageJournal } from './tool.js';
 
 const policySchema = z.strictObject({
   models: z
-    .array(z.string().max(128).regex(MODEL_NAME))
+    .array(z.string().regex(MODEL_NAME))
     .min(1)
-    .max(32)
     .refine((models) => new Set(models).size === models.length),
   bytes: z.int().positive(),
   tokens: z.int().positive(),
@@ -67,14 +66,14 @@ function subscriptionTextSession(
   }
   return {
     account,
-    async ready(model: string, limitSeconds: number) {
+    async ready(model: string) {
       try {
         const { dir, policy } = load();
         if (!policy.models.includes(model)) return false;
         const host = registered(dir);
         const session = open(host, model, dir);
         try {
-          return await session.ready(AbortSignal.timeout(limitSeconds * 1000));
+          return await session.ready();
         } finally {
           session.close();
         }

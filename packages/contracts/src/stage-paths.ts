@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { INTENT_MAX_BYTES } from './intent.js';
-import { STEP_ARTIFACT_MAX_BYTES, StepNameSchema } from './steps.js';
+import { StepNameSchema } from './steps.js';
 
 /** Reserved for review documents. The underscore prevents a collision with any Step name. */
 export const REVIEW_ROOT = 'steps/_review';
@@ -19,8 +18,7 @@ export function completeReviewTree(files: readonly { path: string; mode: string;
   for (const { path, mode, size } of files) {
     const [, , name, file] = path.split('/');
     if (!StepNameSchema.safeParse(name).success || path !== reviewFolder(name!) + '/' + file) return false;
-    const limit = file === 'intent.md' ? INTENT_MAX_BYTES : STEP_ARTIFACT_MAX_BYTES;
-    if (mode !== '100644' || !(size > 0 && size <= limit)) return false;
+    if (mode !== '100644' || !(size > 0)) return false;
     const names = folders.get(name!) ?? [];
     names.push(file!);
     folders.set(name!, names);

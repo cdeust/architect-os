@@ -1,0 +1,211 @@
+{
+  "step": "launcher-root-delivered",
+  "startedAt": "2026-12-30T15:13:21.216Z",
+  "tree": {
+    "commit": "bdc9cca9c8c729f5b4e998cad384f80f22db2e5b",
+    "tree": "03fec5cf0b711ef28eae8dc6a981daf864b1601a",
+    "clean": true
+  },
+  "inputs": {
+    "brief.md": "39c982633e84ae5c79f1a7ad84c98581412564d37e8ac28ecc63fdf85d84ff55",
+    "step.json": "b2a721270a1a6e2401d375edf2ab04ce7d09ea962d73d20716763f2c240d1f76",
+    "spec.md": "b69da8834a1a8cb840c5b5a45c0edb23764631b229f3ea58475682e0e5634b5f",
+    "plan.md": "9b04037ed7a93e418048a7a822897f6e596027a7ea5a7c8927e538cfff7159a7"
+  },
+  "tickets": [
+    {
+      "id": "TICKET-001",
+      "story_points": 3,
+      "depends_on": [],
+      "acceptance_ids": [
+        "AC-004"
+      ]
+    },
+    {
+      "id": "TICKET-002",
+      "story_points": 1,
+      "depends_on": [
+        "TICKET-001"
+      ],
+      "acceptance_ids": [
+        "AC-003"
+      ]
+    },
+    {
+      "id": "TICKET-003",
+      "story_points": 2,
+      "depends_on": [
+        "TICKET-002"
+      ],
+      "acceptance_ids": [
+        "AC-001"
+      ]
+    },
+    {
+      "id": "TICKET-004",
+      "story_points": 2,
+      "depends_on": [
+        "TICKET-001",
+        "TICKET-003"
+      ],
+      "acceptance_ids": [
+        "AC-002",
+        "AC-005",
+        "AC-007"
+      ]
+    },
+    {
+      "id": "TICKET-005",
+      "story_points": 1,
+      "depends_on": [
+        "TICKET-004"
+      ],
+      "acceptance_ids": [
+        "AC-006"
+      ]
+    }
+  ],
+  "admission_sha256": "7dfc47c94d4fc0e2b1e043deb33b3e8caa122719dfad325bc4d746f9dddeebc0",
+  "report_sha256": "ed0426ac452d6ef9482baea86e9ca6d320910dc0f5aa8c0525460c2d8aebf3e5",
+  "reviewPolicy": {
+    "commit": "8a9e470bb9a4c07f5be1bd672467de89d6424d18",
+    "sha256": "154d1d3a322c7f307aadfbb7933da9404609382b808165eb357365ac453875b7"
+  },
+  "targetSkills": "none",
+  "launcher": {
+    "change-check.mjs": "7eb5b8ca7575deb15d832e44b666970309a83ef77ea8c72c23be48cd0b1bdb10",
+    "code.json": "a80e98835aa1af5c3772a9c415af1c229e7ffdb51e56d60f4177121ff099783d",
+    "git-closed.json": "63068e855a1c31af7009b41078deb565a784638607f3a61a731590b4ccb1d745",
+    "profiles/builder.json": "7225860d4daf01523809761c22ed3eaa7b2ecbfca113ccba0779bdc083211d40",
+    "profiles/checker.json": "4aaa601f80ae7a3d04037f551d0d41fbe4c3894c1dec94b36cd76764d1aafeb3",
+    "profiles/reviewer.json": "cb140086c654f009c53a8d5d460a07e031d92cb6bfdba33de34d30dc84654883",
+    "prompts/build.md": "abde701dc35dd1191b5b364713016377ea96b2aa5fdef9482704897c9d34c138",
+    "prompts/review.md": "dd5406cac87e1cd996466297f64e4aa58986e328fe35cf67d58b19abd76677b0",
+    "review.json": "28586990073aa24348eac5cb498f0b5ef20577308cd9408e262ff8edf57e2080",
+    "src/change-check.ts": "b72f9c6e1281b10858671c8738093bacafca8d8cdd12ef3867aa330311eedd6d",
+    "tools/plan/plan-form.json": "7847b245261a728661273aabfe4e584adf040b0b9b03f4e91464231b360af29d"
+  },
+  "sessions": [
+    {
+      "role": "build",
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "effort": "medium",
+      "completed": true,
+      "exitCode": 0,
+      "stopped": false,
+      "durationSeconds": 79,
+      "costUsd": 0.14704480000000003,
+      "costByModel": {
+        "claude-sonnet-5-5": 0.14704480000000003
+      },
+      "tokensByModel": {
+        "claude-sonnet-5-5": {
+          "input": 28,
+          "cacheCreation": 25812,
+          "cacheRead": 238588,
+          "output": 5860
+        }
+      },
+      "cacheReadShare": 0.9022796375572935
+    },
+    {
+      "role": "review",
+      "name": "acceptance",
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "completed": true,
+      "exitCode": 0,
+      "stopped": false,
+      "durationSeconds": 27,
+      "costUsd": 0.18243700000000002,
+      "costByModel": {
+        "claude-opus-5-5": 0.18243700000000002
+      },
+      "tokensByModel": {
+        "claude-opus-5-5": {
+          "input": 10,
+          "cacheCreation": 21127,
+          "cacheRead": 54110,
+          "output": 3297
+        }
+      },
+      "cacheReadShare": 0.7190984358180392
+    }
+  ],
+  "checks": [
+    {
+      "name": "compile",
+      "passed": true,
+      "stopped": false,
+      "durationSeconds": 18
+    },
+    {
+      "name": "scenarios",
+      "passed": true,
+      "stopped": false,
+      "durationSeconds": 370
+    },
+    {
+      "name": "witness",
+      "passed": true,
+      "stopped": false,
+      "durationSeconds": 22
+    }
+  ],
+  "reviews": [
+    {
+      "name": "acceptance",
+      "verdict": "accept",
+      "findings": 0,
+      "criteria": [
+        {
+          "id": "AC-001",
+          "status": "met"
+        },
+        {
+          "id": "AC-002",
+          "status": "met"
+        },
+        {
+          "id": "AC-003",
+          "status": "met"
+        },
+        {
+          "id": "AC-004",
+          "status": "met"
+        },
+        {
+          "id": "AC-005",
+          "status": "met"
+        },
+        {
+          "id": "AC-006",
+          "status": "met"
+        },
+        {
+          "id": "AC-007",
+          "status": "met"
+        }
+      ]
+    }
+  ],
+  "outcome": "passed",
+  "kept": {
+    "run": "rQHkicU",
+    "files": {
+      "check.compile.json": "38e27104256a666df38654fc87cac6e78eef5eb95dff45a66540e9d7908819de",
+      "check.scenarios.json": "5c10fa9f8c01c3ab7d96ff2f0795b0278d6b53dac2259e05b82c85ec917d1bf4",
+      "check.witness.json": "80b055a07424ff7d24efbe52c9f5e0925e20c769cc461a619d8e4bcd8b7ae22a",
+      "review.acceptance.verdict.json": "c0b03b45c67f1bd8d9a3b1558c404a5ab2587aef9929afcedb4879cf4c838b0f"
+    }
+  },
+  "errors": {
+    "sha256": "be856089ec7e9105c5a6d3d648a8e5b71b13272615852414e71c94511f334e3a",
+    "shown": {
+      "scout": [],
+      "build": [],
+      "review": []
+    }
+  }
+}

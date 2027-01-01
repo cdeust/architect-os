@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   lstatSync,
@@ -20,7 +21,7 @@ import {
 } from 'node:fs';
 import { tmpdir, userInfo } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
+import { hasAdmittedRun, removalProgram } from '@architect-os/sandbox/runtime-context';
 import { admittedEnvironment } from '../support/admitted-environment.js';
 import type { ArchitectWorld } from '../support/world.js';
 import { Given, ROOT, stored, Then, When } from './helpers.js';
@@ -618,6 +619,16 @@ When(
   },
 );
 
+When('the committed launcher of this checkout runs the native replay command without arguments', function () {
+  const entry = join(ROOT, 'packages/sandbox/src/native-specimens-cli.ts');
+  start(
+    this,
+    join(ROOT, 'aos'),
+    ['--', process.execPath, '--import', import.meta.resolve('tsx'), entry],
+    launcher(this).work,
+  );
+});
+
 When('the launcher copy runs its socket room check from the working directory', function () {
   const { copy, work } = launcher(this);
   start(this, join(copy, 'aos'), ['--', process.execPath, join(copy, ROOM_CHECK)], work);
@@ -1046,6 +1057,7 @@ function admitted(world: ArchitectWorld, command: readonly string[]): string {
     timeout: 20_000,
   });
   assert.equal(outcome.status, 0, outcome.stderr);
+  world.state['admittedStderr'] = outcome.stderr;
   return outcome.stdout.trim();
 }
 
@@ -1121,6 +1133,58 @@ When(
     this.state['outside'] = outside;
   },
 );
+
+When('the ended run holds a sealed private copy', function () {
+  const copy = join(stored<string>(this, 'endedRun'), 'tmp', 'copy');
+  mkdirSync(join(copy, 'kit', 'bin'), { recursive: true });
+  mkdirSync(join(copy, 'empty'));
+  writeFileSync(join(copy, 'kit', 'bin', 'tool'), 'x');
+  for (const sealed of ['kit/bin', 'kit', 'empty', '.']) chmodSync(join(copy, sealed), 0o555);
+});
+
+When('the ended run keeps the removal program of a session, and a copy open to every account', function () {
+  const run = stored<string>(this, 'endedRun');
+  const copy = join(run, 'tmp', 'copy');
+  mkdirSync(copy);
+  chmodSync(copy, 0o777);
+  const program = removalProgram(run, 'session');
+  mkdirSync(dirname(program));
+  writeFileSync(program, 'rm "$0"\n');
+});
+
+Then('its copy is still open to every account', function () {
+  assert.equal(lstatSync(join(stored<string>(this, 'endedRun'), 'tmp', 'copy')).mode & 0o777, 0o777);
+});
+
+Then('the command the later launch printed runs the removal program', function () {
+  const run = stored<string>(this, 'endedRun');
+  const said = `aos: RUNTIME_REMOVAL_FAILED ${run}. To remove it: `;
+  const line = stored<string>(this, 'admittedStderr');
+  assert.ok(line.startsWith(said), line);
+  const { status, stderr } = spawnSync('/bin/sh', ['-c', line.slice(said.length)], { encoding: 'utf8' });
+  assert.deepEqual([status, stderr], [0, '']);
+  assert.equal(existsSync(removalProgram(run, 'session')), false);
+});
+
+When('the ended run holds a directory closed to every reading', function () {
+  const closed = join(stored<string>(this, 'endedRun'), 'tmp', 'closed');
+  mkdirSync(closed);
+  chmodSync(closed, 0o000);
+  this.cleanups.push(() => chmodSync(closed, 0o700));
+});
+
+Then('nothing is left aside of the ended run, and the later launch said nothing', function () {
+  const aside = `${basename(stored<string>(this, 'endedRun'))}.retired`;
+  assert.equal(existsSync(join(launcher(this).root, 'state/runs', aside)), false);
+  assert.equal(stored<string>(this, 'admittedStderr'), '');
+});
+
+Then('the later launch named the ended run as not removed', function () {
+  assert.equal(
+    stored<string>(this, 'admittedStderr'),
+    `aos: RUNTIME_REMOVAL_FAILED ${stored<string>(this, 'endedRun')}\n`,
+  );
+});
 
 Then('the ended run is retired, and the record of its end names it with the bytes it left', function () {
   const run = stored<string>(this, 'endedRun');
@@ -1580,22 +1644,24 @@ Given(
         ['repos/' + REPO]: {
           stdout: JSON.stringify({ full_name: REPO }),
         },
-        ['repos/' + REPO + '/actions/runs?head_sha=' + hash + '&per_page=100']: {
-          stdout: JSON.stringify({
-            workflow_runs: [
-              {
-                id: 42,
-                name: ci.workflow,
-                head_sha: hash,
-                event: 'push',
-                head_branch: 'sentinel/gate-1a-step',
-                status: 'completed',
-                run_attempt: 1,
-              },
-            ],
-          }),
+        ['--paginate --slurp repos/' + REPO + '/actions/runs?head_sha=' + hash + '&per_page=30']: {
+          stdout: JSON.stringify([
+            {
+              workflow_runs: [
+                {
+                  id: 42,
+                  name: ci.workflow,
+                  head_sha: hash,
+                  event: 'push',
+                  head_branch: 'sentinel/gate-1a-step',
+                  status: 'completed',
+                  run_attempt: 1,
+                },
+              ],
+            },
+          ]),
         },
-        ['--paginate --slurp repos/' + REPO + '/actions/runs/42/attempts/1/jobs?per_page=100']: {
+        ['--paginate --slurp repos/' + REPO + '/actions/runs/42/attempts/1/jobs?per_page=30']: {
           stdout: JSON.stringify([{ total_count: jobs.length, jobs }]),
         },
       }),

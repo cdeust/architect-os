@@ -1,8 +1,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { AXIS, IN, IN_W, LEFT, WIDTH, box, disc, line, text, type Pen } from './card-kit.js';
-import { figureDefects } from './figure-check.js';
-import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole } from './paper-kit.js';
+import { PHONE, figureDefects, type Reading } from './figure-check.js';
+import { PAPER, PORTRAIT, paperHead, round, wrapRole, type PaperRole, type Scale } from './paper-kit.js';
 
 // What the views made of numbered cards share around the cards of card-kit.ts (journals §413 and §414): how a text
 // takes its room, how pieces stand on each other, the opening of a view, the place of its cards, and the file it is
@@ -17,9 +17,9 @@ export const LEAD = 28;
 export type Wrap = (content: string, room: number, role: PaperRole) => string[];
 
 /** The wrap of the texts of `file`; a word wider than its room goes to `reasons`. */
-export function wrapper(file: string, reasons: string[]): Wrap {
+export function wrapper(file: string, reasons: string[], scale: Scale = PORTRAIT): Wrap {
   return (content, room, role) => {
-    const lines = wrapRole(content, room, role, PORTRAIT);
+    const lines = wrapRole(content, room, role, scale);
     if (!lines) reasons.push(`${file}: a word of "${content}" does not fit its room`);
     return lines ?? [];
   };
@@ -121,6 +121,14 @@ export function column(top: number, cards: readonly Block[]): { lines: string[];
   };
 }
 
+/** What a view is drawn on: its width, its scale, and where it is read. */
+export interface Format {
+  width: number;
+  scale: Scale;
+  reading: Reading;
+}
+const CARDS: Format = { width: WIDTH, scale: PORTRAIT, reading: PHONE };
+
 /** The whole view of `file` from its `lines`; what a reader would see go wrong in it goes to `reasons`. */
 export function viewOf(
   file: string,
@@ -128,13 +136,14 @@ export function viewOf(
   height: number,
   lines: readonly string[],
   reasons: string[],
+  { width, scale, reading }: Format = CARDS,
 ): string {
   // The head declares the roles the view draws and no other, as the static reading asks.
   const drawn = lines.join('\n');
-  const roles = Object.entries(PORTRAIT).filter(([role]) => drawn.includes(`data-type-role="${role}"`));
-  const head = paperHead(WIDTH, height, said.title, said.desc, Object.fromEntries(roles));
+  const roles = Object.entries(scale).filter(([role]) => drawn.includes(`data-type-role="${role}"`));
+  const head = paperHead(width, height, said.title, said.desc, Object.fromEntries(roles));
   const svg = [...head, drawn, '</svg>', ''].join('\n');
-  reasons.push(...figureDefects(svg, PORTRAIT).map((d) => `${file}: ${d}`));
+  reasons.push(...figureDefects(svg, scale, reading).map((d) => `${file}: ${d}`));
   return svg;
 }
 

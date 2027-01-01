@@ -2,15 +2,15 @@ import { spawnSync } from 'node:child_process';
 import { accessSync, constants, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
-const STEP_NAME_RE = /^[a-z][a-z0-9-]{0,31}$/;
+const STEP_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const RUN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 // Ship the reviewed producer from tools/define/producer.json and keep the interactive pin.
 // Only an explicit request resolves a revision. The installed bundle never supplies its own pin.
 const SPEC_BUNDLES = new Map([
   [
-    'be8a859ae801a71dd96292d3e4a00ebc775b3032',
-    'b9f6dfb77ae9ac197a1a5ffbc98579b6a227e00b372a50dacae046735f88319b',
+    'd83e584117aab795e7fb2fb858d68d4647d1e390',
+    'ea460bd453c8eb1bfe02da53bf27cacfde076408ce2018b606d99debd3c48fc9',
   ],
   [
     '2ef5006e3575d58d1e522b448583ac000561327d',
@@ -148,7 +148,7 @@ function handleRequest(flags) {
   const launcher = verifyLauncher(flags.get('launcher'));
   const step = flags.get('step');
   if (!step || !STEP_NAME_RE.test(step)) {
-    throw new Error('Step name must match ^[a-z][a-z0-9-]{0,31}$.');
+    throw new Error('Step name must match ^[a-z][a-z0-9-]*$.');
   }
   // The feature is a description (--feature) or an intent file in the form of tools/plan/intent-form.json (--intent),
   // never both. The host reads the intent and refuses by name what the form requires and it lacks (journal, §191).
@@ -174,9 +174,8 @@ function handleRequest(flags) {
   } else if (provider !== undefined && provider !== 'anthropic') {
     throw new Error('FEATURE_PROVIDER_UNAVAILABLE');
   }
-  const quota = requirePositiveInt(flags.get('quota'), '--quota', 24);
-  const sessionLimit = requirePositiveInt(flags.get('session-limit'), '--session-limit', 600);
-  const verdictCap = requirePositiveInt(flags.get('verdict-cap'), '--verdict-cap', 60);
+  // The operator may count the turns. Without a count, the largest the contract admits stops no run.
+  const quota = requirePositiveInt(flags.get('quota'), '--quota', Number.MAX_SAFE_INTEGER);
   const buildLimit = requirePositiveInt(flags.get('build-limit'), '--build-limit', 900);
   const reviewLimit = requirePositiveInt(flags.get('review-limit'), '--review-limit', 600);
 
@@ -199,8 +198,6 @@ function handleRequest(flags) {
       plan_step: step,
       prd_context: prdContext,
       request_size: requestSize,
-      session_limit_seconds: sessionLimit,
-      verdict_cap: verdictCap,
       drafter: authority,
       reviewer: authority,
     },
@@ -498,7 +495,7 @@ function handleDeliver(flags) {
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const step = flags.get('step');
   if (!step || !STEP_NAME_RE.test(step)) {
-    throw new Error('Step name must match ^[a-z][a-z0-9-]{0,31}$.');
+    throw new Error('Step name must match ^[a-z][a-z0-9-]*$.');
   }
   const args = [step];
   const until = flags.get('until');
@@ -545,7 +542,7 @@ export function main(argv) {
       case 'request':
         return handleRequest(
           options(
-            'launcher step feature intent target worktree spec-revision bundle-sha256 request-out policy-out prd-context request-size provider account quota session-limit verdict-cap build-limit review-limit model-preset fast',
+            'launcher step feature intent target worktree spec-revision bundle-sha256 request-out policy-out prd-context request-size provider account quota build-limit review-limit model-preset fast',
           ),
         );
       case 'plan-start':

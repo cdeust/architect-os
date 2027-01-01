@@ -23,8 +23,8 @@
       "kind": "changelog",
       "url": "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md",
       "read": {
-        "version": "2.1.326",
-        "on": "2026-11-17"
+        "version": "2.1.358",
+        "on": "2026-12-28"
       }
     },
     {
@@ -32,8 +32,8 @@
       "kind": "changelog",
       "url": "https://raw.githubusercontent.com/anthropics/claude-agent-sdk-typescript/main/CHANGELOG.md",
       "read": {
-        "version": "0.3.326",
-        "on": "2026-11-17"
+        "version": "0.3.358",
+        "on": "2026-12-28"
       }
     },
     {
@@ -259,6 +259,7 @@
       "url": "https://code.claude.com/docs/en/skills.md",
       "mechanisms": [
         ".claude/skills/ub-mode/SKILL.md",
+        ".claude/skills/verify/SKILL.md",
         "tools/evidence/skill/SKILL.md"
       ],
       "relies": "The front matter and the layout of a skill.",
@@ -584,6 +585,37 @@
         "sha256": "bec4f7873918ea68d8860308ddb7068252058d5e9bddf1791b18fb06feb04d0c",
         "on": "2026-12-15"
       }
+    },
+    {
+      "id": "best-practices",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/best-practices.md",
+      "mechanisms": [
+        "CLAUDE.md",
+        ".claude/settings.json",
+        ".claude/skills/verify/SKILL.md"
+      ],
+      "relies": "Recommended Claude Code practices for lean instructions, verification loops, and local workflow hygiene."
+    },
+    {
+      "id": "auto-mode-config",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/auto-mode-config.md",
+      "mechanisms": [
+        ".claude/settings.json",
+        "docs/workstation.md"
+      ],
+      "relies": "How Auto mode permissions and user-scope defaults behave, and why project settings cannot enable it."
+    },
+    {
+      "id": "model-config",
+      "kind": "page",
+      "url": "https://code.claude.com/docs/en/model-config.md",
+      "mechanisms": [
+        ".github/claude/models.json",
+        "tools/plan/models.json"
+      ],
+      "relies": "Model names, defaults, and effort configuration used by CI and planning presets."
     }
   ]
 }

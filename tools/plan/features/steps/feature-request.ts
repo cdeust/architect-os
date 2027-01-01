@@ -17,16 +17,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from 'node:test';
 import { After, Then, When } from '@cucumber/cucumber';
-import { specPlanningConfig } from '@architect-os/contracts';
+import { codexModels, specPlanningConfig } from '@architect-os/contracts';
 import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
 import { runFeatureRequest } from '../../src/feature-request.js';
 import { scenarioLauncher } from '../../../../packages/sandbox/features/launcher-fixture.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
-import { loadIntentForm, readIntentFile } from '../../src/infrastructure/forms.js';
+import { loadIntentForm } from '../../src/infrastructure/forms.js';
 
-/** 64 KiB, written here as a number: the bound is checked against the value, not against the constant. */
-const INTENT_MAX_BYTES = 65536;
+const [ASTRA, SOL] = codexModels;
+
+/** What an intent of more than a mebibyte ends with. */
+const LONG_END = '\n' + 'x'.repeat(1024 * 1024);
 
 interface Evidence {
   root: string;
@@ -147,9 +149,9 @@ Then('the prepared subscription request and Step use only OpenAI', function () {
   assert.ok(state.observed);
   assert.deepEqual(step, state.observed);
   assert.equal(step.build.provider, 'openai');
-  assert.equal(step.build.model, 'gpt-6.2-astra');
+  assert.equal(step.build.model, ASTRA);
   assert.equal(step.reviews[0]?.provider, 'openai');
-  assert.equal(step.reviews[0]?.model, 'gpt-6.2-sol');
+  assert.equal(step.reviews[0]?.model, SOL);
 });
 
 function intakeWith(this: object, variant: string) {
@@ -165,8 +167,6 @@ function intakeWith(this: object, variant: string) {
       plan_step: 'check-heading',
       prd_context: variant === 'invalid context' ? 'unknown' : 'bug',
       request_size: 'tiny',
-      verdict_cap: 20,
-      session_limit_seconds: 30,
       drafter: variant === 'billing in the descriptor' ? { ...account, billing: 'subscription' } : account,
       reviewer: account,
     },
@@ -288,17 +288,8 @@ function intakeWith(this: object, variant: string) {
       symlinkSync(root, join(root, 'drafts'));
       descriptor.intent = join(root, 'drafts', 'intent.md');
       break;
-    case 'intent at the size limit':
-    case 'intent over the size limit': {
-      const room = INTENT_MAX_BYTES - Buffer.byteLength(INTENT) - 1;
-      writeFileSync(
-        intentPath,
-        INTENT + '\n' + 'x'.repeat(variant === 'intent at the size limit' ? room : room + 1),
-      );
-      break;
-    }
     case 'intent of a mebibyte':
-      writeFileSync(intentPath, 'x'.repeat(1024 * 1024));
+      writeFileSync(intentPath, INTENT + LONG_END);
       break;
     case 'intent in ill-formed UTF-8':
       writeFileSync(intentPath, Buffer.concat([Buffer.from(INTENT), Buffer.from([0xff])]));
@@ -323,8 +314,8 @@ function intakeWith(this: object, variant: string) {
     if (variant !== 'openai intent with Claude preset') {
       const original = loadModelPreset();
       const planning = (model: string) => ({ provider: 'openai', model });
-      const build = { ...planning('gpt-6.2-astra'), effort: 'medium' };
-      const review = { ...planning('gpt-6.2-sol'), effort: 'high' };
+      const build = { ...planning(ASTRA), effort: 'medium' };
+      const review = { ...planning(SOL), effort: 'high' };
       presetPath = join(root, 'models.json');
       writeFileSync(
         presetPath,
@@ -483,7 +474,9 @@ function intakeWith(this: object, variant: string) {
 function watchIntent(intentPath: string) {
   const seen = { opens: [] as unknown[][], descriptors: [] as number[], closed: [] as number[], bytes: 0 };
   const [open, read, readWhole, close] = [fs.openSync, fs.readSync, fs.readFileSync, fs.closeSync];
-  const ours = (fd: unknown) => typeof fd === 'number' && seen.descriptors.includes(fd);
+  // Once closed, the number of a descriptor is given to other files.
+  const ours = (fd: unknown) =>
+    typeof fd === 'number' && seen.descriptors.includes(fd) && !seen.closed.includes(fd);
   const methods = [
     mock.method(fs, 'openSync', (...args: Parameters<typeof fs.openSync>) => {
       const fd = open(...args);
@@ -517,8 +510,8 @@ function watchIntent(intentPath: string) {
 }
 
 Then(
-  'Plan feature intake read at most {int} bytes of the intent, through one descriptor opened without following a link or waiting, then closed',
-  function (most: number) {
+  'Plan feature intake read the intent once, through one descriptor opened without following a link or waiting, then closed',
+  function () {
     const { watched } = intake.get(this)!;
     assert.deepEqual(watched!.opens, [
       [
@@ -527,7 +520,7 @@ Then(
       ],
     ]);
     assert.deepEqual(watched!.closed, watched!.descriptors);
-    assert.ok(watched!.bytes <= most, `${watched!.bytes} bytes read`);
+    assert.equal(watched!.bytes, Buffer.byteLength(INTENT + LONG_END));
   },
 );
 
@@ -590,8 +583,6 @@ Then('Plan feature intake produces the normal binding in new private files', fun
     plan_step: 'check-heading',
     prd_context: 'bug',
     request_size: 'tiny',
-    verdict_cap: 20,
-    session_limit_seconds: 30,
     drafter: { ...account, billing: 'subscription', route: preset.planning.drafter },
     reviewer: { ...account, billing: 'subscription', route: preset.planning.reviewer },
     panel_reviewer: { ...account, billing: 'subscription', route: preset.planning.panel_reviewer },
@@ -671,28 +662,9 @@ Then('the Plan command returns the established summary usage refusal', function 
   assert.match(result.get(this)?.err ?? '', /architect-os plan: usage: plan prepare.*plan summary/u);
 });
 
-Then('Plan feature intake accepts the intent at its size limit', function () {
+Then('Plan feature intake gives Spec the whole of the intent', function () {
   const state = intake.get(this)!;
   assert.equal(state.result, 0, state.stderr);
   const request = specPlanningConfig.parse(JSON.parse(readFileSync(state.request, 'utf8')));
-  assert.equal(
-    request.feature_description,
-    CANONICAL + '\n' + 'x'.repeat(INTENT_MAX_BYTES - Buffer.byteLength(INTENT) - 1),
-  );
+  assert.equal(request.feature_description, CANONICAL + LONG_END);
 });
-
-Then(
-  'the intent reader itself refuses an intent one byte over the bound with {string}',
-  function (refusal: string) {
-    const root = mkdtempSync(join(realpathSync(tmpdir()), 'aos-intent-'));
-    try {
-      const path = join(root, 'intent.md');
-      writeFileSync(path, 'x'.repeat(INTENT_MAX_BYTES + 1));
-      assert.throws(() => readIntentFile(path), { message: refusal });
-      writeFileSync(path, 'x'.repeat(INTENT_MAX_BYTES));
-      assert.equal(readIntentFile(path), 'x'.repeat(INTENT_MAX_BYTES));
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  },
-);

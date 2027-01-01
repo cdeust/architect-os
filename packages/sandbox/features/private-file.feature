@@ -24,6 +24,10 @@ Feature: the one bounded reader of a file the host names (journal, §191)
       | the rule of the caller refuses the file     |
       | the path names a directory                  |
 
+  Scenario: the reader of an intent refuses by its own name what is no file
+    Given a file of 4096 bytes for the bounded reader
+    Then reading the directory "drafts" beside it as an intent is refused with "INTENT_FILE_REFUSED"
+
   Scenario: a file one byte over the bound is refused before any byte is read
     Given a file of 4097 bytes for the bounded reader
     When the bounded reader reads it with a bound of 4096 bytes, watching the descriptor

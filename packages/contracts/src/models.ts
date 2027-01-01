@@ -2,7 +2,9 @@ import { z } from 'zod';
 import { specRoute } from './spec-pipeline.js';
 
 // Planning names a provider explicitly; the trusted host separately admits its account and models.
-export const codexModelSchema = z.enum(['gpt-6.2-astra', 'gpt-6.2-sol']);
+/** The OpenAI models that may build or review, Astra first. */
+export const codexModels = ['gpt-6.3-astra', 'gpt-6.2-sol'] as const;
+export const codexModelSchema = z.enum(codexModels);
 const effortSchema = () => z.enum(['low', 'medium', 'high', 'xhigh', 'max']);
 
 const planningRoleSchema = () =>
@@ -46,6 +48,14 @@ const modelPresetSchema = () =>
       build_fast: executionRoleSchema(),
       review: executionRoleSchema(),
     }),
+    // What the provider publishes of a model, and the page that says it. The host of the Responses API compacts a
+    // conversation by it: the preset of that host names each model it builds and reviews with (model-preset.ts).
+    published: z
+      .record(
+        z.string(),
+        z.strictObject({ maxInputTokens: z.int().positive(), source: z.url({ protocol: /^https$/ }) }),
+      )
+      .optional(),
   });
 
 export type ModelPreset = z.infer<ReturnType<typeof modelPresetSchema>>;

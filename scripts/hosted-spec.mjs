@@ -43,12 +43,12 @@ function groundingFor(stage, execution, env) {
 }
 
 // The accepted Intent selects exactly one host. The Spec subprocess receives neither credential.
-function planningSessions(env, session, limitSeconds, provider) {
+function planningSessions(env, session, provider) {
   const { ARCHITECT_OS_RUNTIME_ROOT: root, ARCHITECT_OS_RUN_DIR: run } = env;
   if (provider === 'openai') {
     if (env.CLAUDE_CODE_OAUTH_TOKEN) throw Error('SPEC_PROVIDER_CREDENTIAL_MISMATCH');
     return providerSessions('api-grant', {
-      openai: openaiGrantSessions(openaiHost(env))(limitSeconds),
+      openai: openaiGrantSessions(openaiHost(env)),
     });
   }
   if (provider !== 'anthropic') throw Error('HOSTED_PROVIDER_UNAVAILABLE');
@@ -59,7 +59,7 @@ function planningSessions(env, session, limitSeconds, provider) {
     ...sessionProcess({ root, run, PATH, worktree }),
     stderr: publicErrors((entry) => console.error(JSON.stringify(entry))),
   };
-  return claudeSessions(codeToolSession(toolDependencies(proc, subscription)), 'subscription')(limitSeconds);
+  return claudeSessions(codeToolSession(toolDependencies(proc, subscription)), 'subscription');
 }
 
 async function generate(env) {
@@ -88,10 +88,10 @@ async function generate(env) {
     { step, execution_sha, accepted, provider: expectedProvider },
     forge,
   );
-  const { settings, policy } = settingsForLauncher(provider);
+  const { settings, policy } = await settingsForLauncher(provider);
   const form = loadPlanForm();
   const session = (stage === 'spec' ? 'define-' : 'plan-') + execution_sha;
-  const model = planningSessions(env, session, settings.session_limit_seconds, provider);
+  const model = planningSessions(env, session, provider);
   if (
     provider === 'openai' &&
     !(await model.preflight([settings.drafter, settings.reviewer, settings.panel_reviewer]))

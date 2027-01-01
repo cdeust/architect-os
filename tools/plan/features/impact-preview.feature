@@ -20,7 +20,7 @@ Feature: Preview Spec impact context without granting authority
       | different-digest    |
       | different-fact      |
 
-  Scenario Outline: A document that is not a regular JSON file of 64 KiB at most is not read: <case>
+  Scenario Outline: A document that is not a regular JSON file is not read: <case>
     When I prepare the bundled Plan with Spec impact for "<case>"
     Then the impact preview refuses without output with "<refusal>"
 
@@ -28,7 +28,6 @@ Feature: Preview Spec impact context without granting authority
       | case                     | refusal                        |
       | missing-expected         | PLAN_IMPACT_CONTEXT_UNREADABLE |
       | linked-expected          | PLAN_IMPACT_CONTEXT_UNREADABLE |
-      | oversized-projection     | PLAN_IMPACT_CONTEXT_UNREADABLE |
       | folder-projection        | PLAN_IMPACT_CONTEXT_UNREADABLE |
       | malformed-projection     | PLAN_IMPACT_CONTEXT_INVALID    |
       | ill-formed-utf8-expected | PLAN_IMPACT_CONTEXT_INVALID    |

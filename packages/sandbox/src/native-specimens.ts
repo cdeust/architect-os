@@ -1,14 +1,29 @@
 /** Explicit owner-run native prompt replay. No API key, Claude session, or synthetic evidence can enter this command. */
-import { mkdirSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, existsSync, lstatSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PKG } from './code-tool.js';
 import { committedTree } from './committed-tree.js';
+import { codexModelSchema } from './step-file.js';
 import {
   nativeSpecimenRouteSchema,
   responsesSpecimenRouteSchema,
   freezeStepLauncher,
 } from './step-admission.js';
-import { selectedNativeBackend, sbxReviewReady, buildSbxStep, reviewSbxStep } from './sbx-step.js';
+import {
+  replayHostContext,
+  replayApproval,
+  approveReplayPair,
+  replayModels,
+  inspectReplayHost,
+  replayWitness,
+  retainReplayObservation,
+  whileReplaysHold,
+  replayWitnessRefusal,
+  selectedNativeBackend,
+  sbxReviewReady,
+  buildSbxStep,
+  reviewSbxStep,
+} from './sbx-step.js';
 import { privateStateDirectory } from './state-journal.js';
 import { parseTool } from './tool.js';
 import { verdictJsonSchema } from './review-verdict.js';
@@ -22,13 +37,15 @@ import {
   rewriteHostPaths,
   type SpecimenProcess,
 } from './specimen-tool.js';
+import { nativeSpecimenBinding, parseNativeSpecimenEvidence } from './native-specimen-evidence.js';
 import {
+  checkRecordedReplays,
+  includePeerReplays,
   nextNativeSpecimenAttempt,
-  nativeSpecimenBinding,
-  parseNativeSpecimenEvidence,
-  requireNativeSpecimenReplays,
-} from './native-specimen-evidence.js';
-import type { BuildOutcome, BuildRequest } from './builder.js';
+} from './native-specimen-slots.js';
+import { cohortSchema, type Cohort } from './openai-qualification.js';
+import type { BuildOutcome } from './builder.js';
+import { sessionPlace, type ResponsesAgent } from './responses-agent.js';
 import { requireNativeArchive, type SbxReviewOutcome, type SbxReviewRequest } from './sbx-builder.js';
 import type { CheckReport } from './step-checks.js';
 
@@ -42,14 +59,28 @@ function committedLauncher(file: string, read: (file: string) => string, root: s
   return current;
 }
 
+function reservationPath(runtime: string, filename: string) {
+  return join(privateStateDirectory(runtime, ['sbx', 'native-specimen-reservations']), filename);
+}
+
 export interface NativeSpecimenPorts {
   dependencies: typeof specimenDependencies;
   committed: typeof committedSpecimenSources;
   launcher: typeof committedLauncher;
   backend: typeof selectedNativeBackend;
+  inspectReplayHost: typeof inspectReplayHost;
+  replayModels: typeof replayModels;
+  replayHostContext: typeof replayHostContext;
+  replayApproval: typeof replayApproval;
+  approveReplayPair: typeof approveReplayPair;
+  retainReplayObservation: typeof retainReplayObservation;
+  whileReplaysHold: typeof whileReplaysHold;
+  replayWitness: typeof replayWitness;
   ready: typeof sbxReviewReady;
   build: typeof buildSbxStep;
   review: typeof reviewSbxStep;
+  place: typeof sessionPlace;
+  reserved(runtime: string, filename: string): boolean;
   reserve(
     runtime: string,
     filename: string,
@@ -61,12 +92,25 @@ export const nativeSpecimenPorts = (): NativeSpecimenPorts => ({
   committed: committedSpecimenSources,
   launcher: committedLauncher,
   backend: selectedNativeBackend,
+  inspectReplayHost,
+  replayModels,
+  replayHostContext,
+  replayApproval,
+  approveReplayPair,
+  retainReplayObservation,
+  whileReplaysHold,
+  replayWitness,
   ready: sbxReviewReady,
   build: buildSbxStep,
   review: reviewSbxStep,
+  place: sessionPlace,
+  reserved: (runtime, filename) =>
+    lstatSync(reservationPath(runtime, filename), { throwIfNoEntry: false }) !== undefined,
   reserve(runtime, filename, subject) {
-    const reserved = privateStateDirectory(runtime, ['sbx', 'native-specimen-reservations']);
-    writeFileSync(join(reserved, filename), JSON.stringify(subject) + '\n', { mode: 0o600, flag: 'wx' });
+    writeFileSync(reservationPath(runtime, filename), JSON.stringify(subject) + '\n', {
+      mode: 0o600,
+      flag: 'wx',
+    });
   },
 });
 export function runNativeSpecimens(
@@ -76,54 +120,59 @@ export function runNativeSpecimens(
   return replay(proc, ports);
 }
 
-type DirectOutcome = Extract<SbxReviewOutcome, { backend: 'responses' }>;
-interface SpecimenScope {
-  readonly origin: string;
-  readonly files: readonly string[];
-}
-export interface ResponsesSpecimenAgent {
-  ready(config: SbxReviewRequest['config']): Promise<boolean>;
-  build(request: BuildRequest, scope: SpecimenScope): Promise<DirectOutcome>;
-  review(request: SbxReviewRequest, scope: SpecimenScope): Promise<DirectOutcome>;
-}
 type Capture = (filename: string, text: string) => void;
 
 /** Separate entry point. The hosted driver is injected by the trusted launcher, never by the CLI.
  * The callback receives only the exact, checked file this attempt actually created. */
 export function runResponsesSpecimen(
   proc: SpecimenProcess,
-  agent: ResponsesSpecimenAgent,
+  agent: ResponsesAgent,
   onEvidence: Capture,
+  cohort: Cohort,
   ports: NativeSpecimenPorts = nativeSpecimenPorts(),
   expectedAttempt?: number,
 ) {
-  return replay(proc, ports, { agent, onEvidence, expectedAttempt });
+  return replay(proc, ports, { agent, onEvidence, expectedAttempt, cohort: cohortSchema().parse(cohort) });
 }
 
 async function replay(
   proc: SpecimenProcess,
   ports: NativeSpecimenPorts,
-  direct?: { agent: ResponsesSpecimenAgent; onEvidence: Capture; expectedAttempt?: number },
+  direct?: { agent: ResponsesAgent; onEvidence: Capture; expectedAttempt?: number; cohort: Cohort },
 ) {
   const [verb, id, model, backend, ...extra] = proc.argv.slice(2);
   const schema = direct ? responsesSpecimenRouteSchema : nativeSpecimenRouteSchema;
   const route = schema.safeParse({ provider: 'openai', model, backend });
   try {
+    if (!direct && verb === 'approve-pair' && id && model && backend === undefined) {
+      await ports.approveReplayPair(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, PKG, id, model, proc);
+      return 0;
+    }
     if (verb !== 'replay' || !id || extra.length || !route.success) throw Error('NATIVE_SPECIMEN_USAGE');
     const chosen = route.data;
     const runtime = proc.env.ARCHITECT_OS_RUNTIME_ROOT!;
     if (!direct && ports.backend(runtime) !== chosen.backend) throw Error('NATIVE_SPECIMEN_BACKEND_MISMATCH');
+    const host = ports.replayHostContext(chosen.backend, PKG, runtime);
+    const policyDigest = host?.host_policy_sha256;
     // A pinned launcher and the committed case are independent of the target worktree and any generated evidence.
     const deps = ports.dependencies(proc),
       committed = ports.committed(PKG);
     const sources = {
       ...committed,
-      readEvidence: deps.readEvidence,
+      approvedPair: host ? ports.replayApproval(runtime) : undefined,
+      readEvidence: (file: string) => {
+        const raw = deps.readEvidence(file);
+        // A crash between reservation and recording leaves a consumed slot in either role.
+        if (host && raw === undefined && ports.reserved(runtime, file))
+          throw Error('NATIVE_SPECIMEN_RESERVED');
+        if (host && raw !== undefined && !ports.replayWitness(runtime)(host, file, raw))
+          throw Error(replayWitnessRefusal);
+        return raw;
+      },
       readLauncher: (file: string) => ports.launcher(file, deps.readLauncher, PKG),
     };
-    const specimen = specimensFileSchema()
-      .parse(JSON.parse(committed.readSpecimens()))
-      .specimens.find((s) => s.id === id);
+    const { specimens } = specimensFileSchema().parse(JSON.parse(committed.readSpecimens()));
+    const specimen = specimens.find((s) => s.id === id);
     if (
       !specimen ||
       (specimen.tool !== 'code.json' && specimen.tool !== 'review.json') ||
@@ -131,6 +180,14 @@ async function replay(
       specimen.effort === 'max'
     )
       throw Error('NATIVE_SPECIMEN_UNAVAILABLE');
+    const pair = sources.approvedPair;
+    if (
+      pair &&
+      (pair.launcher_commit !== host!.launcher_commit ||
+        pair.host_policy_sha256 !== host!.host_policy_sha256 ||
+        chosen.model !== (specimen.tool === 'code.json' ? pair.build : pair.review))
+    )
+      throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
     const inputs = {
       brief: committed.readInput(specimen.brief),
       patch: specimen.patch === undefined ? undefined : committed.readInput(specimen.patch),
@@ -148,13 +205,21 @@ async function replay(
       model: chosen.model,
       prompt_sha256: initial.prompt_sha256,
     };
-    const { attempt, bound, filename, runs } = nextNativeSpecimenAttempt(
-      specimen,
-      inputs,
-      sources,
-      promptRoute,
-      chosen.backend,
-    );
+    // The recorded observations and the reservations of both roles, as they stand on this host now.
+    const nextSlot = () => {
+      const next = nextNativeSpecimenAttempt(
+        specimen,
+        inputs,
+        sources,
+        promptRoute,
+        chosen.backend,
+        direct?.cohort,
+        host,
+      );
+      if (host) includePeerReplays(specimens, sources, promptRoute, host, next.runs, chosen.backend);
+      return next;
+    };
+    const { attempt, bound, filename, runs } = nextSlot();
     if (direct?.expectedAttempt !== undefined && direct.expectedAttempt !== attempt)
       throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
     if (specimen.tool === 'code.json')
@@ -166,7 +231,7 @@ async function replay(
         native: chosen,
       });
     const run = deps.run();
-    if (direct && runs.has(run)) throw Error('NATIVE_SPECIMEN_DUPLICATE_RUN');
+    if (runs.has(run)) throw Error('NATIVE_SPECIMEN_DUPLICATE_RUN');
     const config = {
       provider: 'openai' as const,
       model: chosen.model,
@@ -183,12 +248,38 @@ async function replay(
       const ready =
         chosen.backend === 'responses'
           ? await direct!.agent.ready(config)
-          : await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend);
+          : await ports.ready(config, frozen.dir, runtime, undefined, chosen.backend, policyDigest);
       if (!ready) throw Error('NATIVE_SPECIMEN_ACCOUNT_UNAVAILABLE');
       if (!direct)
         await requireNativeArchive(join(runtime, 'cache', 'sbx', bound.archive!), bound.archiveSha512!);
+      if (chosen.backend !== 'responses') {
+        await ports.inspectReplayHost(chosen.backend, bound.launcher);
+        let visible: string[];
+        try {
+          visible = await ports.replayModels(runtime, config, policyDigest!);
+        } catch {
+          throw Error('NATIVE_SPECIMEN_CATALOGUE_UNAVAILABLE');
+        }
+        if (!codexModelSchema.options.every((model) => visible.includes(model)))
+          throw Error('NATIVE_SPECIMEN_MODEL_UNAVAILABLE');
+      }
       // One host reservation per exact slot, even if a request or process is lost. No implicit retry.
-      ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
+      const reserve = () => ports.reserve(runtime, filename, { run, attempt, subject: bound.binding_sha256 });
+      if (host)
+        // The first reading is as old as the catalogue call. A decision, a reservation or an observation that another
+        // command made since then refuses here, before this one consumes a slot.
+        await ports.whileReplaysHold(runtime, () => {
+          if (
+            ports.backend(runtime) !== chosen.backend ||
+            JSON.stringify(ports.replayHostContext(chosen.backend, PKG, runtime)) !== JSON.stringify(host)
+          )
+            throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
+          const now = nextSlot();
+          if (now.runs.has(run)) throw Error('NATIVE_SPECIMEN_DUPLICATE_RUN');
+          if (now.attempt !== attempt) throw Error('NATIVE_SPECIMEN_ATTEMPT_MISMATCH');
+          reserve();
+        });
+      else reserve();
       const tool = parseTool(JSON.parse(bound.launcher[specimen.tool]!));
       const request = {
         config,
@@ -197,12 +288,6 @@ async function replay(
         maxBytes: tool.authProxy.policy.maxBodyBytes,
         onOutput: () => {},
       };
-      // gitSpecimenWorkspace imports the historical tree as a new root commit. Only that
-      // commit exists in this isolated repository. The committed oracle alone selects paths.
-      const scope = (expected: readonly { file: string }[]) => ({
-        origin: workspace.commit,
-        files: [...new Set(expected.map(({ file }) => file))],
-      });
       let outcome: BuildOutcome | SbxReviewOutcome;
       const commands: Record<string, { exitCode: number | null; stopped: boolean }> = {};
       const checks: CheckReport[] = [];
@@ -211,8 +296,17 @@ async function replay(
         const build = { ...request, brief: buildBrief(inputs.brief, []) };
         outcome =
           chosen.backend === 'responses'
-            ? await direct!.agent.build(build, scope(specimen.expected.files))
-            : await ports.build(build, frozen.dir, PKG, runtime, undefined, undefined, chosen.backend);
+            ? await direct!.agent.play(build, ports.place(proc, frozen.dir))
+            : await ports.build(
+                build,
+                frozen.dir,
+                PKG,
+                runtime,
+                undefined,
+                undefined,
+                chosen.backend,
+                policyDigest,
+              );
         if (outcome.provider !== 'openai') throw Error('NATIVE_SPECIMEN_PROVIDER');
         for (const item of specimen.expected.commands ?? []) {
           const result = await deps.check(workspace.root, bound.launcher)(item.command, item.limitSeconds);
@@ -230,8 +324,17 @@ async function replay(
         };
         outcome =
           chosen.backend === 'responses'
-            ? await direct!.agent.review(review, scope(specimen.expected.defects))
-            : await ports.review(review, frozen.dir, PKG, runtime, undefined, undefined, chosen.backend);
+            ? await direct!.agent.play(review, ports.place(proc, frozen.dir))
+            : await ports.review(
+                review,
+                frozen.dir,
+                PKG,
+                runtime,
+                undefined,
+                undefined,
+                chosen.backend,
+                policyDigest,
+              );
         const drift = workspace.changes();
         changed = drift.length ? drift : null;
       }
@@ -258,6 +361,11 @@ async function replay(
         },
         { commands, changed },
       );
+      if (
+        host &&
+        JSON.stringify(ports.replayHostContext(chosen.backend, PKG, runtime)) !== JSON.stringify(host)
+      )
+        throw Error('NATIVE_SPECIMEN_CONTEXT_CHANGED');
       const capture = parseNativeSpecimenEvidence({
         version: 1,
         provider: 'openai',
@@ -268,6 +376,8 @@ async function replay(
         binding_sha256: bound.binding_sha256,
         attempt,
         run,
+        ...(direct && { cohort: direct.cohort }),
+        ...(host && { host }),
         client: outcome.client,
         ...('sessionId' in outcome && outcome.sessionId ? { sessionId: outcome.sessionId } : {}),
         completed: outcome.measure.completed,
@@ -284,14 +394,24 @@ async function replay(
       const text = rewriteHostPaths(JSON.stringify(capture), deps.hostPaths());
       if (evidenceRefusal(text)) throw Error('NATIVE_SPECIMEN_EVIDENCE_REFUSED');
       // Creation-only; even a served failed replay remains a slot. The verifier cannot pass it or charge the next.
+      if (host) ports.retainReplayObservation(runtime, filename, text);
       deps.writeEvidence(filename, text);
       direct?.onEvidence(filename, text);
       let state = 'recorded';
       try {
         if (attempt === specimen.threshold.replays) {
-          requireNativeSpecimenReplays(specimen, inputs, sources, promptRoute, chosen.backend);
-          state = 'held';
-        } else nextNativeSpecimenAttempt(specimen, inputs, sources, promptRoute, chosen.backend);
+          checkRecordedReplays(specimen, inputs, sources, promptRoute, chosen.backend, direct?.cohort);
+          if (!direct) state = 'held';
+        } else
+          nextNativeSpecimenAttempt(
+            specimen,
+            inputs,
+            sources,
+            promptRoute,
+            chosen.backend,
+            direct?.cohort,
+            host,
+          );
       } catch {
         state = 'not-held';
       }

@@ -150,8 +150,8 @@ export type PaperRole =
 export type Scale = Readonly<Record<PaperRole, { family: Family; size: number; bold: boolean }>>;
 
 /**
- * The scale of every view: each role has one family, one size and one weight, five sizes in all. A view is drawn for a
- * phone, 720 units wide, so one unit is 390 / 720 px on a screen of 390 px and the smallest role, 19 units, is read at
+ * The scale of every view but the banner of the README (banner-kit.ts): each role has one family, one size and one
+ * weight, five sizes in all. A view is drawn for a phone, 720 units wide, so one unit is 390 / 720 px on a screen of 390 px and the smallest role, 19 units, is read at
  * 10.29 px (journal §410; the wide views and their scale of 12 units are gone since §414).
  */
 export const PORTRAIT: Scale = {

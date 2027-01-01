@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { Then } from '@cucumber/cucumber';
-import { INTENT_MAX_BYTES } from '../../src/intent.js';
-import { STEP_ARTIFACT_MAX_BYTES, StepNameSchema } from '../../src/steps.js';
+import { StepNameSchema } from '../../src/steps.js';
 import { completeReviewTree, REVIEW_ROOT, reviewFolder } from '../../src/stage-paths.js';
 
 const item = (path: string, size = 1, mode = '100644') => ({ path, size, mode });
@@ -15,7 +14,7 @@ Then('the review root is not a Step and only valid Step names can be reviewed', 
   assert.equal(REVIEW_ROOT, 'steps/_review');
   assert.equal(StepNameSchema.safeParse('_review').success, false);
   assert.equal(reviewFolder('change-1'), 'steps/_review/change-1');
-  for (const name of ['', '_review', 'Change', '../a', 'a/b', 'a'.repeat(33)]) {
+  for (const name of ['', '_review', 'Change', '../a', 'a/b']) {
     assert.throws(() => reviewFolder(name));
   }
 });
@@ -25,13 +24,12 @@ Then('the review tree admits the three successive layouts together', function ()
   assert.ok(completeReviewTree([...files('a', intent), ...files('b', spec), ...files('c', plan)].reverse()));
 });
 
-Then('review documents must respect their own inclusive byte limits and Git mode', function () {
+Then('a review document of any size but none counts, under one Git mode', function () {
   for (const path of ['steps/_review/a/intent.md', 'steps/_review/a/spec.md']) {
     const remaining = files('a', spec).filter((file) => file.path !== path);
-    const limit = path.endsWith('intent.md') ? INTENT_MAX_BYTES : STEP_ARTIFACT_MAX_BYTES;
-    assert.ok(completeReviewTree([...remaining, item(path, limit)]));
-    for (const size of [0, limit + 1])
-      assert.equal(completeReviewTree([...remaining, item(path, size)]), false);
+    for (const size of [1, 65_537, 1_048_577])
+      assert.ok(completeReviewTree([...remaining, item(path, size)]));
+    assert.equal(completeReviewTree([...remaining, item(path, 0)]), false);
     for (const mode of ['100755', '120000', '160000'])
       assert.equal(completeReviewTree([...remaining, item(path, 1, mode)]), false);
   }

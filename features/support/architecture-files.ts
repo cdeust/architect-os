@@ -55,7 +55,6 @@ export interface Anchor {
   commands: string[];
   owners: string[];
   practices: Practice[];
-  rows: number;
 }
 export interface Frame {
   /** The line over the title of the catalogue, in quiet labels. */
@@ -91,9 +90,25 @@ export interface Brick {
   beyond: Beyond | undefined;
 }
 
-/** An anchor of frame.json holds at most four rows of three slots: the most bricks any card of any view must place. */
-const ANCHOR_ROWS_MAX = 4;
-export const SLOTS_PER_ROW = 3;
+/** A part grows by whole rows of slots: a brick that takes a free slot of the last row moves nothing. */
+const SLOTS_PER_ROW = 3;
+
+/** The places a part is drawn with, and the bricks that hold the last row of them. */
+export interface Room {
+  places: number;
+  last: string[];
+}
+
+/**
+ * The room of a part, from the slots its bricks hold: as many rows as the highest one asks for, and no number typed. The
+ * bricks of the last row decide it together, so a view writes their names on one line: two pull requests that each remove
+ * one of the last two would otherwise merge into a view with a row that no brick holds.
+ */
+export function roomOf(held: readonly { id: string; slot: number }[]): Room {
+  const rows = Math.max(0, ...held.map((b) => Math.floor(b.slot / SLOTS_PER_ROW) + 1));
+  const last = held.filter((b) => b.slot >= (rows - 1) * SLOTS_PER_ROW).sort((a, b) => a.slot - b.slot);
+  return { places: rows * SLOTS_PER_ROW, last: last.map((b) => b.id) };
+}
 
 export interface Model {
   frame: Frame;
@@ -121,7 +136,7 @@ function readFrame(value: unknown, { sources, facts, scripts, reasons }: Reading
   const anchors = r.list(root['anchors'], 'anchors').map((a, i): Anchor => {
     const where = `anchors[${i}]`;
     const o = r.object(a, where, {
-      required: ['id', 'kind', 'number', 'name', 'commands', 'owners', 'practices', 'rows'],
+      required: ['id', 'kind', 'number', 'name', 'commands', 'owners', 'practices'],
     });
     const id = r.string(o['id'], `${where}.id`);
     if (!ID.test(id)) r.fail(`${where}.id "${id}" is not an identifier`);
@@ -143,7 +158,6 @@ function readFrame(value: unknown, { sources, facts, scripts, reasons }: Reading
       practices: r
         .list(o['practices'] ?? [], `${where}.practices`)
         .map((p, j) => r.practice(p, `${where}.practices[${j}]`, true)),
-      rows: r.integer(o['rows'], `${where}.rows`, 1),
     };
   });
   const ids = anchors.map((a) => a.id);
@@ -151,8 +165,6 @@ function readFrame(value: unknown, { sources, facts, scripts, reasons }: Reading
     if (ids.filter((x) => x === id).length > 1) r.fail(`the anchor ${id} is named twice`);
   anchors.forEach((a, i) => {
     if (a.number !== i + 1) r.fail(`anchors[${i}] is numbered ${a.number}, not ${i + 1}`);
-    if (a.rows > ANCHOR_ROWS_MAX)
-      r.fail(`anchors[${i}] has ${a.rows} rows of slots, ${ANCHOR_ROWS_MAX} at most`);
   });
   if (anchors.filter((a) => a.kind === 'ledger').length !== 1)
     r.fail('the frame holds exactly one ledger anchor');
@@ -298,6 +310,14 @@ export function credentialShapes(sources: Sources, reasons: string[]): readonly 
   }
 }
 
+/** Every text the view at `path` draws, whatever field it came from, that holds one of these shapes. */
+export function credentialsDrawn(path: string, svg: string, shapes: readonly CredentialShape[]): string[] {
+  return [...svg.matchAll(/>([^<>]+)</g)]
+    .map((match) => findCredential(match[1]!, shapes))
+    .filter((shape) => shape !== undefined)
+    .map((shape) => `${path}: a text holds the shape of a credential, ${shape}`);
+}
+
 /** Every text a file gives an image, by its file, for the checks that read them all. */
 function textsOf(model: Model): [string, string][] {
   const out: [string, string][] = [];
@@ -349,16 +369,12 @@ export function readModel(sources: Sources): Model {
     const brick = readBrick(name, value, frame, reading);
     if (brick) bricks.push(brick);
   }
-  // Each slot holds one brick, inside the capacity of its anchor; each component is held by one brick.
+  // Each slot holds one brick; each component is held by one brick.
   const taken = new Map<string, string>();
   const ledger = frame.anchors.find((a) => a.kind === 'ledger');
   for (const brick of bricks) {
     const anchor = frame.anchors.find((a) => a.id === brick.anchor);
     if (!anchor) continue;
-    if (brick.slot >= anchor.rows * SLOTS_PER_ROW)
-      reasons.push(
-        `bricks/${brick.id}.json: slot ${brick.slot} is past the capacity of ${anchor.id} (${anchor.rows * SLOTS_PER_ROW} slots)`,
-      );
     const key = `${brick.anchor}#${brick.slot}`;
     const other = taken.get(key);
     if (other)
@@ -367,10 +383,6 @@ export function readModel(sources: Sources): Model {
       );
     else taken.set(key, brick.id);
     if (brick.beyond && ledger) {
-      if (brick.beyond.slot >= ledger.rows * SLOTS_PER_ROW)
-        reasons.push(
-          `bricks/${brick.id}.json: beyond.slot ${brick.beyond.slot} is past the capacity of ${ledger.id} (${ledger.rows * SLOTS_PER_ROW} slots)`,
-        );
       const lkey = `${ledger.id}#${brick.beyond.slot}`;
       const lother = taken.get(lkey);
       if (lother)

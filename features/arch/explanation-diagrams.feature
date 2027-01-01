@@ -113,19 +113,24 @@ Feature: each explanation answers one question about how architect-os works, dra
 
     Scenario: a fact is written as the code holds it
       Given the files of the synthetic model of the views
-      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most. It takes 2 GiB."
+      Then the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again twice at most, over three stages and 4 commands. Opus writes, and a refused page is repaired twice at most. It takes 2 GiB."
 
     Scenario: a bound that moves in the code makes the committed view refused, then drawn with its new value
       Given the files of the synthetic model of the views
       When the file "packages/fx-kit/src/kit.ts" of the copy has "LAST_TRY = 4" for "LAST_TRY = 3"
       Then the committed view "docs/diagrams/explain/nightly.svg" is refused, because "the file is not what docs/diagrams/architecture/ gives; regenerate with: npm run diagram:architecture"
-      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus 5.5 writes, and a refused page is repaired twice at most. It takes 2 GiB."
+      And the text of the card "facts" of the view "docs/diagrams/explain/nightly.svg" the copy gives is "A build is tried again three times at most, over three stages and 4 commands. Opus writes, and a refused page is repaired twice at most. It takes 2 GiB."
 
     Scenario: what a job holds is drawn from its workflow, once for a card that shows every job that holds it
       A job that only hands a secret to the workflow it calls holds none. Two jobs of one name are written by the name of
       their workflow.
       Given the files of the synthetic model of the views
       Then the card "holds" of the view "docs/diagrams/explain/nightly.svg" the copy gives draws one row: read, reads the code, fx-nightly, reads the code, subscription, sign, signs, identity, fx-other, reports
+
+    Scenario: a job of main that only gives the change to scripts of main still runs the files of main
+      Given the files of the synthetic model of the views
+      When the job of main in the copy takes the change too, and only gives it to scripts of main
+      Then the view "docs/diagrams/explain/nightly.svg" they give is the committed one
 
     Scenario: a card that shows every proved program has a row for each, however many there are
       Given the files of the synthetic model of the views
@@ -226,6 +231,8 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a count written against its unit | explain/merge.json: cards[2].parts[0].text types "2-hour": name a fact of facts.json, which reads it from the code |
         | a size written against its unit | explain/merge.json: cards[2].parts[0].text types "16GiB": name a fact of facts.json, which reads it from the code |
         | a version typed into a card text | explain/merge.json: cards[2].parts[0].text types "0.16.0": name a fact of facts.json, which reads it from the code |
+        | the family of a model typed into a card text | explain/merge.json: cards[2].parts[0].text types "Sonnet": name a fact of facts.json, which reads it from the code |
+        | the identifier of a model typed into a brick | bricks/fx-ship-core.json: text types "opus": name a fact of facts.json, which reads it from the code |
         | a card text that names a fact the file does not hold | explain/merge.json: cards[2].parts[0].text names the fact absent, which facts.json does not hold |
         | a fact whose constant the code no longer holds | facts.json: tries is no longer where it was read |
         | a fact read in a way the reader does not know | facts.json: tries reads none of constant, json, files, cases, jobs, pinned |
@@ -240,6 +247,18 @@ Feature: each explanation answers one question about how architect-os works, dra
         | what a job holds typed on its row | explain/nightly.json: cards[1].parts[1].rows[0] types holds, which the file of its job says |
         | a job that reads a secret the reader has no word for | explain/nightly.json: card holds names the job sign, which reads a secret this reader has no word for |
         | a job that gains the credential of a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that gains the credential by an alias of the steps of another job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#sign |
+        | a job that is another one by an alias | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#twin |
+        | a job that gains the credential by an alias, past a comment at the margin | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#sign |
+        | a job that is another one by an alias, as the guide of GitHub writes it | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-nightly.yml#twin |
+        | a job that takes the credential from the environment of its workflow | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job with every right to write, on a card that shows every identity | explain/nightly.json: card holds says every identity, without .github/workflows/fx-other.yml#read |
+        | a job that names the credential in small letters | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that names the credential first on a line of an expression | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that names the credential after quoted braces | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that names a secret in brackets | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
+        | a job that names a secret in brackets | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, without .github/workflows/fx-other.yml#read |
+        | a job that takes every secret at once | explain/nightly.json: card holds names the job read, which reads a secret this reader has no word for |
         | a job without the credential on a card that shows every job | explain/nightly.json: card holds says every CLAUDE_CODE_OAUTH_TOKEN, and shows .github/workflows/fx-nightly.yml#sign |
         | a schedule the reader cannot say | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |
         | a schedule of a second time | explain/nightly.json: card clock reads no schedule it can say from .github/workflows/fx-nightly.yml |
@@ -255,8 +274,26 @@ Feature: each explanation answers one question about how architect-os works, dra
         | a job of main that also takes the change, and starts a script of it | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and starts a script of it by a path through main | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and starts a command after its script | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a command inside its script | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and writes a text of the change in its command | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and writes a quoted text of the change in its command | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and goes into its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a script of it on a second line | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job of main that also takes the change, and works in its folder | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and names a script of it in the environment | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and names a script of it as the shell | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a script of it by a name cut in two | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts it from an action that runs a text | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and has the folder of its commands changed | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and has the folder of every command changed by its workflow | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and names a script of it in its own environment | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and names a script of it in the environment of its workflow | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and starts a service | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and takes the files of main at another commit | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and runs in a container | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and takes it a second time in the folder of main | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and takes it by a name in capitals, and starts it | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
+        | a job of main that also takes the change, and takes another repository in the folder of main | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | a job that takes a commit the reader cannot say | explain/nightly.json: card judges says that gate-macos runs the files of main, and its checkouts do not |
         | rows of jobs that hold a word | explain/nightly.json: cards[3].parts[0].rows[0] is no job, and its rows say whose files they run |
         | the checks of a workflow that gives none of them | explain/nightly.json: card judges reads no check ci/fx-gate.yml gives from ci/fx-ruleset.json |

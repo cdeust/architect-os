@@ -55,7 +55,7 @@ export const baseTarget = (): Record<string, unknown> => ({
   requires: {
     step: { outcome: 'passed', checks: 'none' },
     gate: { command: ['npm', 'run', 'gate'] },
-    ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'], attempts: 6, polls: 90 },
+    ci: { workflow: 'gate', jobs: ['gate-linux', 'gate-macos'] },
     identity: 'operator',
   },
   appendOnly: ['docs/design/journal.md'],
@@ -257,14 +257,6 @@ Then('the committed example names the section of its design', function () {
   const description = scene(this).raw['description'] as string;
   assert.ok(description.includes('docs/design/journal/152-la-cible-d-une-livraison.md'));
 });
-
-Then(
-  'the accepted target description asks its workflow {int} times at most and runs a job left without a runner {int} times at most',
-  function (polls: number, attempts: number) {
-    const ci = declaredCi(this);
-    assert.deepEqual([ci.polls, ci.attempts], [polls, attempts]);
-  },
-);
 
 Then('the committed target description names the section of its design', function () {
   const description = scene(this).raw['description'] as string;

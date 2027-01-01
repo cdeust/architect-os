@@ -23,6 +23,7 @@ label = 19 mono
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">One sheet per brick that holds more than the practice it cites. Its last line</text>
 <text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">names that practice.</text>
+<!-- last row of beyond: error-base step-reviews checks -->
 <!-- place beyond 0 -->
 <rect x="32" y="292" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="beyond-plan-approval" role="group" aria-label="The Plan, approved by its hashes · beyond the playbook">

@@ -15,7 +15,8 @@ Feature: An operator drafts with the chosen provider's signed-in CLI
       | claude   | diagnostic   | proposed              |
       | gemini   | diagnostic   | PLAN_PROVIDER_FAILED  |
       | claude   | nonzero      | PLAN_PROVIDER_FAILED  |
-      | gpt      | timeout      | PLAN_PROVIDER_FAILED  |
+      | gpt      | killed       | PLAN_PROVIDER_FAILED  |
+      | claude   | leftover     | proposed              |
       | gpt      | malformed    | PLAN_PROVIDER_FAILED  |
       | claude   | absent       | PLAN_PROVIDER_FAILED  |
       | gpt      | wrong step   | PLAN_PROPOSAL_INVALID |

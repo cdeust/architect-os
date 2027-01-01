@@ -12,7 +12,6 @@ import {
 import { isStepName, stepRecordSchema } from '@architect-os/sandbox/step-record';
 import { committedTree } from '../packages/sandbox/dist/src/committed-tree.js';
 import { gitPassRepository } from '../packages/sandbox/dist/src/pass-repository.js';
-import { readChange } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import { committedReport } from '../tools/deliver/dist/src/domain/pull-request.js';
 import { GitRepository } from '../tools/deliver/dist/src/infrastructure/git-repository.js';
 import { directClient } from './openai-agent.mjs';
@@ -38,7 +37,7 @@ function evidence(worktree, step, commit) {
 
 /**
  * What a sealed policy asks of a pass that passed: every check, every review and each of its criteria, in the declared
- * order. Any other pass stops at what ended it, so it owes none of them.
+ * order, from sessions that reached their end. Any other pass stops at what ended it, so it owes none of them.
  * @param {ReturnType<typeof evidence>} found
  */
 function judgedWhole({ record, policy }) {
@@ -46,6 +45,10 @@ function judgedWhole({ record, policy }) {
     isDeepStrictEqual(
       record.checks.map(({ name }) => name),
       policy.checks.map(({ name }) => name),
+    ) &&
+    record.sessions.every(
+      ({ role, completed, exitCode, stopped }) =>
+        !['build', 'review'].includes(role) || (completed && exitCode === 0 && !stopped),
     ) &&
     isDeepStrictEqual(
       record.reviews.map(({ name, criteria }) => [name, criteria?.map(({ id }) => id)]),
@@ -56,7 +59,7 @@ function judgedWhole({ record, policy }) {
 
 /**
  * Validate every session against the approved roles again on the receiving runner. A refused
- * pass can have stopped before review. No session from another account route is admissible.
+ * pass can have stopped before review, or in any of its sessions. No session from another account route is admissible.
  * @param {ReturnType<typeof evidence>} found
  * @param {import('./hosted-build.mjs').Admission} admitted
  * @param {NonNullable<ReturnType<typeof parseSealedStepAdmission>>['payload']['specimens']} proofs
@@ -94,30 +97,9 @@ function matchingSessions({ record, policy }, admitted, proofs) {
       (index === 0 || reviews[index - 1]?.name === name) &&
       session.model === config.model &&
       session.effort === config.effort &&
-      session.exitCode === 0 &&
-      !session.stopped &&
       isDeepStrictEqual(session.client, client)
     );
   });
-}
-
-/**
- * Independently check the received Git change against the same approved Plan on both runners.
- * The host adds this pass's sealed Step folder. The agent can only add or edit regular source files.
- * @param {import('./hosted-build.mjs').Admission} admitted
- * @param {string} commit
- */
-function approvedEdits({ worktree, parent, step, approvedPaths }, commit) {
-  const allowed = new Set(approvedPaths);
-  const change = readChange(worktree, parent);
-  const edits = change.files.filter(
-    ({ path, status }) => !(status === 'A' && path.startsWith('steps/' + step + '/')),
-  );
-  if (!edits.length || edits.some(({ path, status }) => !allowed.has(path) || !['A', 'M'].includes(status)))
-    return false;
-  const entries = committedTree(worktree, [], undefined, commit).entries;
-  const regular = new Set(entries.filter((entry) => entry.mode === '100644').map((entry) => entry.path));
-  return change.files.every(({ path }) => regular.has(path));
 }
 
 /**
@@ -163,7 +145,6 @@ export function verifyHostedCommit(admitted, outcome) {
       !sameFileDigests(record.inputs, receipt.payload.inputs_sha256) ||
       !sameFileDigests(inputs, receipt.payload.inputs_sha256) ||
       !matchingSessions(found, admitted, receipt.payload.specimens) ||
-      (admitted.provider === 'openai' && !approvedEdits(admitted, commit)) ||
       (outcome === 'passed' && !judgedWhole(found)) ||
       'reason' in report
     )

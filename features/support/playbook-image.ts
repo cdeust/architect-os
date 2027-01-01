@@ -1,14 +1,14 @@
 import { join } from 'node:path';
-import { findCredential } from '@architect-os/sandbox';
 import {
   ArchitectureRefused,
   credentialShapes,
+  credentialsDrawn,
   loadSources,
   readModel,
   type Brick,
   type Sources,
 } from './architecture-files.js';
-import { SQUARE, brickSquare, legendRow } from './brick-square.js';
+import { PER_LINE, SQUARE, brickSquare, legendRow } from './brick-square.js';
 import {
   CARD,
   IN,
@@ -81,7 +81,6 @@ const RANK = 54;
 const BODY = 104;
 const LINK = 28;
 const LINK_X = IN + 116;
-const PER_ROW = Math.floor((IN_W + SQUARE.step - SQUARE.w) / SQUARE.step);
 
 /** The order of the squares of a card, and of the legend that says what each means. */
 const ORDER = ['ready', 'gap', 'next', 'n/a'] as const;
@@ -90,15 +89,15 @@ function squares(own: readonly Brick[], c: PracticeCoverage): Piece {
   const ordered = ORDER.flatMap((status) =>
     own.filter((b) => b.status === status).sort((a, b) => a.id.localeCompare(b.id)),
   );
-  const rows = Math.ceil(ordered.length / PER_ROW) * SQUARE.row;
+  const rows = Math.ceil(ordered.length / PER_LINE) * SQUARE.row;
   return {
     height: rows + 36,
     draw(y, pen) {
       ordered.forEach((b, i) =>
         pen(
           brickSquare(
-            IN + 1 + (i % PER_ROW) * SQUARE.step,
-            y + Math.floor(i / PER_ROW) * SQUARE.row,
+            IN + 1 + (i % PER_LINE) * SQUARE.step,
+            y + Math.floor(i / PER_LINE) * SQUARE.row,
             b.status,
           ),
         ),
@@ -303,12 +302,7 @@ export function playbookView(sources: Sources, playbookValue: unknown): string {
   const reasons: string[] = [];
   const playbook = readPlaybook(playbookValue, reasons);
   const svg = reasons.length > 0 ? '' : playbookImage(playbook, model.bricks, reasons);
-  const shapes = credentialShapes(sources, reasons);
-  for (const match of svg.matchAll(/>([^<>]+)</g)) {
-    const shape = findCredential(match[1]!, shapes);
-    if (shape !== undefined)
-      reasons.push(`${PLAYBOOK_IMAGE}: a text holds the shape of a credential, ${shape}`);
-  }
+  reasons.push(...credentialsDrawn(PLAYBOOK_IMAGE, svg, credentialShapes(sources, reasons)));
   if (reasons.length > 0) throw new ArchitectureRefused([...new Set(reasons)].sort());
   return svg;
 }

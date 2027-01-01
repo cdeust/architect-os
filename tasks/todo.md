@@ -107,9 +107,9 @@ The [corrected fixture](https://github.com/cdeust/architect-os/actions/runs/5062
 ## Run the playbook on GitHub
 
 - [ ] Verify the Spec identity after human and resolver merges without inference.
-- [ ] Exercise an actual intent merge. Generate and independently review the specification on GitHub.
-- [ ] Read the merged Define on another runner, review the Plan and open its PR.
-- [ ] Bind the build to the merged Plan, review its changes and open the final PR.
+- [x] Exercise an actual intent merge. Generate and independently review the specification on GitHub ([journal §501](../docs/design/journal/501.md)).
+- [x] Read the merged Define on another runner, review the Plan and open its PR ([journal §501](../docs/design/journal/501.md)).
+- [x] Bind the build to the merged Plan, review its changes and open the final PR ([journal §501](../docs/design/journal/501.md)).
 - [ ] Verify a revert PR and the next decision. Keep optional impact previews outside this run.
 - [ ] After a complete hosted run, reconcile the README text and diagram sources in Architect OS, Codebase and Spec with the observed sequence and responsibilities.
 
@@ -122,7 +122,7 @@ The [corrected fixture](https://github.com/cdeust/architect-os/actions/runs/5062
 - [x] Verify a single passed child on both sides of the Git handoff, with a fresh admission on the receiving side.
 - [ ] Keep execution of produced code and the publication credential in separate jobs. Verify the gate where it ran.
 - [x] Verify and pin the [merged Spec producer](../docs/design/journal/388.md) for both planning jobs.
-- [ ] Confirm the full handoff on GitHub.
+- [x] Confirm the full handoff on GitHub ([journal §501](../docs/design/journal/501.md)).
 
 ### Review
 
@@ -150,17 +150,17 @@ The [transfer trial](../docs/design/journal/378.md) reproduced the admission und
 - [x] Bind the projection to Spec startup, retry and independent review.
 - [x] Exercise the two endpoints, document scope and retain hosted evidence.
 
-**Review.** [Journal §348](../docs/design/journal/348.md) records the local protocol replay and the separate GitHub delivery trial. A merged intent has yet to exercise both in one run.
+**Review.** [Journal §348](../docs/design/journal/348.md) records the local protocol replay and the separate GitHub delivery trial. A merged intent exercised both in one run on 30 December 2026 ([journal §501](../docs/design/journal/501.md)).
 
 ## Run Define from the intent selected on GitHub
 
 - [x] Withdraw the documentation trial and check the GitHub decision before the first merge.
-- [ ] Prove the cycle with a real feature branch, isolated worktrees and a developer-reviewed PR per stage.
+- [x] Prove the cycle with a real feature branch, isolated worktrees and a developer-reviewed PR per stage ([journal §501](../docs/design/journal/501.md)).
 - [x] Read only the selected Git blob and verify both intent digests before starting Spec.
 - [x] Require Define and its independent review before committing a start to the job journal.
 - [x] Exercise the pinned producer without paid inference and record the boundary of the proof.
 
-Review of the [offline transport replay](../docs/design/journal/352.md) confirmed that Spec writes its own intent rendering. The host now preserves the exact Git input separately. A developer-approved GitHub run remains open.
+Review of the [offline transport replay](../docs/design/journal/352.md) confirmed that Spec writes its own intent rendering. The host now preserves the exact Git input separately. A developer-approved run did it on GitHub on 30 December 2026 ([journal §501](../docs/design/journal/501.md)).
 
 ## Read the reviewed Define after the intent merge
 
@@ -176,7 +176,7 @@ Review of the [offline transport replay](../docs/design/journal/352.md) confirme
 - [x] Create the step from main and push one intent commit from a linked worktree.
 - [x] Open the PR as the delivery App with no checkout in the publisher.
 - [x] Verify the Git history and refusal paths without a live installation or model.
-- [ ] Verify a developer-approved merge on GitHub and the resulting stage decision.
+- [x] Verify a developer-approved merge on GitHub and the resulting stage decision ([journal §501](../docs/design/journal/501.md)).
 
 **Review.** [Journal §354](../docs/design/journal/354.md) separates the Git and offline publisher checks from the first live run.
 
@@ -220,8 +220,8 @@ Review of the [offline transport replay](../docs/design/journal/352.md) confirme
 - [x] Verify the playbook stages against the producer and consumer contracts, the target and the merge decision.
 - [x] Start the change on the target destination and open the ready Intent as a single-file PR. Prove a safe restart on the same input and a refusal on a conflicting one.
 - [x] Verify on the forge adapter and in memory, run type checking, lint, architecture, description and mutation checks. Record the measured limits.
-- [ ] Drive the independent Define run with the accepted Intent and Codebase evidence. Preserve the reviewed handoff and review together for the Plan job.
-- [ ] Resume Plan from the approved version, bind its independent review and its human approval to Build, then exercise Step, Test and the final PR.
+- [x] Drive the independent Define run with the accepted Intent and Codebase evidence. Preserve the reviewed handoff and review together for the Plan job ([journal §501](../docs/design/journal/501.md)).
+- [x] Resume Plan from the approved version, bind its independent review and its human approval to Build, then exercise Step, Test and the final PR ([journal §501](../docs/design/journal/501.md)).
 - [ ] Demonstrate merged artifact and revert triggers on GitHub, delivery, operational monitoring and rollback on a real target. Keep the owner’s merges and deployment decisions explicit.
 - [ ] After that proof, assess additional isolation against actual execution requirements.
 
@@ -455,7 +455,7 @@ Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et l
 - [x] Preserve the accepted parent across reports after a revert.
 - [x] Exercise the two preparation paths and the isolated publisher offline (§365).
 
-**Review.** [Journal §365](../docs/design/journal/365.md) records the local Git and Bash checks. A GitHub run must still prove delivery under the protected environment.
+**Review.** [Journal §365](../docs/design/journal/365.md) records the local Git and Bash checks. A GitHub run proved delivery under the protected environment on 30 December 2026 ([journal §501](../docs/design/journal/501.md)).
 
 ## Entrées de la boucle hébergée (20 décembre 2026)
 
@@ -464,7 +464,7 @@ Le lancement réel sur macOS a vérifié onze chemins sur le volume externe et l
 - [x] Relire l’intent au commit de la décision pour les trois étapes et transmettre le nom vérifié.
 - [x] Vérifier les refus, le retour arrière, le déplacement de la branche et le contrat du workflow.
 - [x] Contrôler les scénarios, les types, le format et l’architecture.
-- [ ] Vérifier la publication sur GitHub puis le premier parcours réel.
+- [x] Vérifier la publication sur GitHub puis le premier parcours réel ([§501](../docs/design/journal/501.md)).
 
 ### Revue
 
@@ -475,8 +475,8 @@ Avant correction, dix scénarios échouaient, dont trois où la forge substituai
 - [x] Vérifier le contrat des trois fichiers et les limites de la session sur le lanceur.
 - [x] Lier le producteur épinglé à la décision et refuser une sortie déjà poussée avant toute dépense.
 - [x] Rejouer le vrai producteur hors ligne avec un transport simulé et relire le paquet indépendamment.
-- [ ] Vérifier la séparation des jobs et le transfert des trois fichiers jusqu’à la PR de l’App.
-- [ ] Contrôler le run GitHub, les trois blobs et la revue après fusion de l’intent.
+- [x] Vérifier la séparation des jobs et le transfert des trois fichiers jusqu’à la PR de l’App ([§501](../docs/design/journal/501.md)).
+- [x] Contrôler le run GitHub, les trois blobs et la revue après fusion de l’intent ([§501](../docs/design/journal/501.md)).
 - [ ] Après le parcours complet, aligner les textes et diagrammes des trois README sur les preuves.
 
 ### Revue
@@ -489,7 +489,7 @@ La vérification initiale a refusé le deuxième checkout dans un job privilégi
 - [x] Conserver les contraintes de Step et les 75 dossiers historiques.
 - [x] Appliquer le chemin de revue commun aux publications, à la décision et aux lecteurs.
 - [x] Tester les répertoires occupés, les alias, le revert et les paquets incomplets.
-- [ ] Vérifier sur GitHub une nouvelle proposition et le déclenchement de Spec après approbation et fusion.
+- [x] Vérifier sur GitHub une nouvelle proposition et le déclenchement de Spec après approbation et fusion ([§501](../docs/design/journal/501.md)).
 
 ### Revue
 
@@ -520,11 +520,11 @@ La [relecture de la décision](../docs/design/journal/372.md) retrouve la base d
 - [x] Refuser une destination non intégrée avant toute dépense du Build ([§379](../docs/design/journal/379.md)).
 - [x] Reprendre le paquet du producteur dans un dépôt Git indépendant, sans transmettre les reçus privés.
 - [x] Exiger le verdict de la porte sur le commit livré et sa destination exacte ([§380](../docs/design/journal/380.md)).
-- [ ] Vérifier séparément la publication et les contrôles de la branche d’essai sur GitHub.
+- [x] Vérifier séparément la publication et les contrôles de la branche d’essai sur GitHub ([§501](../docs/design/journal/501.md)).
 
 ### Revue
 
-Sur le volume, les 157 scénarios de livraison, du Build et des paquets passent avec leurs 611 étapes. Les 74 mutations ciblées des lignes TypeScript de la porte sont détectées après distinction entre cible illisible et exigence invalide. Les deux contrôles du [§379](../docs/design/journal/379.md) précèdent l’émission du reçu. Le job hébergé et son isolement restent à vérifier.
+Sur le volume, les 157 scénarios de livraison, du Build et des paquets passent avec leurs 611 étapes. Les 74 mutations ciblées des lignes TypeScript de la porte sont détectées après distinction entre cible illisible et exigence invalide. Les deux contrôles du [§379](../docs/design/journal/379.md) précèdent l’émission du reçu. Le job hébergé a livré le 30 décembre 2026 ([§501](../docs/design/journal/501.md)). Aucun run n’a encore enregistré l’environnement des processus que sa session démarre.
 
 ## §381 — Distinguer les arrêts du job de Spec
 
@@ -555,7 +555,7 @@ Sur la base de la #358, les deux cas où le Plan s’arrête avant sa première 
 - [x] Faire vérifier le paquet dans un job sans jeton de modèle ni clé de livraison.
 - [x] Reprendre le même paquet depuis le lanceur de main et exiger la même tentative pour la publication protégée.
 - [x] Vérifier les permissions, les refus et les liaisons entre jobs sur des copies altérées, sans appel externe.
-- [ ] Valider les contrôles de la branche d’essai et la PR sur GitHub après intégration du producteur Plan.
+- [x] Valider les contrôles de la branche d’essai et la PR sur GitHub après intégration du producteur Plan ([§501](../docs/design/journal/501.md)).
 
 ### Revue
 
@@ -565,7 +565,8 @@ Les contrats des workflows et du paquet passent localement. Sur 1 454 scénarios
 
 - [x] §384. Vérifier la reprise après un essai interrompu et protéger la branche d’essai contre un déplacement pendant le rangement.
 - [x] §385. Contrôler le rapport retourné par la forge à la création et à la reprise de la PR.
-- [ ] Confirmer sur GitHub le parcours complet, les décisions aux fusions et le retour arrière.
+- [x] Confirmer sur GitHub le parcours complet et les décisions aux fusions ([§501](../docs/design/journal/501.md)).
+- [ ] Confirmer sur GitHub le retour arrière.
 - [ ] Une fois ce parcours démontré, confronter les trois README à ses preuves. Mettre à jour le texte, les sources des schémas et leurs rendus dans Architect OS, ai-architect-mcp-spec et ai-architect-mcp-codebase.
 
 ### Revue

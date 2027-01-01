@@ -29,7 +29,6 @@ interface Scene {
   skillFolder: string;
   status: number;
   urls: string[];
-  signals: unknown[];
   stdout: string;
   stderr: string;
   code?: number;
@@ -48,7 +47,6 @@ Given('an evidence command over a throwaway root', function () {
     skillFolder: SKILL,
     status: 200,
     urls: [],
-    signals: [],
     stdout: '',
     stderr: '',
   } satisfies Scene;
@@ -87,9 +85,8 @@ Given('the registry answers 503', function () {
 /** The document of the registry for the recorded article, or the status asked for. */
 const fakeFetch =
   (current: Scene): typeof fetch =>
-  (input, init) => {
+  (input) => {
     current.urls.push(String(input));
-    current.signals.push(init?.signal);
     return Promise.resolve(
       current.status === 200
         ? new Response(readFileSync(join(FIXTURES, 'doi-org', 'crossref-article.json'), 'utf8'))
@@ -282,12 +279,6 @@ Then(
 
 Given('the evidence command desk holds a folder {string}', function (name: string) {
   mkdirSync(join(scene(this).root, 'desk', name));
-});
-
-Then('the evidence command gave the registry a signal that is not aborted', function () {
-  const [signal] = scene(this).signals;
-  assert.ok(signal instanceof AbortSignal);
-  assert.equal(signal.aborted, false);
 });
 
 Then(

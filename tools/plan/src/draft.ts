@@ -28,28 +28,16 @@ export async function runPlanCommand(proc: DraftProcess, run = requestDraft): Pr
     return exitCode;
   };
   const args = proc.argv.slice(3);
-  const synopsis = 'usage: plan draft <claude|gpt|gemini> <model> <step> <define> <new-receipt> <timeout-ms>';
-  if (args.length !== 6) return fail(synopsis);
-  const [provider, model, step, path, receipt, timeout] = args as [
-    string,
-    string,
-    string,
-    string,
-    string,
-    string,
-  ];
-  const timeoutMs = Number(timeout);
+  const synopsis = 'usage: plan draft <claude|gpt|gemini> <model> <step> <define> <new-receipt>';
+  if (args.length !== 5) return fail(synopsis);
+  const [provider, model, step, path, receipt] = args as [string, string, string, string, string];
   if (
     !isProvider(provider) ||
     (provider === 'gemini' && !model.startsWith('gemini-')) ||
     !/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(model) ||
     !isStepName(step) ||
     !path ||
-    !receipt ||
-    !Number.isSafeInteger(timeoutMs) ||
-    timeoutMs <= 0 ||
-    // Node timer delays above the signed 32-bit maximum are reset to one millisecond.
-    timeoutMs > 2 ** 31 - 1
+    !receipt
   )
     return fail(synopsis);
   let handle;
@@ -80,7 +68,6 @@ export async function runPlanCommand(proc: DraftProcess, run = requestDraft): Pr
       at: new Date().toISOString(),
       transport: 'native-cli',
       billing_verified: false,
-      timeout_ms: timeoutMs,
     });
     const define = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path));
     const { handoff } = parseDefinePlanningReply([{ type: 'text', text: define }]);
@@ -88,7 +75,7 @@ export async function runPlanCommand(proc: DraftProcess, run = requestDraft): Pr
     define_sha256 = sha(define);
     outcome = 'PLAN_PROVIDER_FAILED';
     native_failure = 'launch_failed';
-    const response = await run({ provider, model, step, handoff, timeoutMs }, proc.env);
+    const response = await run({ provider, model, step, handoff }, proc.env);
     native_failure = response.failure ?? null;
     native_exit_code = response.exit_code;
     signal = response.signal;

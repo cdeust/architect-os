@@ -1,0 +1,110 @@
+{
+  "build": {
+    "model": "claude-sonnet-5-5",
+    "effort": "medium",
+    "limitSeconds": 7200,
+    "provider": "anthropic"
+  },
+  "scouts": [],
+  "checks": [
+    {
+      "name": "compile",
+      "command": [
+        "node",
+        "${launcher}/change-check.mjs",
+        "compile"
+      ],
+      "limitSeconds": 1920
+    },
+    {
+      "name": "scenarios",
+      "command": [
+        "node",
+        "${launcher}/change-check.mjs",
+        "scenarios"
+      ],
+      "limitSeconds": 1920
+    },
+    {
+      "name": "witness",
+      "command": [
+        "node",
+        "${launcher}/change-check.mjs",
+        "witness"
+      ],
+      "limitSeconds": 1920
+    }
+  ],
+  "reviews": [
+    {
+      "model": "claude-opus-5-5",
+      "effort": "medium",
+      "limitSeconds": 7200,
+      "name": "acceptance",
+      "provider": "anthropic"
+    }
+  ],
+  "parallel": 2,
+  "tickets": [
+    {
+      "id": "TICKET-001",
+      "story_points": 3,
+      "depends_on": [],
+      "acceptance_ids": [
+        "AC-004"
+      ]
+    },
+    {
+      "id": "TICKET-002",
+      "story_points": 1,
+      "depends_on": [
+        "TICKET-001"
+      ],
+      "acceptance_ids": [
+        "AC-003"
+      ]
+    },
+    {
+      "id": "TICKET-003",
+      "story_points": 2,
+      "depends_on": [
+        "TICKET-002"
+      ],
+      "acceptance_ids": [
+        "AC-001"
+      ]
+    },
+    {
+      "id": "TICKET-004",
+      "story_points": 2,
+      "depends_on": [
+        "TICKET-001",
+        "TICKET-003"
+      ],
+      "acceptance_ids": [
+        "AC-002",
+        "AC-005",
+        "AC-007"
+      ]
+    },
+    {
+      "id": "TICKET-005",
+      "story_points": 1,
+      "depends_on": [
+        "TICKET-004"
+      ],
+      "acceptance_ids": [
+        "AC-006"
+      ]
+    }
+  ],
+  "acceptance": [
+    "AC-001",
+    "AC-002",
+    "AC-003",
+    "AC-004",
+    "AC-005",
+    "AC-006",
+    "AC-007"
+  ]
+}

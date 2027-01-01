@@ -56,8 +56,8 @@ Then(
 Then('it holds no other model', function (this: World) {
   assert.deepEqual(Object.keys(costing(this).pricing!.models).sort(), [
     'claude-fable-5-2',
-    'claude-opus-5-5',
-    'claude-sonnet-5-5',
+    'claude-opus-5-6',
+    'claude-sonnet-5-6',
   ]);
 });
 

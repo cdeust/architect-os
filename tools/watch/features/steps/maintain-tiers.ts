@@ -133,9 +133,6 @@ const FAULTS: Record<string, (p: Parts) => void> = {
   'an intent title without an initial letter': (p) => {
     p.advisories.intent['title'] = '0 Advisory';
   },
-  'an oversized intent title': (p) => {
-    p.advisories.intent['title'] = 'A'.repeat(81);
-  },
   'embedded Markdown structure': (p) => {
     p.advisories.intent['title'] = 'Advisory # heading';
   },

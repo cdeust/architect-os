@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 3940" width="720" height="3940" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 4840" width="720" height="4840" role="img" aria-labelledby="t d" font-family="Arial, Liberation Sans, sans-serif">
 <!--
 Typography (SVG units)
 family = Arial, Liberation Sans, sans-serif
@@ -15,7 +15,7 @@ label = 19 mono
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
 </defs>
-<rect x="0" y="0" width="720" height="3940" fill="#f1eee7"/>
+<rect x="0" y="0" width="720" height="4840" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">THE CATALOGUE · PART 8 OF 10</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">What the host and its</text>
 <text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">sessions run inside</text>
@@ -24,6 +24,7 @@ label = 19 mono
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">One sheet per brick: its mark says how far it is built, its last line which</text>
 <text x="32" y="264" data-type-role="brick-text" font-size="20" fill="#4b4038">practice of the playbook it realises. The mark beyond is on a brick that</text>
 <text x="32" y="292" data-type-role="brick-text" font-size="20" fill="#4b4038">holds more than that practice asks.</text>
+<!-- last row of foundation: action-release subprocess-observed -->
 <!-- place foundation 0 -->
 <rect x="32" y="320" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-srt-per-role" role="group" aria-label="One sandbox per role: six profiles · ready" data-status="ready" data-components="packages/sandbox">
@@ -74,7 +75,7 @@ label = 19 mono
 <rect x="32" y="1220" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
 <g id="brick-aos-admission" role="group" aria-label="./aos, the start of each command · ready" data-status="ready" data-components="tools/runtime">
 <title>./aos, the start of each command · ready</title>
-<desc>It checks the runtime folder, its owner and the free disk space, gives the command a private folder of its own, and removes the folders that ended runs left behind.</desc>
+<desc>It checks the runtime folder, its owner and the free disk space, gives the command a private folder of its own, and removes the folders that ended runs left behind. A run cut short while its container may still live waits: ./aos prints the command that removes it.</desc>
 <rect x="35" y="1226" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="1220" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="1243" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
@@ -83,7 +84,8 @@ label = 19 mono
 <text x="56" y="1298" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">./aos, the start of each command</text>
 <text x="56" y="1330" data-type-role="brick-text" font-size="20" fill="#4b4038">It checks the runtime folder, its owner and the free disk space, gives</text>
 <text x="56" y="1358" data-type-role="brick-text" font-size="20" fill="#4b4038">the command a private folder of its own, and removes the folders</text>
-<text x="56" y="1386" data-type-role="brick-text" font-size="20" fill="#4b4038">that ended runs left behind.</text>
+<text x="56" y="1386" data-type-role="brick-text" font-size="20" fill="#4b4038">that ended runs left behind. A run cut short while its container may</text>
+<text x="56" y="1414" data-type-role="brick-text" font-size="20" fill="#4b4038">still live waits: ./aos prints the command that removes it.</text>
 <text x="56" y="1476" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: none, the admission of a run, ours</text>
 </g>
 <!-- place foundation 4 -->
@@ -132,16 +134,17 @@ label = 19 mono
 </g>
 <!-- place foundation 7 -->
 <rect x="32" y="2420" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-subprocess-token" role="group" aria-label="No forge token in a subprocess · gap C-6" data-status="gap">
-<title>No forge token in a subprocess · gap C-6</title>
-<desc>The model reads. A separate job publishes. Still to prove on a hosted run: no forge token reaches a subprocess.</desc>
+<g id="brick-subprocess-token" role="group" aria-label="No session holds a token that writes · ready" data-status="ready">
+<title>No session holds a token that writes · ready</title>
+<desc>On GitHub, a job that runs a model gets a forge token that only reads. The sessions of the reviews and of the bot start no shell. A separate job, without a model, publishes (journals §220, §248).</desc>
 <rect x="35" y="2426" width="656" height="280" rx="18" fill="#e2ddd6"/>
-<rect x="32" y="2420" width="656" height="280" rx="18" fill="#eae4d5" stroke="#dad5ce" stroke-width="1.5"/>
-<rect x="56" y="2443" width="20" height="22" rx="5" fill="#845b00" stroke="#845b00" stroke-width="2"/>
-<text x="88" y="2460" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#845b00">gap C-6</text>
-<text x="56" y="2498" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">No forge token in a subprocess</text>
-<text x="56" y="2530" data-type-role="brick-text" font-size="20" fill="#4b4038">The model reads. A separate job publishes. Still to prove on a</text>
-<text x="56" y="2558" data-type-role="brick-text" font-size="20" fill="#4b4038">hosted run: no forge token reaches a subprocess.</text>
+<rect x="32" y="2420" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="2443" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="2460" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
+<text x="56" y="2498" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">No session holds a token that writes</text>
+<text x="56" y="2530" data-type-role="brick-text" font-size="20" fill="#4b4038">On GitHub, a job that runs a model gets a forge token that only</text>
+<text x="56" y="2558" data-type-role="brick-text" font-size="20" fill="#4b4038">reads. The sessions of the reviews and of the bot start no shell. A</text>
+<text x="56" y="2586" data-type-role="brick-text" font-size="20" fill="#4b4038">separate job, without a model, publishes (journals §220, §248).</text>
 <text x="56" y="2676" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 42</text>
 </g>
 <!-- place foundation 8 -->
@@ -186,16 +189,46 @@ label = 19 mono
 </g>
 <!-- place foundation 11 -->
 <rect x="32" y="3620" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · next" data-status="next">
-<title>The host issues the delivery token · next</title>
-<desc>The App opens pull requests in this repository. Owed: its push of a Build to the trial branch, which must start the CI, then the final pull request.</desc>
-<rect x="32" y="3620" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
-<rect x="56" y="3643" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
-<text x="88" y="3660" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<g id="brick-delivery-token" role="group" aria-label="The host issues the delivery token · ready" data-status="ready">
+<title>The host issues the delivery token · ready</title>
+<desc>The App pushes the Build to a trial branch, which starts the CI, then opens the pull request. Its token is limited to this repository. Seen on GitHub (journal §501).</desc>
+<rect x="35" y="3626" width="656" height="280" rx="18" fill="#e2ddd6"/>
+<rect x="32" y="3620" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
+<rect x="56" y="3643" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
+<text x="88" y="3660" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
 <text x="56" y="3698" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The host issues the delivery token</text>
-<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">The App opens pull requests in this repository. Owed: its push of a</text>
-<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">Build to the trial branch, which must start the CI, then the final pull</text>
-<text x="56" y="3786" data-type-role="brick-text" font-size="20" fill="#4b4038">request.</text>
+<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">The App pushes the Build to a trial branch, which starts the CI, then</text>
+<text x="56" y="3758" data-type-role="brick-text" font-size="20" fill="#4b4038">opens the pull request. Its token is limited to this repository. Seen on</text>
+<text x="56" y="3786" data-type-role="brick-text" font-size="20" fill="#4b4038">GitHub (journal §501).</text>
 <text x="56" y="3876" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: CI/CD, p. 44-46</text>
 </g>
+<!-- place foundation 12 -->
+<rect x="32" y="3920" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-action-release" role="group" aria-label="The review action on a release · next" data-status="next">
+<title>The review action on a release · next</title>
+<desc>The jobs that run a model through the action of Anthropic pin a commit of its main, for the fixes that hide credentials from a session. Owed: the first release that holds them (journal §408).</desc>
+<rect x="32" y="3920" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
+<rect x="56" y="3943" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="88" y="3960" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<text x="56" y="3998" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The review action on a release</text>
+<text x="56" y="4030" data-type-role="brick-text" font-size="20" fill="#4b4038">The jobs that run a model through the action of Anthropic pin a</text>
+<text x="56" y="4058" data-type-role="brick-text" font-size="20" fill="#4b4038">commit of its main, for the fixes that hide credentials from a session.</text>
+<text x="56" y="4086" data-type-role="brick-text" font-size="20" fill="#4b4038">Owed: the first release that holds them (journal §408).</text>
+<text x="56" y="4176" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 42</text>
+</g>
+<!-- place foundation 13 -->
+<rect x="32" y="4220" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
+<g id="brick-subprocess-observed" role="group" aria-label="What a hosted subprocess holds, observed · next" data-status="next">
+<title>What a hosted subprocess holds, observed · next</title>
+<desc>The files of the workflows say which token each job has. Owed: a run on GitHub that records which ones a process started by a session can read (journal §501).</desc>
+<rect x="32" y="4220" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
+<rect x="56" y="4243" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
+<text x="88" y="4260" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
+<text x="56" y="4298" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">What a hosted subprocess holds, observed</text>
+<text x="56" y="4330" data-type-role="brick-text" font-size="20" fill="#4b4038">The files of the workflows say which token each job has. Owed: a</text>
+<text x="56" y="4358" data-type-role="brick-text" font-size="20" fill="#4b4038">run on GitHub that records which ones a process started by a</text>
+<text x="56" y="4386" data-type-role="brick-text" font-size="20" fill="#4b4038">session can read (journal §501).</text>
+<text x="56" y="4476" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Hooks, p. 42</text>
+</g>
+<!-- place foundation 14 -->
 </svg>

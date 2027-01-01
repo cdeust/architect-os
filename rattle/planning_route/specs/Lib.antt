@@ -7,7 +7,7 @@ from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
 from Rattle.planning_route.types use
-    Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, ContainerDecision, ContainerFacts, ContainerAdmitted, ContainerRefused, PublicationMode, PublicationFacts, MustDraft, ReadyAllowed, NativeReplayDecision, NativeReplayFacts, ReplayHeld, ReplayRefused, CrossProviderRequired, Denied, Eligible, IndependentModelRequired, Ineligible, Rejected, ReviewAdmitted, ReviewFacts, ReviewRoute, RouteRefused, Selected, Selection, Unsupported
+    BudgetDecision, BudgetFacts, Reserved, BudgetRefused, Accepted, AccountDecision, AccountFacts, Admission, AdmissionFacts, Admitted, AnswerDecision, AnswerFacts, BillingMismatch, Chosen, ContainerDecision, ContainerFacts, ContainerAdmitted, ContainerRefused, PublicationMode, PublicationFacts, MustDraft, ReadyAllowed, NativeReplayDecision, NativeReplayFacts, ReplayHeld, ReplayRefused, CrossProviderRequired, Denied, Eligible, IndependentModelRequired, Ineligible, Rejected, ReviewAdmitted, ReviewFacts, ReviewRoute, RouteRefused, Selected, Selection, Unsupported
 
 abbrev pub selection : Selection → Chosen
 selection it = cond it.configured (cond it.billing_matches (cond it.route_matches Selected RouteRefused) BillingMismatch) Unsupported
@@ -185,14 +185,14 @@ container_section = record {
 }
 
 abbrev pub native_replay : NativeReplayFacts → NativeReplayDecision
-native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct (cond it.oracle ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
+native_replay it = cond it.binding (cond it.terminal (cond it.receipts (cond it.role (cond it.distinct (cond it.oracle (cond it.cohort (cond it.provenance ReplayHeld ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused) ReplayRefused
 
 abbrev pub native_replay_name : NativeReplayDecision → List ℕ
 native_replay_name ReplayHeld = ascii "held"
 native_replay_name ReplayRefused = ascii "refused"
 
 abbrev pub native_replay_cells : NativeReplayFacts → List Bool
-native_replay_cells it = [ it.binding, it.terminal, it.receipts, it.role, it.distinct, it.oracle ]
+native_replay_cells it = [ it.binding, it.terminal, it.receipts, it.role, it.distinct, it.oracle, it.cohort, it.provenance ]
 
 abbrev pub native_replay_of : (cells : List Bool) → NativeReplayFacts
 native_replay_of cells = record {
@@ -202,6 +202,8 @@ native_replay_of cells = record {
   role = get_or cells 3 false;
   distinct = get_or cells 4 false;
   oracle = get_or cells 5 false;
+  cohort = get_or cells 6 false;
+  provenance = get_or cells 7 false;
 }
 
 abbrev pub native_replay_answer : (cells : List Bool) → List ℕ
@@ -210,8 +212,8 @@ native_replay_answer cells = native_replay_name (native_replay (native_replay_of
 abbrev pub native_replay_section : Section
 native_replay_section = record {
   name = ascii "native_replay\t";
-  title = ascii "binding\tterminal\treceipts\trole\tdistinct\toracle\tanswer";
-  columns = 6;
+  title = ascii "binding\tterminal\treceipts\trole\tdistinct\toracle\tcohort\tprovenance\tanswer";
+  columns = 8;
   answer = native_replay_answer;
 }
 
@@ -242,7 +244,34 @@ publication_section = record {
   answer = publication_answer;
 }
 
+abbrev pub budget_reservation : BudgetFacts → BudgetDecision
+budget_reservation it = cond it.unexpired (cond it.running Reserved BudgetRefused) BudgetRefused
+
+abbrev pub budget_name : BudgetDecision → List ℕ
+budget_name Reserved = ascii "reserved"
+budget_name BudgetRefused = ascii "refused"
+
+abbrev pub budget_cells : BudgetFacts → List Bool
+budget_cells it = [ it.unexpired, it.running ]
+
+abbrev pub budget_of : (cells : List Bool) → BudgetFacts
+budget_of cells = record {
+  unexpired = get_or cells 0 false;
+  running = get_or cells 1 false;
+}
+
+abbrev pub budget_answer : (cells : List Bool) → List ℕ
+budget_answer cells = budget_name (budget_reservation (budget_of cells))
+
+abbrev pub budget_section : Section
+budget_section = record {
+  name = ascii "budget_reservation\t";
+  title = ascii "unexpired\trunning\tanswer";
+  columns = 2;
+  answer = budget_answer;
+}
+
 abbrev pub table : List ℕ
 table =
     tables
-      [ selection_section, admission_section, account_section, answer_section, step_review_section, container_section, native_replay_section, publication_section ]
+      [ selection_section, admission_section, account_section, answer_section, step_review_section, container_section, native_replay_section, publication_section, budget_section ]
