@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   DEFAULT_SESSION_PROVIDER,
@@ -14,6 +15,7 @@ import {
   parsePlanPolicy,
   type DefineGrounding,
   specHostAnswer,
+  type SpecHostJournal,
   specPlanningConfig,
   type SpecPlanningConfig,
 } from '@architect-os/contracts';
@@ -110,6 +112,38 @@ function workstationPolicy(config: SpecPlanningConfig, raw: unknown) {
   return policy;
 }
 
+/** A new pull review can read only a finished Define. Never repeat a submission or reserve another turn. */
+function completedDefine(host: SpecHost, home: string, state: SpecHostJournal): SpecHost {
+  const refuse = (): never => {
+    throw Error('SPEC_RUN_JOURNAL_MISMATCH');
+  };
+  const last = state.history.at(-1);
+  if (
+    lstatSync(join(home, 'plan'), { throwIfNoEntry: false }) ||
+    state.history.slice(0, -1).some((entry) => entry.phase !== 'acknowledged') ||
+    last?.phase !== 'pending' ||
+    last.action.kind !== 'done' ||
+    last.action.outcome.status !== 'passed' ||
+    last.reservations.length ||
+    last.result
+  )
+    refuse();
+  return {
+    load: () => state,
+    readPolicy: host.readPolicy,
+    readArtifact: host.readArtifact,
+    writeArtifact(name, text) {
+      if (!Buffer.from(host.readArtifact(name)).equals(Buffer.from(text)))
+        throw Error('SPEC_ARTIFACT_CONFLICT');
+    },
+    call: (tool, args) => (tool === 'get_pipeline_state' ? host.call(tool, args) : refuse()),
+    checkStartup: refuse,
+    save: refuse,
+    authorize: refuse,
+    invoke: refuse,
+  };
+}
+
 /** One local request and quota, separate human decisions and independent producer homes. */
 export async function runGroundedPlanning(
   node: string,
@@ -135,29 +169,32 @@ export async function runGroundedPlanning(
       const local = config.drafter.route.provider === 'openai';
       const pages = local ? grounding.pages : undefined;
       if (local && !pages) throw Error('SPEC_LOCAL_PAGES_REQUIRED');
-      const decisions = pages && localDecisions(journal, config, terminal, grounding.reviewPull);
+      const existing = local && grounding.reviewPull ? journal.load() : undefined;
+      const producer = existing ? completedDefine(host, journal.home, existing) : host;
+      const decisions = pages && localDecisions(journal, config, terminal, grounding.reviewPull, !!existing);
       const result = await driveHostedDefine(
         {
-          ...host,
+          ...producer,
           verifyIntent: decisions?.confirm ?? (() => confirmIntent(config, false, terminal)),
           readGrounding: async (feature) => {
             const packet = defineGrounding.parse(await grounding.observe(feature));
             if (!packet.matched_symbols.length) throw Error('SPEC_GROUNDING_EMPTY');
             grounding.check();
             verifyIntent(config);
-            journal.writeArtifact('grounding.json', JSON.stringify(packet));
+            producer.writeArtifact('grounding.json', JSON.stringify(packet));
             return packet;
           },
         },
         config,
+        !!existing,
       );
       if (result.status !== 'define_reviewed') return result;
-      const state = journal.load()!;
+      const state = existing ?? journal.load()!;
       const digest = state.define_grounding_sha256;
       const packet = defineGrounding.parse(JSON.parse(journal.readArtifact('grounding.json').toString()));
       if (digest !== actionDigest(packet)) throw Error('SPEC_GROUNDING_JOURNAL_MISMATCH');
-      journal.writeArtifact('define.json', result.define);
-      journal.writeArtifact('define-review.json', result.review);
+      producer.writeArtifact('define.json', result.define);
+      producer.writeArtifact('define-review.json', result.review);
       grounding.check();
       const decision =
         decisions &&

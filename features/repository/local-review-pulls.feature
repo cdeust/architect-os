@@ -40,3 +40,18 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
       | unavailable          |
       | unexpected order     |
       | approval on page two |
+      | gate still running   |
+      | failed Linux         |
+      | skipped macOS        |
+      | missing macOS        |
+      | other head           |
+      | other pull           |
+      | other workflow       |
+      | old run green        |
+      | red rerun            |
+      | changed attempt      |
+      | approval withdrawn   |
+      | existing page        |
+      | moved page           |
+      | changed page         |
+      | wrong parent         |

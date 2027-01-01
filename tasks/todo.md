@@ -817,3 +817,17 @@ The launcher now uses the committed delivery target without any extra repository
 ### Review
 
 The private planning regression failed with RESPONSES_STREAM before the fix. With event verification scoped to local subscription planning, 582 scenarios and 961 steps passed. Lint, type checking and architecture checks passed. The pinned Codebase producer found three symbols at 984a86bdb. All three planning roles were ready. These checks do not establish the outcome of a live delivery.
+
+## Gate the local planning reviews
+
+- [x] Diagnose the hosted failure on #467 and pause the review before Plan.
+- [x] Reproduce the path problem, preserve each document and repair both PRs on their existing branches.
+- [x] Require both Gate jobs and an operator approval on the same revision before advancing.
+- [x] Revalidate the existing local Intent and Spec without replaying inference. Test refusals and the ordinary path.
+- [x] Verify the actual review commits and Gate bindings on GitHub. Track the live results and operator decisions in the delivery evidence.
+
+### Review
+
+The GitHub Linux jobs of the original #467 and #468 both failed scan-areas. The two corrected pages retain the same blobs on a16662d18 and 54b5765f9. The App could read the Gate runs and their jobs with its existing permissions. The host now waits for the operator and both successful Gate jobs. The local sessions never treat an old approval as a new decision.
+
+Two steps timed out when the first tests ran concurrently. The sequential runs passed 250 scenarios for reviews, scan coverage and Define recovery, then 648 for delivery and compatibility. Lint, type checking and the architecture check passed. The hosted verdicts and the next human approvals are distinct from these checks.

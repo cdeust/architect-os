@@ -2,6 +2,7 @@ import { unseenCharacters, type SpecPlanningConfig } from '@architect-os/contrac
 import {
   acceptLocalStage,
   type LocalReview,
+  localStageCommit,
   readApprovalLine,
   recordLocalStage,
   requireLocalAcceptance,
@@ -37,6 +38,7 @@ export function localDecisions(
   config: SpecPlanningConfig,
   terminal: IntentTerminal,
   reviewPull?: LocalReview,
+  resume = false,
 ) {
   const { home } = journal;
   const intentFiles = { 'intent.md': config.feature_description };
@@ -49,6 +51,12 @@ export function localDecisions(
   };
   return {
     async confirm() {
+      if (resume && reviewPull) {
+        // Recheck the accepted input before reading the producer. Both pull reviews follow verification
+        // of the original Spec bytes and parent, before any new Plan work.
+        intent = localStageCommit(home, 'intent');
+        return checkIntent();
+      }
       const { source_sha256 } = verifyIntent(config);
       intent = recordLocalStage(home, 'intent', intentFiles, null);
       if (reviewPull) await reviewPull('intent', config.feature_description, intent);
@@ -67,10 +75,8 @@ export function localDecisions(
     async specification(page: string, define: string, review: string) {
       checkIntent();
       const files = { 'spec.md': page, 'define.json': define, 'define-review.json': review };
-      journal.writeArtifact('spec.md', page);
-      const spec = recordLocalStage(home, 'spec', files, intent);
-      if (reviewPull) await reviewPull('spec', page, spec);
-      else await decide(terminal, 'spec', page, spec);
+      if (!resume) journal.writeArtifact('spec.md', page);
+      const spec = resume ? localStageCommit(home, 'spec') : recordLocalStage(home, 'spec', files, intent);
       const check = () => {
         const accepted = checkIntent();
         for (const [name, text] of Object.entries(files))
@@ -78,6 +84,14 @@ export function localDecisions(
         verifyLocalStage(home, 'spec', files, intent, spec);
         return accepted;
       };
+      if (reviewPull) {
+        if (resume) {
+          check();
+          await reviewPull('intent', config.feature_description, intent);
+          check();
+        }
+        await reviewPull('spec', page, spec);
+      } else await decide(terminal, 'spec', page, spec);
       check();
       acceptLocalStage(home, 'spec', spec);
       return {

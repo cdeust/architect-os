@@ -27,7 +27,8 @@ const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <
 
 /**
  * The two local entries share the host dispatcher and its accounting. Grounded planning accepts a single start
- * and returns the private policy path alongside the two reviewed files. Only interactive planning can resume.
+ * and returns the private policy path alongside the two reviewed files. Only interactive planning accepts
+ * a resume command. A pull review can revalidate a completed Define before its first Plan.
  * Exit 0 means reviewed, 1 needs attention, 2 is a named refusal and 3 a producer or transport failure.
  * Once the host accepts the request, stderr ends with a usage summary. OpenAI reports the journal counts.
  * The Claude estimate uses the public price sheet. The host can also show the proxy's last refusal (§284).

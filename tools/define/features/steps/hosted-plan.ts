@@ -393,6 +393,8 @@ Then<PlanningWorld>(
   async function (change: string) {
     await withHostedStartupFixture(this, async (p, directory) => {
       const openai = change.startsWith('OpenAI ');
+      const recovery = change.startsWith('OpenAI pull recovery');
+      const exhausted = change.endsWith('exhaustion');
       const { intent, feature, accepted, decision } = mergedIntent();
       const { grounding, define_grounding_sha256 } = reservedGrounding(decision.execution_sha);
       const { config, host, turns, source, sourceRun, actions, done, projection } = exchange(
@@ -429,7 +431,7 @@ Then<PlanningWorld>(
         replacePinnedFixture(p, readFileSync(p.bundle, 'utf8').replace(capability, 'other:'));
       }
       config.bundle_sha256 = p.config.bundle_sha256;
-      config.drafter.quota = config.reviewer.quota = change === 'exhaustion' ? 2 : 3;
+      config.drafter.quota = config.reviewer.quota = exhausted ? 2 : 3;
       const review = { ...JSON.parse(source.review), accepted_intent_v1: accepted, define_grounding_sha256 };
       const failed = { kind: 'failed', step: 'audit', reason: 'fixture' };
       const defineActions = change === 'Define refusal' ? [failed] : [actions[0]];
@@ -472,6 +474,7 @@ Then<PlanningWorld>(
       const pulls = change.startsWith('OpenAI pull');
       const input = Object.assign(new PassThrough(), { isTTY: !pulls && change !== 'OpenAI noninteractive' });
       const reviewed: string[] = [];
+      const commits: string[] = [];
       const pages = {
         specificationPage: () => 'Reviewed specification',
         planPage: () => 'Reviewed plan',
@@ -519,12 +522,14 @@ Then<PlanningWorld>(
             ...(pulls && {
               async reviewPull(stage, page, commit) {
                 assert.equal(commit, localStageCommit(directory, stage));
-                assert.equal(stage, reviewed.length ? 'spec' : 'intent');
+                assert.equal(stage, reviewed.length % 2 ? 'spec' : 'intent');
                 if (stage === 'intent') assert.equal(page, feature);
                 else assert.ok(page.includes('Reviewed specification'));
-                assert.deepEqual(turns, stage === 'intent' ? [] : ['author']);
+                assert.deepEqual(turns, reviewed.length === 0 ? [] : ['author']);
+                assert.equal(existsSync(join(directory, 'plan')), false);
                 reviewed.push(stage);
-                if (change === 'OpenAI pull refusal' && stage === 'spec')
+                commits.push(commit);
+                if ((change === 'OpenAI pull refusal' || recovery) && reviewed.length === 2)
                   throw Error('SPEC_REVIEW_PULL_REFUSED');
               },
             }),
@@ -537,8 +542,28 @@ Then<PlanningWorld>(
           },
         );
       const read = (name: string) => readFileSync(join(directory, name), 'utf8');
+      let before: string | undefined;
+      if (recovery) {
+        await assert.rejects(start(), { message: 'SPEC_REVIEW_PULL_REFUSED' });
+        before = read('.host.json');
+        assert.deepEqual(turns, ['author']);
+        assert.deepEqual(reviewed, ['intent', 'spec']);
+        const partial = JSON.parse(before);
+        partial.history.pop();
+        writeFileSync(join(directory, '.host.json'), json(partial));
+        await assert.rejects(start(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+        writeFileSync(join(directory, '.host.json'), before);
+        const page = read('spec.md');
+        writeFileSync(join(directory, 'spec.md'), 'different');
+        await assert.rejects(start(), { message: 'SPEC_APPROVAL_CHANGED' });
+        writeFileSync(join(directory, 'spec.md'), page);
+        assert.deepEqual(reviewed, ['intent', 'spec']);
+        assert.deepEqual(turns, ['author']);
+        checks = 0;
+      }
       const errors: Record<string, string> = {
         'OpenAI pull refusal': 'SPEC_REVIEW_PULL_REFUSED',
+        'OpenAI pull recovery exhaustion': 'SPEC_PLAN_TURNS_MISSING',
         'OpenAI decline intent': 'SPEC_INTENT_DECLINED',
         'OpenAI decline spec': 'SPEC_APPROVAL_DECLINED',
         'OpenAI stale decision': 'SPEC_APPROVAL_DECLINED',
@@ -555,7 +580,7 @@ Then<PlanningWorld>(
         'packet changed': 'SPEC_GROUNDING_JOURNAL_MISMATCH',
         exhaustion: 'SPEC_PLAN_TURNS_MISSING',
       };
-      if (change === 'success' || change === 'OpenAI success' || change === 'OpenAI pull reviews') {
+      if (['success', 'OpenAI success', 'OpenAI pull reviews', 'OpenAI pull recovery'].includes(change)) {
         assert.deepEqual(await start(), {
           status: 'reviewed',
           run_id: sourceRun,
@@ -594,7 +619,7 @@ Then<PlanningWorld>(
             requireLocalAcceptance(directory, stage, localStageCommit(directory, stage));
           const commit = localStageCommit(directory, 'plan');
           if (pulls) {
-            assert.deepEqual(reviewed, ['intent', 'spec']);
+            assert.deepEqual(reviewed.slice(-2), ['intent', 'spec']);
             assert.equal(displayed, '');
           } else assert.ok(displayed.includes(commit));
           assert.throws(() => requireLocalAcceptance(directory, 'plan', commit), /LOCAL_STAGE_INVALID/);
@@ -606,7 +631,7 @@ Then<PlanningWorld>(
         else assert.equal((await start()).status, 'failed');
         assert.equal(existsSync(join(directory, 'grounded-policy.json')), false);
         assert.equal(existsSync(join(directory, 'reviewed-plan.json')), false);
-        if (change === 'exhaustion') assert.deepEqual(turns, ['author', 'author']);
+        if (exhausted) assert.deepEqual(turns, ['author', 'author']);
         else if (change === 'edit after Plan') assert.deepEqual(turns, ['author', 'author', 'reviewer']);
         else if (
           [
@@ -622,6 +647,13 @@ Then<PlanningWorld>(
         )
           assert.deepEqual(turns, ['author']);
         else assert.deepEqual(turns, []);
+      }
+      if (recovery) {
+        assert.deepEqual(reviewed, ['intent', 'spec', 'intent', 'spec']);
+        assert.deepEqual(commits.slice(2), commits.slice(0, 2));
+        assert.equal(read('.host.json'), before);
+        assert.equal(read('spec-started').trim().split('\n').length, 1);
+        assert.equal(read('submitted.ndjson').trim().split('\n').length, 1);
       }
       if (!openai) assert.equal(displayed.split('Type accept').length, change === 'no Define stage' ? 1 : 2);
     });

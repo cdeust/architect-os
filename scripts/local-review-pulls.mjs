@@ -8,6 +8,7 @@ import { privateStateDirectory, StateJournal } from '@architect-os/sandbox/state
 import { committedLauncherTarget } from '../packages/sandbox/dist/src/planning-target.js';
 import { parseLoopTarget } from '../packages/sandbox/dist/src/delivery-target.js';
 import { standingReviewRefusal } from '../tools/loop/src/domain/chain.ts';
+import { EffectiveJobs, validateJobs, validateRun } from '../tools/workflow-programs/src/domain/gate-run.ts';
 import delivery from '../tools/deliver/deliver.json' with { type: 'json' };
 
 const refusal = 'SPEC_REVIEW_PULL_REFUSED';
@@ -43,7 +44,15 @@ export function workstationReviews(config, token, runtime, request = fetch) {
       app: raw.requires.identity.app,
       token,
       announce: (url) => process.stderr.write('Review ' + url + '\n'),
-      record: (event) => history.append(JSON.stringify(event) + '\n'),
+      prior: (commit) =>
+        history
+          .read()
+          .toString('utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => JSON.parse(line))
+          .findLast((row) => row.state === 'proposed' && row.commit === commit),
+      record: (event) => history.appendLine(JSON.stringify(event)),
     },
     request,
   );
@@ -52,7 +61,7 @@ export function workstationReviews(config, token, runtime, request = fetch) {
 // GitHub REST API, Git database / trees, commits and references, Pull requests / reviews.
 // The body of a review and the user-editable pull title are never approval inputs.
 export function reviewPulls(
-  { id, target, step, app, token, announce, record, privatePaths = [] },
+  { id, target, step, app, token, announce, record, privatePaths = [], prior = () => undefined },
   request = fetch,
   wait = delay,
 ) {
@@ -104,6 +113,81 @@ export function reviewPulls(
     }
   }
 
+  // These are PR runs against an isolated review base. Reuse the merge gate's effective-attempt
+  // rules, but bind both refs to this review instead of assuming a merge into main.
+  async function gate({ number, head, base }, review, root) {
+    async function latest() {
+      const { workflow_runs: runs, total_count: count } = await api(
+        '/actions/workflows/gate.yml/runs?event=pull_request&head_sha=' + head + '&per_page=100&page=1',
+      );
+      requireReview(
+        Array.isArray(runs) && runs.length === count && runs.every((r) => Number.isSafeInteger(r.id)),
+      );
+      const run = runs.sort((a, b) => b.id - a.id)[0];
+      if (!run || run.status !== 'completed' || run.conclusion !== 'success') return;
+      validateRun(run, repository);
+      requireReview(
+        matches(run.repository) &&
+          matches(run.head_repository) &&
+          run.head_sha === head &&
+          run.head_branch === review &&
+          run.pull_requests.some(
+            (p) =>
+              p.number === number &&
+              p.head.sha === head &&
+              p.head.ref === review &&
+              p.base.sha === base &&
+              p.base.ref === root,
+          ),
+      );
+      return run;
+    }
+    const run = await latest();
+    if (!run) return;
+    const effective = new EffectiveJobs(run);
+    let seen = 0,
+      total;
+    for (let page = 1; ; page++) {
+      const { jobs, total_count: count } = await api(
+        '/actions/runs/' + run.id + '/jobs?filter=all&per_page=100&page=' + page,
+      );
+      total ??= count;
+      requireReview(Number.isSafeInteger(count) && count === total && Array.isArray(jobs) && jobs.length > 0);
+      for (const job of jobs) effective.add(job);
+      seen += jobs.length;
+      requireReview(seen <= total);
+      if (seen === total) break;
+    }
+    validateJobs(effective.jobs);
+    const current = await latest();
+    if (current?.id === run.id && current.run_attempt === run.run_attempt)
+      return { run: run.id, attempt: run.run_attempt };
+  }
+
+  async function propose({ title, tree, start, root, review }) {
+    const change = await api('/git/commits', { message: title, tree: tree.sha, parents: [start] });
+    requireReview(
+      sha(change.sha) &&
+        change.tree.sha === tree.sha &&
+        change.parents.length === 1 &&
+        change.parents[0].sha === start,
+    );
+    for (const [name, value] of [
+      [root, start],
+      [review, change.sha],
+    ]) {
+      const created = await api('/git/refs', { ref: 'refs/heads/' + name, sha: value });
+      requireReview(created.ref === 'refs/heads/' + name && created.object.sha === value);
+    }
+    const pull = await api('/pulls', {
+      title,
+      head: review,
+      base: root,
+      body: 'Review the text in Files changed. The launcher waits for your approval and both Gate jobs on this commit. No merge is needed.',
+    });
+    return { pull, head: change.sha };
+  }
+
   let next = 0;
   let previous;
   return async (stage, page, commit) => {
@@ -141,34 +225,45 @@ export function reviewPulls(
       requireReview(
         !findCredentialInBytes(Buffer.from(text)) && !privatePaths.some((path) => text.includes(path)),
       );
+      const path = 'tasks/reviews/' + commit + '/' + stage + '.txt';
       const tree = await api('/git/trees', {
         base_tree: snapshot.tree.sha,
-        tree: [
-          { path: 'reviews/' + commit + '/' + stage + '.txt', mode: '100644', type: 'blob', content: text },
-        ],
+        tree: [{ path, mode: '100644', type: 'blob', content: text }],
       });
       requireReview(sha(tree.sha) && tree.sha !== snapshot.tree.sha);
-      const change = await api('/git/commits', { message: title, tree: tree.sha, parents: [start] });
-      requireReview(
-        sha(change.sha) &&
-          change.tree.sha === tree.sha &&
-          change.parents.length === 1 &&
-          change.parents[0].sha === start,
-      );
-      const head = change.sha;
-      for (const [name, value] of [
-        [root, start],
-        [review, head],
-      ]) {
-        const created = await api('/git/refs', { ref: 'refs/heads/' + name, sha: value });
-        requireReview(created.ref === 'refs/heads/' + name && created.object.sha === value);
+      const document = hash('sha256', text);
+      const saved = prior(commit);
+      let head, pull, relocatedFrom;
+      if (saved) {
+        // Never discover a review by its title. Reconstruct the entire expected tree from the
+        // trusted base and canonical page. A pre-path journal permits only the one path move.
+        requireReview(
+          saved.id === id &&
+            saved.repository === repository &&
+            saved.base === start &&
+            saved.commit === commit &&
+            saved.stage === stage &&
+            saved.document === document &&
+            sha(saved.head) &&
+            Number.isSafeInteger(saved.number) &&
+            saved.number > 0,
+        );
+        pull = await api('/pulls/' + saved.number);
+        head = pull.head.sha;
+        requireReview(pull.number === saved.number && sha(head));
+        const change = await api('/git/commits/' + head);
+        requireReview(change.sha === head && change.tree.sha === tree.sha && change.parents.length === 1);
+        if (saved.path === undefined) {
+          requireReview(change.parents[0].sha === saved.head);
+          relocatedFrom = saved.head;
+        } else {
+          requireReview(saved.path === path && head === saved.head);
+          relocatedFrom = saved.relocatedFrom;
+          requireReview(change.parents[0].sha === (relocatedFrom ?? start));
+        }
+      } else {
+        ({ head, pull } = await propose({ title, tree, start, root, review }));
       }
-      const pull = await api('/pulls', {
-        title,
-        head: review,
-        base: root,
-        body: 'Review the text in Files changed. Approve this revision or request changes. No merge is needed.',
-      });
       const number = pull.number;
       const verify = (p) =>
         requireReview(
@@ -195,7 +290,9 @@ export function reviewPulls(
         commit,
         head,
         base: start,
-        document: hash('sha256', text),
+        document,
+        path,
+        ...(relocatedFrom && { relocatedFrom }),
       };
       record({ ...binding, state: 'proposed' });
       announce('https://github.com/' + repository + '/pull/' + number);
@@ -203,13 +300,25 @@ export function reviewPulls(
         const decisions = await reviews(number);
         verify(await api('/pulls/' + number));
         const reason = standingReviewRefusal(decisions, target.operators, head);
-        if (!reason) {
-          record({ ...binding, state: 'approved', decisions });
+        const verdict = !reason && (await gate(binding, review, root));
+        if (verdict) {
+          const current = await reviews(number);
+          verify(await api('/pulls/' + number));
+          requireReview(!standingReviewRefusal(current, target.operators, head));
+          record({ ...binding, state: 'approved', decisions: current, gate: verdict });
           previous = commit;
           next++;
           return;
         }
-        requireReview(reason === 'NO_APPROVAL' && !decisions.some((r) => r.state === 'DISMISSED'));
+        const staleMove =
+          reason === 'APPROVAL_STALE' &&
+          relocatedFrom &&
+          decisions.some((r) => r.state === 'APPROVED' && r.commit === relocatedFrom);
+        requireReview(
+          !reason ||
+            ((reason === 'NO_APPROVAL' || staleMove) &&
+              !decisions.some((r) => r.state === 'DISMISSED' && r.commit !== relocatedFrom)),
+        );
         await wait(delivery.pollSeconds * 1000);
       }
     } catch {

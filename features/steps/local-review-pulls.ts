@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LocalReview } from '@architect-os/sandbox';
-import { Then } from './helpers.js';
+import { ROOT, Then } from './helpers.js';
 
 Then(
   'the noninteractive launcher binds the reviewed planning sources to the same review session',
@@ -140,12 +140,17 @@ Then('the delivery repository handles {string} without interactive input', async
   const tree = '3'.repeat(40);
   const head = '4'.repeat(40);
   const user = { id: 71, type: 'User' };
+  const { unscanned } = JSON.parse(readFileSync(join(ROOT, 'tools/watch/scans.json'), 'utf8'));
+  const recovery = ['existing page', 'moved page', 'changed page', 'wrong parent'].includes(kind);
+  let gateReads = 0;
+  let gateJobs = 0;
+  let branch = '';
   let reads = 0,
     waits = 0;
   let pull: Record<string, unknown> = {};
   const pages: string[] = [];
   const announced: string[] = [];
-  const history: { state: string; commit: string }[] = [];
+  const history: { state: string; commit: string; gate?: { attempt: number; run: number } }[] = [];
   const approvals = { state: 'APPROVED', commit_id: head, user };
   const send = async (url: string, init: RequestInit) => {
     if (url === 'https://api.github.com/graphql') {
@@ -179,14 +184,85 @@ Then('the delivery repository handles {string} without interactive input', async
         object: { type: 'commit', sha: base },
       });
     if (path === '/git/commits/' + base) return reply({ sha: base, tree: { sha: original } });
+    if (path === '/git/commits/' + head)
+      return reply({
+        sha: head,
+        tree: { sha: kind === 'changed page' ? original : tree },
+        parents: [{ sha: ['existing page', 'wrong parent'].includes(kind) ? base : original }],
+      });
     if (path === '/git/trees') {
       assert.equal(data.base_tree, original);
       assert.equal(data.tree.length, 1);
       const [file] = data.tree;
       assert.equal(file.mode, '100644');
-      assert.ok(file.path.endsWith('.txt'));
+      const stage = ['intent', 'spec', 'plan'][pages.length];
+      const commit = String(pages.length + 5).repeat(40);
+      assert.equal(file.path, 'tasks/reviews/' + commit + '/' + stage + '.txt');
+      assert.match(file.path, new RegExp(unscanned));
+      branch = 'aos-local/' + commit + '/review';
+      gateReads = 0;
+      reads = 0;
       pages.push(file.content);
+      if (recovery)
+        pull = {
+          user: { type: 'Bot', login: 'app[bot]' },
+          number: pages.length,
+          state: 'open',
+          draft: false,
+          head: { ref: branch, repo, sha: head },
+          base: { ref: 'aos-local/' + commit + '/base', repo, sha: base },
+        };
       return reply({ sha: tree });
+    }
+    if (recovery && data) throw Error('recovery cannot create a PR or commit');
+    if (
+      path ===
+      '/actions/workflows/gate.yml/runs?event=pull_request&head_sha=' + head + '&per_page=100&page=1'
+    ) {
+      gateReads++;
+      const run = {
+        id: 25,
+        name: 'gate',
+        path: kind === 'other workflow' ? '.github/workflows/other.yml' : '.github/workflows/gate.yml',
+        run_attempt: kind === 'changed attempt' && gateReads > 1 ? 3 : 2,
+        head_sha: kind === 'other head' ? base : head,
+        head_branch: branch,
+        event: 'pull_request',
+        repository: repo,
+        head_repository: repo,
+        status: kind === 'gate still running' && gateReads === 1 ? 'in_progress' : 'completed',
+        conclusion: kind === 'old run green' ? 'failure' : 'success',
+        pull_requests: [
+          {
+            number: kind === 'other pull' ? 100 : pages.length,
+            head: { sha: head, ref: branch },
+            base: { sha: base, ref: branch.replace(/review$/, 'base') },
+          },
+        ],
+      };
+      const runs = kind === 'old run green' ? [{ ...run, id: 24, conclusion: 'success' }, run] : [run];
+      return reply({ total_count: runs.length, workflow_runs: runs });
+    }
+    if (path === '/actions/runs/25/jobs?filter=all&per_page=100&page=1') {
+      gateJobs++;
+      const job = { run_id: 25, head_sha: head, status: 'completed', conclusion: 'success', run_attempt: 1 };
+      const jobs = [
+        { ...job, name: 'gate-linux', id: 101, conclusion: kind === 'failed Linux' ? 'failure' : 'success' },
+        ...(kind === 'missing macOS'
+          ? []
+          : [
+              {
+                ...job,
+                name: 'gate-macos',
+                id: 102,
+                conclusion: kind === 'skipped macOS' ? 'skipped' : 'success',
+              },
+            ]),
+        ...(kind === 'red rerun'
+          ? [{ ...job, name: 'gate-linux', id: 103, run_attempt: 2, conclusion: 'failure' }]
+          : []),
+      ];
+      return reply({ total_count: jobs.length, jobs });
     }
     if (path === '/git/commits')
       return reply({
@@ -228,6 +304,9 @@ Then('the delivery repository handles {string} without interactive input', async
     if (kind === 'approval on page two' && reads === 1)
       return reply(Array(30).fill({ ...approvals, state: 'COMMENTED' }));
     if (kind === 'three approvals' && reads === 1) return reply([]);
+    if (kind === 'moved page' && reads === 1) return reply([{ ...approvals, commit_id: original }]);
+    if (kind === 'approval withdrawn' && reads > 1)
+      return reply([{ ...approvals, state: 'CHANGES_REQUESTED' }]);
     if (kind === 'undeclared reviewer') return reply([{ ...approvals, user: { ...user, id: 77 } }]);
     if (kind === 'comment') return reply([{ ...approvals, state: 'COMMENTED', body: 'approve' }]);
     if (kind === 'stale approval') return reply([{ ...approvals, commit_id: original }]);
@@ -244,13 +323,31 @@ Then('the delivery repository handles {string} without interactive input', async
         app: 'app',
         token: 'test-host-only',
         target: { repository: 'owner/code', destination: 'main', operators: [user.id] },
+        prior: (commit: string) =>
+          recovery
+            ? {
+                repository: repo.full_name,
+                id: repo.id,
+                number: pages.length,
+                commit,
+                stage: ['intent', 'spec', 'plan'][pages.length - 1],
+                base,
+                head: kind === 'existing page' ? head : original,
+                ...(kind === 'existing page' && {
+                  path:
+                    'tasks/reviews/' + commit + '/' + ['intent', 'spec', 'plan'][pages.length - 1] + '.txt',
+                }),
+                document: hash('sha256', pages.at(-1)!),
+              }
+            : undefined,
         record: (entry: (typeof history)[number]) => history.push(entry),
         announce: (url: string) => announced.push(url),
       },
       send,
       async () => {
         waits++;
-        if (kind !== 'three approvals' || waits > 3) throw Error('end of fixture');
+        if (!['three approvals', 'gate still running', 'moved page'].includes(kind) || waits > 3)
+          throw Error('end of fixture');
       },
     );
     const stages = kind === 'unexpected order' ? ['plan'] : ['intent', 'spec', 'plan'];
@@ -263,13 +360,25 @@ Then('the delivery repository handles {string} without interactive input', async
       assert.equal(history.at(-1)?.commit, commit);
     }
   };
-  if (['three approvals', 'approval on page two', 'private repository'].includes(kind)) {
+  if (
+    [
+      'three approvals',
+      'approval on page two',
+      'private repository',
+      'gate still running',
+      'moved page',
+      'existing page',
+    ].includes(kind)
+  ) {
     await flow();
     assert.deepEqual(
       history.map((entry) => entry.state),
       Array(3).fill(['proposed', 'approved']).flat(),
     );
-    assert.equal(waits, kind === 'three approvals' ? 3 : 0);
+    assert.equal(waits, ['three approvals', 'gate still running', 'moved page'].includes(kind) ? 3 : 0);
+    assert.equal(gateJobs, 3);
+    for (const entry of history.filter((x) => x.state === 'approved'))
+      assert.deepEqual(entry.gate, { run: 25, attempt: 2 });
     assert.ok(pages[2]!.includes('draft pull request only'));
   } else {
     await assert.rejects(flow(), { message: 'SPEC_REVIEW_PULL_REFUSED' });

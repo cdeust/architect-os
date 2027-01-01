@@ -20,6 +20,8 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
       | OpenAI success |
       | OpenAI pull reviews |
       | OpenAI pull refusal |
+      | OpenAI pull recovery |
+      | OpenAI pull recovery exhaustion |
       | OpenAI decline intent |
       | OpenAI decline spec |
       | OpenAI stale decision |
