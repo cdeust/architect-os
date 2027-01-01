@@ -1,0 +1,29 @@
+Review intent for openai-checkout-authority
+Target cdeust/architect-os → main
+Local commit 3dfacb7f225ada6813d8ea250688fd4b63038d0d
+
+# Intent: Verify that both Step readers refuse an authority inside the launcher checkout
+
+Author: Architect OS maintainers
+Status: ready
+Provider: openai
+
+## Problem
+
+The source and compiled Step readers must both reject an authority inside the launcher checkout. The fix for #307 delivered in #458 now makes the two roots equal. The scenario in `features/repository/launcher-checkout.feature` uses `features/steps/launcher-checkout.ts::checkoutOf` to check the exported root. Equality alone does not demonstrate how `packages/sandbox/src/step-admission.ts::readStepAdmission` uses the default checkout when it calls `packages/sandbox/src/authority-floor.ts::authorityFloor`.
+
+The existing authority checks live in `packages/sandbox/src/authority-floor.ts`. Both readers must still apply them.
+
+## Proposed outcome
+
+Extend the repository regression with real filesystem reads using both the source module in `packages/sandbox/src/step-admission.ts` and the actual compiled module in `packages/sandbox/dist/src/step-admission.js` built by typecheck. Exercise each reader with exactly the path, a separate worktree and the authority directory. Leave the fourth argument absent so the default launcher checkout is exercised.
+
+For each reader, place an otherwise valid private authority inside its physical checkout, outside the packages directory. Assert the exact STEP_ADMISSION_REQUIRED refusal. Use a second private authority outside both the checkout and the worktree and verify that the same harmless JSON bytes are read successfully by each reader. Ensure an incorrect root of packages would fail the test and a reader refusing every input would fail the control. Keep the existing root assertions. Isolate and clean up only the test's own disposable files, even on failure. Never use a real host authority or delivery receipt.
+
+## Affected users and systems
+
+Maintainers of the Step admission boundary on Linux and macOS. Extend `features/repository/launcher-checkout.feature` and its steps in `features/steps/launcher-checkout.ts`. Record the behavior and verification in French in `docs/design/journal/524.md`.
+
+## Constraints
+
+Limit the Plan and the patch to exactly those three paths. Leave production code, providers, generated output, credentials, permissions, policies, existing journal entries and Gate unchanged. No mocks of the reader or authority floor, path overrides for the launcher, skipped tests or new dependencies. Missing compiled output must fail. Run npm run typecheck and verify the new behavior alongside the existing launcher checkout, authority floor and Step admission scenarios with npm run test:files under the admitted launcher. Preserve human approvals and leave the final pull request in draft.
