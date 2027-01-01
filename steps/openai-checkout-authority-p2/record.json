@@ -1,0 +1,461 @@
+{
+  "step": "openai-checkout-authority-p2",
+  "startedAt": "2027-01-01T19:17:38.330Z",
+  "tree": {
+    "commit": "2df16b3f0aa054cac1e70900c9939ed7184f6934",
+    "tree": "2703184523cf53273d44260883f8e279a825dd01",
+    "clean": true
+  },
+  "inputs": {
+    "brief.md": "d27eea0a50ddc05b52ab109091b4f9a96184b0fc2938a54083a8cff9910a09ea",
+    "step.json": "4b1d1b7d359dcf9ec7a1b93fc286a28fac8c787deb707cac1414193eee9ffd1d",
+    "spec.md": "b987556aae53a84e1a86f6cc302175f563c2c0a0d1121f34980e0b3ba543fe02",
+    "plan.md": "3928a25266b554af622bf8d1b5bc490398bada8f10bb646e1acec3a091746b3a"
+  },
+  "tickets": [
+    {
+      "id": "TICKET-001",
+      "story_points": 3,
+      "depends_on": [],
+      "acceptance_ids": [
+        "AC-001",
+        "AC-002",
+        "AC-003"
+      ]
+    },
+    {
+      "id": "TICKET-002",
+      "story_points": 5,
+      "depends_on": [
+        "TICKET-001"
+      ],
+      "acceptance_ids": [
+        "AC-007",
+        "AC-008"
+      ]
+    },
+    {
+      "id": "TICKET-003",
+      "story_points": 5,
+      "depends_on": [
+        "TICKET-002"
+      ],
+      "acceptance_ids": [
+        "AC-004",
+        "AC-005"
+      ]
+    },
+    {
+      "id": "TICKET-004",
+      "story_points": 3,
+      "depends_on": [
+        "TICKET-003"
+      ],
+      "acceptance_ids": [
+        "AC-006"
+      ]
+    },
+    {
+      "id": "TICKET-005",
+      "story_points": 2,
+      "depends_on": [
+        "TICKET-004"
+      ],
+      "acceptance_ids": [
+        "AC-009"
+      ]
+    },
+    {
+      "id": "TICKET-006",
+      "story_points": 2,
+      "depends_on": [
+        "TICKET-005"
+      ],
+      "acceptance_ids": [
+        "AC-010"
+      ]
+    },
+    {
+      "id": "TICKET-007",
+      "story_points": 1,
+      "depends_on": [
+        "TICKET-006"
+      ],
+      "acceptance_ids": [
+        "AC-011",
+        "AC-012"
+      ]
+    }
+  ],
+  "claims": {
+    "valid": true,
+    "given": [
+      {
+        "id": "CL-1",
+        "sha256": "7474bfc75b06101daebc1c580d76ef7c809cde72451599c6503cc0faa4c86bee"
+      }
+    ]
+  },
+  "admission_sha256": "d490f0d4189ee429c77ce5181ab63b5f22489c28a87c2ae7bda823cb3752e2e1",
+  "report_sha256": "0a1274b762540a50f5e76b4a04031bc8fb9d0ae4ca896eae7504a84d4d20a69b",
+  "reviewPolicy": {
+    "commit": "984a86bdb5ef37e02474ee36293a135ac84332e0",
+    "sha256": "154d1d3a322c7f307aadfbb7933da9404609382b808165eb357365ac453875b7"
+  },
+  "targetSkills": "none",
+  "launcher": {
+    "change-check.mjs": "7eb5b8ca7575deb15d832e44b666970309a83ef77ea8c72c23be48cd0b1bdb10",
+    "code.json": "a80e98835aa1af5c3772a9c415af1c229e7ffdb51e56d60f4177121ff099783d",
+    "docker/app-server.py": "eba9016e6490ff0bea8f5c9d1cd6e935bc526e4c19216a5f420d9d07dd306e4e",
+    "docker/arm64.dockerfile": "54ab45d1162ab27f84755fbd52f7dab0065d291ee6418e62bed7ecce694c3278",
+    "docker/arm64.json": "85a5718e289bd33dbf9763bccbc1974ede1bbdbb713eddd5ce776917053bf9a6",
+    "docker/codex-guest.py": "08d49ef1faad63c6cb25deccbce21014deb3637e8d212910c2e088daa477ca0e",
+    "docker/delta.py": "39d5ce0551ede415cdc0af8fca4c2c89d38573d15f45a8472a41a7bbdf6f06f7",
+    "docker/install-kit.py": "05a605dd64b1a25893fb605608eae400e730564d4029ee441eac2444b8d99900",
+    "docker/isolation.json": "2db424bdb5eee452c1bb355f8e8e94b8d958d090d46a056b1d47f9d5cfe6bcc4",
+    "docker/portable.py": "599051b0f6e374f1eb74b72f323aba3e0078dca8f2bb17b79968dc2a071ff92d",
+    "git-closed.json": "63068e855a1c31af7009b41078deb565a784638607f3a61a731590b4ccb1d745",
+    "profiles/builder.json": "7225860d4daf01523809761c22ed3eaa7b2ecbfca113ccba0779bdc083211d40",
+    "profiles/checker.json": "4aaa601f80ae7a3d04037f551d0d41fbe4c3894c1dec94b36cd76764d1aafeb3",
+    "profiles/reviewer.json": "cb140086c654f009c53a8d5d460a07e031d92cb6bfdba33de34d30dc84654883",
+    "prompts/build.md": "abde701dc35dd1191b5b364713016377ea96b2aa5fdef9482704897c9d34c138",
+    "prompts/review.md": "dd5406cac87e1cd996466297f64e4aa58986e328fe35cf67d58b19abd76677b0",
+    "review.json": "28586990073aa24348eac5cb498f0b5ef20577308cd9408e262ff8edf57e2080",
+    "src/change-check.ts": "c60ad6815deb44f1c0cde3f1d9ea86cbe423e75ea8981fc617d58e594f212326",
+    "tools/plan/plan-form.json": "7847b245261a728661273aabfe4e584adf040b0b9b03f4e91464231b360af29d"
+  },
+  "sessions": [
+    {
+      "role": "build",
+      "provider": "openai",
+      "backend": "docker",
+      "client": {
+        "version": "codex-cli 0.180.0",
+        "sha256": "d18547f82cd1c96d6610efd397cf313a64da3803bc2ee037fe20002ff65d624e"
+      },
+      "usage": {
+        "inputTokens": 364428,
+        "outputTokens": 4326
+      },
+      "responses": [
+        {
+          "model": "gpt-6.3-astra",
+          "request": 1,
+          "terminal": "completed",
+          "inputTokens": 8842,
+          "outputTokens": 95
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 2,
+          "terminal": "completed",
+          "inputTokens": 15223,
+          "outputTokens": 105
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 3,
+          "terminal": "completed",
+          "inputTokens": 18623,
+          "outputTokens": 159
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 4,
+          "terminal": "completed",
+          "inputTokens": 20434,
+          "outputTokens": 188
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 5,
+          "terminal": "completed",
+          "inputTokens": 22339,
+          "outputTokens": 147
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 6,
+          "terminal": "completed",
+          "inputTokens": 23325,
+          "outputTokens": 117
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 7,
+          "terminal": "completed",
+          "inputTokens": 24344,
+          "outputTokens": 1073
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 8,
+          "terminal": "completed",
+          "inputTokens": 25894,
+          "outputTokens": 237
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 9,
+          "terminal": "completed",
+          "inputTokens": 26736,
+          "outputTokens": 193
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 10,
+          "terminal": "completed",
+          "inputTokens": 27314,
+          "outputTokens": 577
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 11,
+          "terminal": "completed",
+          "inputTokens": 28791,
+          "outputTokens": 163
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 12,
+          "terminal": "completed",
+          "inputTokens": 29487,
+          "outputTokens": 74
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 13,
+          "terminal": "completed",
+          "inputTokens": 30410,
+          "outputTokens": 103
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 14,
+          "terminal": "completed",
+          "inputTokens": 31171,
+          "outputTokens": 281
+        },
+        {
+          "model": "gpt-6.3-astra",
+          "request": 15,
+          "terminal": "completed",
+          "inputTokens": 31495,
+          "outputTokens": 814
+        }
+      ],
+      "model": "gpt-6.3-astra",
+      "effort": "medium",
+      "completed": true,
+      "exitCode": 0,
+      "stopped": false,
+      "durationSeconds": 134,
+      "costUsd": null,
+      "costByModel": {}
+    },
+    {
+      "role": "review",
+      "provider": "openai",
+      "backend": "docker",
+      "sessionId": "01a2d2bf-08bb-7790-8c82-e8424b760918",
+      "client": {
+        "version": "codex-cli 0.180.0",
+        "sha256": "d18547f82cd1c96d6610efd397cf313a64da3803bc2ee037fe20002ff65d624e"
+      },
+      "usage": {
+        "inputTokens": 371531,
+        "outputTokens": 8045
+      },
+      "responses": [
+        {
+          "model": "gpt-6.2-sol",
+          "request": 1,
+          "terminal": "completed",
+          "inputTokens": 13518,
+          "outputTokens": 118
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 2,
+          "terminal": "completed",
+          "inputTokens": 18789,
+          "outputTokens": 163
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 3,
+          "terminal": "completed",
+          "inputTokens": 24420,
+          "outputTokens": 213
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 4,
+          "terminal": "completed",
+          "inputTokens": 29997,
+          "outputTokens": 190
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 5,
+          "terminal": "completed",
+          "inputTokens": 32733,
+          "outputTokens": 190
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 6,
+          "terminal": "completed",
+          "inputTokens": 33996,
+          "outputTokens": 161
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 7,
+          "terminal": "completed",
+          "inputTokens": 37095,
+          "outputTokens": 746
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 8,
+          "terminal": "completed",
+          "inputTokens": 42379,
+          "outputTokens": 231
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 9,
+          "terminal": "completed",
+          "inputTokens": 45365,
+          "outputTokens": 454
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 10,
+          "terminal": "completed",
+          "inputTokens": 45889,
+          "outputTokens": 284
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "request": 11,
+          "terminal": "completed",
+          "inputTokens": 47350,
+          "outputTokens": 5295
+        }
+      ],
+      "name": "acceptance",
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "completed": true,
+      "exitCode": 0,
+      "stopped": false,
+      "durationSeconds": 188,
+      "costUsd": null,
+      "costByModel": {}
+    }
+  ],
+  "checks": [
+    {
+      "name": "compile",
+      "passed": true,
+      "stopped": false,
+      "durationSeconds": 21
+    },
+    {
+      "name": "scenarios",
+      "passed": true,
+      "stopped": false,
+      "durationSeconds": 791
+    },
+    {
+      "name": "witness",
+      "passed": true,
+      "stopped": false,
+      "durationSeconds": 34
+    }
+  ],
+  "reviews": [
+    {
+      "name": "acceptance",
+      "verdict": "request_changes",
+      "findings": 1,
+      "criteria": [
+        {
+          "id": "AC-001",
+          "status": "met"
+        },
+        {
+          "id": "AC-002",
+          "status": "met"
+        },
+        {
+          "id": "AC-003",
+          "status": "met"
+        },
+        {
+          "id": "AC-004",
+          "status": "met"
+        },
+        {
+          "id": "AC-005",
+          "status": "met"
+        },
+        {
+          "id": "AC-006",
+          "status": "met"
+        },
+        {
+          "id": "AC-007",
+          "status": "met"
+        },
+        {
+          "id": "AC-008",
+          "status": "met"
+        },
+        {
+          "id": "AC-009",
+          "status": "met"
+        },
+        {
+          "id": "AC-010",
+          "status": "unmet"
+        },
+        {
+          "id": "AC-011",
+          "status": "unmet"
+        },
+        {
+          "id": "AC-012",
+          "status": "met"
+        }
+      ],
+      "claims": [
+        {
+          "id": "CL-1",
+          "status": "refuted"
+        }
+      ]
+    }
+  ],
+  "outcome": "refused",
+  "kept": {
+    "run": "rDbD07Y",
+    "files": {
+      "build.claims.json": "dcb823495217191f7fd8ce1d53dc723febcbc4538006a8c3f24ec12c5c70ea40",
+      "check.compile.json": "11d42ac45f48eee033fa51afb9a725aaf8db36d73240f14b386dba864a5e9d04",
+      "check.scenarios.json": "6a65bb895fff1d4df89482e64565d202132439067e8d26a6c9be152210c84f97",
+      "check.witness.json": "bef8070db855c5558a5bd3d74e310e04c314f871d4baa86c654e05e4048392c4",
+      "review.acceptance.verdict.json": "35e0019ead969a0b5418ce2ab7a5717d5f26686259d9fdab0a4323c2ba7502e7"
+    }
+  },
+  "errors": {
+    "sha256": "be856089ec7e9105c5a6d3d648a8e5b71b13272615852414e71c94511f334e3a",
+    "shown": {
+      "scout": [],
+      "build": [],
+      "review": []
+    }
+  }
+}

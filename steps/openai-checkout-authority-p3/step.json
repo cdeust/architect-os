@@ -1,0 +1,142 @@
+{
+  "build": {
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "limitSeconds": 900,
+    "provider": "openai"
+  },
+  "scouts": [],
+  "checks": [
+    {
+      "name": "compile",
+      "command": [
+        "node",
+        "${launcher}/change-check.mjs",
+        "compile"
+      ],
+      "limitSeconds": 1920
+    },
+    {
+      "name": "scenarios",
+      "command": [
+        "node",
+        "${launcher}/change-check.mjs",
+        "scenarios"
+      ],
+      "limitSeconds": 1920
+    },
+    {
+      "name": "witness",
+      "command": [
+        "node",
+        "${launcher}/change-check.mjs",
+        "witness"
+      ],
+      "limitSeconds": 1920
+    }
+  ],
+  "reviews": [
+    {
+      "model": "gpt-6.2-sol",
+      "effort": "high",
+      "limitSeconds": 600,
+      "name": "acceptance",
+      "provider": "openai"
+    }
+  ],
+  "parallel": 2,
+  "tickets": [
+    {
+      "id": "TICKET-001",
+      "story_points": 3,
+      "depends_on": [],
+      "acceptance_ids": [
+        "AC-001",
+        "AC-002",
+        "AC-003"
+      ]
+    },
+    {
+      "id": "TICKET-002",
+      "story_points": 5,
+      "depends_on": [
+        "TICKET-001"
+      ],
+      "acceptance_ids": [
+        "AC-007",
+        "AC-008"
+      ]
+    },
+    {
+      "id": "TICKET-003",
+      "story_points": 5,
+      "depends_on": [
+        "TICKET-002"
+      ],
+      "acceptance_ids": [
+        "AC-004",
+        "AC-005"
+      ]
+    },
+    {
+      "id": "TICKET-004",
+      "story_points": 3,
+      "depends_on": [
+        "TICKET-003"
+      ],
+      "acceptance_ids": [
+        "AC-006"
+      ]
+    },
+    {
+      "id": "TICKET-005",
+      "story_points": 2,
+      "depends_on": [
+        "TICKET-004"
+      ],
+      "acceptance_ids": [
+        "AC-009"
+      ]
+    },
+    {
+      "id": "TICKET-006",
+      "story_points": 2,
+      "depends_on": [
+        "TICKET-005"
+      ],
+      "acceptance_ids": [
+        "AC-010"
+      ]
+    },
+    {
+      "id": "TICKET-007",
+      "story_points": 1,
+      "depends_on": [
+        "TICKET-006"
+      ],
+      "acceptance_ids": [
+        "AC-011",
+        "AC-012"
+      ]
+    }
+  ],
+  "acceptance": [
+    "AC-001",
+    "AC-002",
+    "AC-003",
+    "AC-004",
+    "AC-005",
+    "AC-006",
+    "AC-007",
+    "AC-008",
+    "AC-009",
+    "AC-010",
+    "AC-011",
+    "AC-012"
+  ],
+  "pass": {
+    "number": 3,
+    "after": "openai-checkout-authority-p2",
+    "record_sha256": "b24e2d8cebd02ed99d7dbb0201a96ed1289373404e3a0cce38692f93e0c90a0e"
+  }
+}
