@@ -343,7 +343,7 @@ async function runOpenAIStep<T>(
           throw error;
         }
       },
-      record: (r) => journal.append(JSON.stringify(r) + '\n'),
+      record: (r, failure) => journal.append(JSON.stringify(failure ? { ...r, failure } : r) + '\n'),
     });
     if (signInRequired) throw Error('OPENAI_SIGN_IN_REQUIRED');
     return outcome;

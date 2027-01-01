@@ -4,6 +4,28 @@ Feature: The host relays the native Responses protocol
   Scenario: Native tool calls, results and a new notification retain their wire bytes
     Then the host relays two native Responses requests byte for byte
 
+  Scenario Outline: A refusal records only its phase and observed HTTP status outside the receipt
+    Then only the host sees the failure at "<phase>" with HTTP status "<status>" for "<case>"
+
+    Examples:
+      | case                  | phase       | status |
+      | account failure       | account     |        |
+      | network failure       | transport   |        |
+      | cut before the answer | transport   |        |
+      | http error            | http        | 403    |
+      | rate limit            | http        | 429    |
+      | wrong type            | envelope    | 200    |
+      | cut                   | stream      | 200    |
+      | cut in the answer     | stream      | 200    |
+      | named error           | error-event | 200    |
+      | anonymous error       | error-event | 200    |
+      | invalid usage         | terminal    | 200    |
+      | wrong model           | model       | 200    |
+      | client start          | client      | 200    |
+      | client write          | client      | 200    |
+      | token excess          | tokens      | 200    |
+      | output excess         | bytes       | 200    |
+
   Scenario Outline: Only an admitted run can dispatch to the upstream
     Then the Responses proxy rejects "<request>" before upstream access
 

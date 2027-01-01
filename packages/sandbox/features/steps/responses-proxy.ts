@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { codexModels, LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { Then } from '@cucumber/cucumber';
 import { CutRequest } from '../../src/model-call.js';
-import { ResponsesProxy, type RelayRequest, type ResponseReceipt } from '../../src/responses-proxy.js';
+import {
+  ResponsesProxy,
+  type RelayRequest,
+  type ResponseFailure,
+  type ResponseReceipt,
+} from '../../src/responses-proxy.js';
 
 const [, SOL] = codexModels;
 const model = SOL;
@@ -22,6 +27,7 @@ const terminal = (status: string, which: string = model, total = 5) =>
 function fixture(kind = 'completed', other = 'other') {
   let sent = 0;
   const log: ResponseReceipt[] = [];
+  const failures: ResponseFailure[] = [];
   const requests: Uint8Array[] = [];
   const responses: Buffer[] = [];
   const observed: Buffer[] = [];
@@ -46,8 +52,17 @@ function fixture(kind = 'completed', other = 'other') {
       },
     );
     sent++;
+    if (kind === 'network failure') throw Error(account);
     if (kind === 'cut before the answer') throw new CutRequest(7);
     requests.push(init!.body as Uint8Array);
+    if (kind === 'rate limit') return new Response(account, { status: 429 });
+    if (kind === 'named error' || kind === 'anonymous error')
+      return new Response(
+        kind === 'named error'
+          ? 'event: error\ndata: ' + account + '\n\n'
+          : wire({ type: 'error', message: account }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
     const bytes = Buffer.from(
       message +
         (kind === 'cut'
@@ -87,8 +102,14 @@ function fixture(kind = 'completed', other = 'other') {
   const proxy = new ResponsesProxy(
     model,
     budget,
-    async () => account,
-    (r) => log.push(r),
+    async () => {
+      if (kind === 'account failure') throw Error(account);
+      return account;
+    },
+    (r, failure) => {
+      log.push(r);
+      if (failure) failures.push(failure);
+    },
     upstream,
   );
   const request: RelayRequest = {
@@ -100,13 +121,26 @@ function fixture(kind = 'completed', other = 'other') {
   };
   const downstream = {
     start: async (status: number, headers: Record<string, string>) => {
+      if (kind === 'client start') throw Error(account);
       starts.push({ status, headers });
     },
     write: async (bytes: Uint8Array) => {
+      if (kind === 'client write') throw Error(account);
       observed.push(Buffer.from(bytes));
     },
   };
-  return { requests, responses, observed, starts, proxy, request, downstream, log, sent: () => sent };
+  return {
+    requests,
+    responses,
+    observed,
+    starts,
+    proxy,
+    request,
+    downstream,
+    log,
+    failures,
+    sent: () => sent,
+  };
 }
 Then('the host relays two native Responses requests byte for byte', async function () {
   const f = fixture();
@@ -123,6 +157,7 @@ Then('the host relays two native Responses requests byte for byte', async functi
   assert.deepEqual(r1, expected);
   assert.deepEqual(r2, { ...expected, request: 2 });
   assert.deepEqual(f.log, [r1, r2]);
+  assert.deepEqual(f.failures, []);
   assert.deepEqual(
     f.requests.map((b) => Buffer.from(b)),
     [f.request.body, second],
@@ -139,6 +174,22 @@ Then('the host relays two native Responses requests byte for byte', async functi
   assert.equal(f.sent(), 2);
   f.proxy.revoke();
 });
+Then(
+  'only the host sees the failure at {string} with HTTP status {string} for {string}',
+  async (stage: string, status: string, kind: string) => {
+    const f = fixture(kind, 'private-model');
+    const run = () => f.proxy.relay(f.request, f.downstream);
+    await assert.rejects(run());
+    await assert.rejects(run(), { message: 'RESPONSES_TOKEN' });
+    assert.equal(f.sent(), kind === 'account failure' ? 0 : 1);
+    assert.deepEqual(f.failures, [{ stage, ...(status && { status: Number(status) }) }]);
+    assert.deepEqual(f.log, [
+      kind === 'token excess'
+        ? { model, request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 }
+        : { model, request: 1, terminal: 'interrupted', inputTokens: null, outputTokens: null },
+    ]);
+  },
+);
 Then('the Responses proxy rejects {string} before upstream access', async function (kind: string) {
   const f = fixture();
   const r = f.request;
@@ -352,6 +403,7 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
   const receipts: ResponseReceipt[] = [];
   let requests = 0,
     grants = 0;
+  const failures: ResponseFailure[] = [];
   let ready!: () => void, resume!: () => void;
   const staged = new Promise<void>((done) => {
     ready = done;
@@ -371,7 +423,10 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
       if (kind === 'revoke during access') proxy.revoke();
       return 'fixture';
     },
-    (r) => receipts.push(r),
+    (r, failure) => {
+      receipts.push(r);
+      if (failure) failures.push(failure);
+    },
     async (_url, init) => {
       requests++;
       assert.equal(init?.cache, 'no-store');
@@ -433,6 +488,11 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
       assert.equal(grants, 1);
       assert.equal(requests, kind === 'revoke during access' ? 0 : 1);
       assert.equal(receipts[0]?.terminal, 'interrupted');
+      assert.deepEqual(failures, [
+        kind === 'revoke during access'
+          ? { stage: 'account', stop: 'revoked' }
+          : { stage: kind === 'revoke during fetch' ? 'envelope' : 'stream', status: 200, stop: 'revoked' },
+      ]);
       assert.equal(started, ['revoke during access', 'revoke during fetch'].includes(kind) ? 0 : 1);
       assert.equal(written, kind === 'revoke at EOF' ? 1 : 0);
     } else if (kind === 'concurrent') {

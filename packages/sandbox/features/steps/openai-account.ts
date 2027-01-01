@@ -411,6 +411,13 @@ Then(
       closed = 0,
       launched = 0;
     const receipt = { model, request: 1, terminal: 'completed' as const, inputTokens: 4, outputTokens: 3 };
+    const interrupted = {
+      model,
+      request: 1,
+      terminal: 'interrupted' as const,
+      inputTokens: null,
+      outputTokens: null,
+    };
     const result = {
       provider: 'openai' as const,
       backend: 'docker' as const,
@@ -530,11 +537,14 @@ Then(
                     await assert.rejects(settings.access(new AbortController().signal));
                     return result;
                   }
-                  if (kind === 'sign-in required')
+                  if (kind === 'sign-in required') {
                     await assert.rejects(settings.access(new AbortController().signal), {
                       message: 'OPENAI_SIGN_IN_REQUIRED',
                     });
-                  else assert.equal(await settings.access(new AbortController().signal), 'test');
+                    settings.record(interrupted, { stage: 'account' });
+                    return result;
+                  }
+                  assert.equal(await settings.access(new AbortController().signal), 'test');
                   if (kind === 'refused builder') throw Error('FIXTURE_BUILD');
                   settings.record(receipt);
                   return result;
@@ -552,9 +562,13 @@ Then(
         await assert.rejects(run(), { message: 'OPENAI_ACCOUNT_UNAVAILABLE' });
       else if (['temporary account transport', 'non-error refusal'].includes(kind))
         assert.equal(await run(), result);
-      else if (kind === 'sign-in required')
+      else if (kind === 'sign-in required') {
         await assert.rejects(run(), { message: 'OPENAI_SIGN_IN_REQUIRED' });
-      else if (kind === 'refused builder') await assert.rejects(run(), { message: 'FIXTURE_BUILD' });
+        assert.deepEqual(JSON.parse(readFileSync(join(state, 'usage.jsonl'), 'utf8')), {
+          ...interrupted,
+          failure: { stage: 'account' },
+        });
+      } else if (kind === 'refused builder') await assert.rejects(run(), { message: 'FIXTURE_BUILD' });
       else if (kind === 'default builder') await assert.rejects(run(), { code: 'ENOENT' });
       else if (kind === 'public registration' || kind === 'public limits')
         await assert.rejects(run(), { message: 'OPENAI_HOST_SETTING' });

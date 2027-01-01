@@ -17,7 +17,12 @@ import {
 import { applyDockerDelta, dockerDeltaSchema, type DockerDeltaReceipt } from './docker-worktree.js';
 import { withResponsesHttp, type OpenAINetwork } from './responses-http.js';
 import type { ModelCall } from './model-call.js';
-import { ResponsesProxy, type ProxyBudget, type ResponseReceipt } from './responses-proxy.js';
+import {
+  ResponsesProxy,
+  type ProxyBudget,
+  type ResponseFailure,
+  type ResponseReceipt,
+} from './responses-proxy.js';
 const guestSchema = z.strictObject({
   exitCode: z.int().nonnegative(),
   completed: z.boolean(),
@@ -139,7 +144,7 @@ async function nativeTurn(
 export interface OpenAISettings {
   budget: Pick<ProxyBudget, 'requests' | 'tokens' | 'bytes'>;
   access: (signal: AbortSignal) => Promise<string>;
-  record: (r: ResponseReceipt) => void;
+  record: (r: ResponseReceipt, failure?: ResponseFailure) => void;
   upstream?: ModelCall;
   docker: DockerAssets;
 }
@@ -240,8 +245,8 @@ async function executeOpenAI(
     model,
     { ...budget, seconds: request.config.limitSeconds },
     access,
-    (r) => {
-      record(r);
+    (r, failure) => {
+      record(r, failure);
       receipts.push(r);
     },
     upstream,
