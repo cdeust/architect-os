@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { nativeSpecimenRouteSchema } from '@architect-os/sandbox/step-admission';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -819,18 +820,22 @@ function sealedPayload(receipt: AdmissionReceiptView) {
       raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
       review,
     },
-    specimens: [
-      {
-        role: 'build',
+    specimens: (receipt.openAI === 'workstation' ? ['build', 'review:correctness'] : ['build']).map(
+      (role) => ({
+        role,
         model: receipt.openAI
-          ? { provider: 'openai', model: 'fixture' }
+          ? { provider: 'openai', model: role === 'build' ? 'fixture' : 'fixture-review' }
           : { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        ...(receipt.openAI === 'workstation' && {
+          native_backend: nativeSpecimenRouteSchema.shape.backend.value,
+          host_policy_sha256: sha256Hex('host'),
+        }),
         prompt_sha256: sha256Hex('prompt'),
         oracle_sha256: sha256Hex('oracle'),
         cases_sha256: sha256Hex(JSON.stringify([caseInput])),
         results: [{ ...caseInput, observed: expected }],
-      },
-    ],
+      }),
+    ),
     target: receipt.target,
   };
 }
@@ -906,8 +911,9 @@ Given('a delivery admissions authority of the {word} adapter', function (name: s
   );
 });
 
-Then('the sealed OpenAI receipt requires a publication decision', function () {
-  const receipt = { ...sampleReceipt('step'), openAI: true } as const;
+Then('the sealed OpenAI receipt binds its {word} route', function (openAI: string) {
+  assert.ok(openAI === 'workstation' || openAI === 'other');
+  const receipt = { ...sampleReceipt('step'), openAI } as const;
   const authority = admissionsOf(this);
   const digest = authority.addSealed(receipt);
   assert.deepEqual(authority.admissions.receipt('step', digest), receipt);

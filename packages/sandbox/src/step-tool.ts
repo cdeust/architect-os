@@ -126,9 +126,11 @@ import {
 } from './pass-commit.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
+import { readRetained, retainedOf } from './step-next-tool.js';
 import { diskName } from './step-outputs.js';
 import {
   artifactFile,
+  passCommitArtifactSchema,
   StepStoreError,
   type StepArtifactKind,
   type StepRecorder,
@@ -163,6 +165,18 @@ import { noTree, type CommittedLine, type SourceReader } from './cited-trees.js'
 import { admittedDemands } from './admitted-target.js';
 
 export type { StepSession, ToolFile } from './builder.js';
+
+/** Read the same write-once host proof as a new pass. Neither the worktree nor the client names a file. */
+export function retainedBuildProof(env: Readonly<NodeJS.ProcessEnv>, step: string, run: string) {
+  try {
+    if (!isStepName(step) || !/^[A-Za-z0-9_-]{1,64}$/.test(run)) return undefined;
+    const path = join(env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'steps', run, step);
+    const retained = retainedOf(env)(path, step);
+    return passCommitArtifactSchema().parse(readRetained(retained, artifactFile('pass.commit', undefined)));
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Un contrôle : la commande jouée sous srt (profil `checker`), sa limite en secondes, et le dossier que le profil ouvre
@@ -1512,10 +1526,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
       beforeAdvance(commit) {
-        // La preuve R2 : le commit dont l'arbre garde le dossier publié octet pour octet, `record.json` compris, ce que
-        // `commitPass` a relu dans l'objet Git avant cet appel, quelle que soit l'issue de la passe. Elle n'autorise ni
-        // une relance après succès (§163), ni une livraison à la place du journal de Deliver.
+        // A Docker draft must match the commit and public record that commitPass verified in Git.
+        // This proof grants neither another pass after success nor approval of a pull request.
         const keepProof =
+          (build.provider === 'openai' && build.backend === 'docker') ||
           checkedTree !== undefined ||
           record.outcome !== 'passed' ||
           record.reviews.some(({ criteria }) => criteria !== undefined);

@@ -11,6 +11,8 @@ import { hostGit } from './tree-fingerprint.js';
 
 const stages = ['intent', 'spec', 'plan'] as const;
 export type LocalStage = (typeof stages)[number];
+/** Host-only port. The reviewer must verify a human decision on the exact proposal or reject. */
+export type LocalReview = (stage: LocalStage, page: string, commit: string) => Promise<void>;
 type Files = Readonly<Record<string, string>>;
 const artifacts: Record<LocalStage, string[]> = {
   intent: ['intent.md'],
@@ -201,7 +203,7 @@ export function verifiedPlanRevision(home: string, featureDigest: string, spec: 
   });
 }
 
-/** Called only after the terminal decision. Repeating the same decision can never move the ref. */
+/** Called only after a verified decision. Repeating the same decision can never move the ref. */
 export function acceptLocalStage(home: string, stage: LocalStage, commit: string): void {
   archive(home, false, (git) => {
     const record = revision(git, stage);

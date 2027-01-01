@@ -469,7 +469,9 @@ Then<PlanningWorld>(
         }
       };
       let displayed = '';
-      const input = Object.assign(new PassThrough(), { isTTY: change !== 'OpenAI noninteractive' });
+      const pulls = change.startsWith('OpenAI pull');
+      const input = Object.assign(new PassThrough(), { isTTY: !pulls && change !== 'OpenAI noninteractive' });
+      const reviewed: string[] = [];
       const pages = {
         specificationPage: () => 'Reviewed specification',
         planPage: () => 'Reviewed plan',
@@ -514,6 +516,17 @@ Then<PlanningWorld>(
           {
             policy,
             pages: change === 'OpenAI missing pages' ? undefined : pages,
+            ...(pulls && {
+              async reviewPull(stage, page, commit) {
+                assert.equal(commit, localStageCommit(directory, stage));
+                assert.equal(stage, reviewed.length ? 'spec' : 'intent');
+                assert.ok(page.includes(stage === 'intent' ? feature : 'Reviewed specification'));
+                assert.deepEqual(turns, stage === 'intent' ? [] : ['author']);
+                reviewed.push(stage);
+                if (change === 'OpenAI pull refusal' && stage === 'spec')
+                  throw Error('SPEC_REVIEW_PULL_REFUSED');
+              },
+            }),
             check,
             async observe(canonical) {
               assert.equal(canonical, feature);
@@ -524,6 +537,7 @@ Then<PlanningWorld>(
         );
       const read = (name: string) => readFileSync(join(directory, name), 'utf8');
       const errors: Record<string, string> = {
+        'OpenAI pull refusal': 'SPEC_REVIEW_PULL_REFUSED',
         'OpenAI decline intent': 'SPEC_INTENT_DECLINED',
         'OpenAI decline spec': 'SPEC_APPROVAL_DECLINED',
         'OpenAI stale decision': 'SPEC_APPROVAL_DECLINED',
@@ -540,7 +554,7 @@ Then<PlanningWorld>(
         'packet changed': 'SPEC_GROUNDING_JOURNAL_MISMATCH',
         exhaustion: 'SPEC_PLAN_TURNS_MISSING',
       };
-      if (change === 'success' || change === 'OpenAI success') {
+      if (change === 'success' || change === 'OpenAI success' || change === 'OpenAI pull reviews') {
         assert.deepEqual(await start(), {
           status: 'reviewed',
           run_id: sourceRun,
@@ -578,7 +592,10 @@ Then<PlanningWorld>(
           for (const stage of ['intent', 'spec'] as const)
             requireLocalAcceptance(directory, stage, localStageCommit(directory, stage));
           const commit = localStageCommit(directory, 'plan');
-          assert.ok(displayed.includes(commit));
+          if (pulls) {
+            assert.deepEqual(reviewed, ['intent', 'spec']);
+            assert.equal(displayed, '');
+          } else assert.ok(displayed.includes(commit));
           assert.throws(() => requireLocalAcceptance(directory, 'plan', commit), /LOCAL_STAGE_INVALID/);
         } else assert.equal(existsSync(join(directory, '.stages.git')), false);
         await assert.rejects(start(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
@@ -597,6 +614,7 @@ Then<PlanningWorld>(
             'Plan refusal',
             'no Plan stage',
             'OpenAI decline spec',
+            'OpenAI pull refusal',
             'OpenAI stale decision',
             'OpenAI changed Spec',
           ].includes(change)

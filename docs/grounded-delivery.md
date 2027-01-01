@@ -14,7 +14,7 @@ Claude is the default. Choose OpenAI explicitly for a separate Intent. Keep the 
 | Claude | `Provider: anthropic`, the Claude account and [model preset](../tools/plan/models.json)                                             | Claude Code under SRT with the existing checks and prompts                            |
 | Gemini | [Standalone Plan drafting through Antigravity](plan-models.md)                                                                      | No qualified end-to-end route                                                         |
 
-The [Codex companion](install-codex.md) uses the delivery client in the trusted checkout. It needs no Claude Code installation for an OpenAI delivery. A user can invoke `$architect-os-start` to prepare a private Intent and specify a draft PR. A setup question or a request to prepare for later sign-in stops before login or model use. Only the operator can approve a stage at the terminal.
+The [Codex companion](install-codex.md) uses the delivery client in the trusted checkout. It needs no Claude Code installation for an OpenAI delivery. A user can invoke `$architect-os-start` to prepare a private Intent and specify a draft PR. A setup question or a request to prepare for later sign-in stops before login or model use. For a provisioned OpenAI workstation, the host follows the [four reviews](#four-reviews-for-local-openai) without terminal input.
 
 ## Prepare the trusted host
 
@@ -42,6 +42,18 @@ If these checks fail, no new slot is reserved. The host repeats them for both ro
 
 Use the same trusted launcher commit and private runtime for all six observations. A listing in ChatGPT settings alone cannot identify the [installed client and host](https://developers.openai.com/siwc/token-sharing-open-source/sign-in). If the registration or grant is missing, stop before qualification. Keep the original host available through admission. It verifies the [private digests](../packages/sandbox/README.md#qualification) against the reviewed evidence. GitHub can check the public changes and run the usual Gates without access to this host or its credentials.
 
+## Four reviews for local OpenAI
+
+Request the delivery in Codex. Review the Intent, Spec and Plan in GitHub as their links arrive. In each pull request, read the page in **Files changed** and approve it or request changes. Each approval covers just that revision. The host opens the final draft after Build, independent review, Gate and CI. The fourth review is on that draft. Nothing approves or merges it for you.
+
+The [trusted client](../plugins/architect-os/lib/deliver.mjs) prepares the request and runs `openai-delivery` with its input closed. A single host process follows the three planning decisions. The [review adapter](../scripts/local-review-pulls.mjs) checks the delivery App, repository identity, both branches and the head under review. It applies the [same operator rules](../tools/loop/src/domain/chain.ts) as the hosted loop. Comments have no effect. A request for changes, changed head, closed pull request, lost access or refusal stops this delivery. Restarting a paid stage automatically after an interruption is forbidden.
+
+### Host provisioning
+
+The launcher uses its committed delivery target. The review repository must be private and belong to the same owner. The host pins its full name and numeric ID as `repository` and `id` in the account-private file `state/openai/review-repository.json` under the runtime root. The host must already have the target App's GitHub installation token for its authorized repositories. This path grants no access or installation. An absent binding or App blocks the run. The review pages contain the canonical Intent, rendered Spec or rendered Plan with their private commit ID. Only those pages are sent to the review repository. The original source, producer envelopes and private policy stay on the workstation. The final draft targets the repository and destination in the sealed admission.
+
+The host uses `request` as below, then supplies `openai-delivery` with the launcher, worktree, session, Spec root, request, Codebase binary, ungrounded policy and private staging directory. The host verifies qualification again before the first review. It derives the grounded files and the passed Step name itself. No approval flags, decision files, keyboard input or shell commands from the reviewer are accepted on this path. The earlier `plan-grounded` and `plan-approve` commands remain available for separate supervised planning.
+
 ## From Intent to a draft
 
 Choose `STEP`, a new `SESSION`, an explicit `SIZE` (`tiny` or `standard`), and the approved absolute `TARGET` and `PRESET`. Complete the [Intent form](../plugins/architect-os/templates/intent.md) privately. The following commands show the OpenAI route. Use them only when the corresponding action is authorized.
@@ -57,7 +69,7 @@ client="$LAUNCHER/plugins/architect-os/cli/architect-os-deliver"
 
 For Claude, select `--provider anthropic` and the operator's Claude account and preset. Keep the provider consistent from Intent to Step. Do not mix in a Claude scout or fresh-input session on the OpenAI route.
 
-The operator runs the next command in a terminal. Both Spec stages share the request quota. An interruption, refusal, changed Intent or moved checkout stops the attempt. Do not restart the session or fall back to ungrounded planning.
+The following low-level examples document supervised planning. Skip them when the host runs `openai-delivery`. Both Spec stages share the request quota. An interruption, refusal, changed Intent or moved checkout stops the attempt. Do not restart the session or fall back to ungrounded planning.
 
 ```sh
 "$client" plan-grounded --launcher "$LAUNCHER" --worktree "$WORKTREE" \
@@ -65,7 +77,7 @@ The operator runs the next command in a terminal. Both Spec stages share the req
   --request "$PRIVATE/request.json" --policy "$PRIVATE/policy.json"
 ```
 
-For OpenAI, planning pauses for three separate decisions. The operator must review each stage and enter its commit ID in person.
+For the separate terminal interface to OpenAI, planning pauses for three separate decisions. The operator must review each stage and enter its commit ID in person.
 
 1. `plan-grounded` displays the committed Intent. Read it and enter its **full commit ID** to begin the Spec.
 2. The same command displays the reviewed Spec. Inspect the result and enter the **full Spec commit ID** to start Plan. The host then commits the reviewed Plan.
@@ -97,7 +109,7 @@ Use the returned `path` as `RECEIPT`. Only a passing Step supplies the `step` to
   --step-folder "$PRIVATE/$STEP" --receipt "$RECEIPT"
 ```
 
-For local OpenAI delivery, review the passing Build commit and the independent review before publishing. Run the following command in your terminal. Check the repository, destination and publication mode, then enter the full Build commit ID. A missing terminal, a different ID or a changed checkout stops delivery before the first forge request. This decision authorizes only the displayed publication. The owner still approves the PR separately.
+For local OpenAI delivery, the host automatically checks the recorded Build against its private pass witness, including the commit and the digest of the Step record. It requires a passing result, a single parent, a clean, unchanged checkout, Docker proofs for both roles and the exact admitted target digest. It may open a draft only. Missing or changed evidence stops publication before any forge call. The owner reviews the final PR in GitHub.
 
 For a requested draft, the host still requires the target's actual publishing identity, Gate and CI. The Architect OS [target](../tools/deliver/targets/architect-os.json) requires its delivery App. Check the PR head against the passed commit and verify it is a draft. Leave approval and merge to the owner.
 

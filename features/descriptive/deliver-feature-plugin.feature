@@ -31,6 +31,18 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | grounded | pipe     | terminal | captured |
       | grounded | terminal | pipe     | captured |
 
+  Scenario Outline: One noninteractive OpenAI launch follows the approved Plan through the passed commit
+    Then the OpenAI review cycle with "<mode>" stops after "<calls>"
+
+    Examples:
+      | mode              | calls                                                        |
+      | default           | plan:grounded plan admit step deliver                       |
+      | relaunch-pass-2   | plan:grounded plan admit step step:next admit step deliver  |
+      | missing-approval  | plan:grounded                                                |
+      | admit-auto-refuse | plan:grounded plan admit                                    |
+      | step-refuse-2     | plan:grounded plan admit step                               |
+      | step-wrong-commit | plan:grounded plan admit step                               |
+
   Scenario: the installed command advertises the grounded route
     Then the delivery adapter includes plan-grounded in its usage
 

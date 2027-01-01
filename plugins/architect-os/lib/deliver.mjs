@@ -128,7 +128,7 @@ function runAos(launcher, cwd, npmScript, scriptArgs, options = {}) {
     cwd,
     env,
     encoding: options.inherit ? undefined : 'utf8',
-    stdio: options.inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'],
+    stdio: options.inherit ? 'inherit' : ['ignore', 'pipe', options.progress ? 'inherit' : 'pipe'],
   });
   if (result.error) {
     return {
@@ -346,7 +346,7 @@ function extractRefusalCode(stderr) {
   return match ? match[1] : stderr.trim() || 'UNKNOWN_REFUSAL';
 }
 
-function handleRunStep(flags) {
+function handleRunStep(flags, passed) {
   const launcher = verifyLauncher(flags.get('launcher'));
   const worktree = requireAbsolutePath(flags.get('worktree'), 'Worktree path');
   const initialFolder = requireAbsolutePath(flags.get('step-folder'), 'Step folder path');
@@ -401,6 +401,7 @@ function handleRunStep(flags) {
     )
       return fail('STEP_SUMMARY_UNREADABLE', 3);
     if (stepResult.status === 0) {
+      if (passed) return passed(currentStep);
       process.stdout.write(
         `${JSON.stringify({
           status: 'passed',
@@ -507,20 +508,77 @@ function handleDeliver(flags) {
     if (until !== 'ci') throw new Error('--until only accepts "ci".');
     args.push('--until', 'ci');
   }
-  // Only the trusted host knows from the sealed admission whether it needs a terminal decision.
-  const result = runAos(launcher, worktree, 'deliver', args, {
-    inherit: process.stdin.isTTY && process.stderr.isTTY,
-  });
+  const result = runAos(launcher, worktree, 'deliver', args);
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   return result.status;
+}
+
+// One host invocation, with stdin closed throughout. Only the host can approve planning or issue a Step.
+function handleOpenAIDelivery(flags) {
+  const launcher = verifyLauncher(flags.get('launcher'));
+  const absolute = (name) => requireAbsolutePath(flags.get(name), name);
+  const worktree = absolute('worktree');
+  const staging = absolute('staging-dir');
+  const session = flags.get('session');
+  if (!session || !RUN_ID_RE.test(session)) return fail('SPEC_SESSION_INVALID');
+  const planning = runAos(
+    launcher,
+    worktree,
+    'plan:grounded',
+    [
+      session,
+      absolute('spec-root'),
+      absolute('request'),
+      absolute('codebase'),
+      absolute('policy'),
+      '--review-pulls',
+    ],
+    { progress: true },
+  );
+  if (planning.status !== 0) return planning.status;
+  const approved = parseJsonLine(planning.stdout);
+  if (
+    approved?.status !== 'approved' ||
+    typeof approved.step !== 'string' ||
+    !STEP_NAME_RE.test(approved.step)
+  )
+    return fail('PLAN_NOT_APPROVED');
+  const sources = [approved.define, approved.reviewed_plan, approved.policy].map((path) =>
+    requireAbsolutePath(path, 'Reviewed source'),
+  );
+  const folder = join(staging, approved.step);
+  const target = join(launcher.launcherDir, 'tools/deliver/targets/architect-os.json');
+  const materialized = runAos(launcher, launcher.launcherDir, 'plan', ['materialize', ...sources, folder]);
+  if (materialized.status !== 0) return fail(extractRefusalCode(materialized.stderr), materialized.status);
+  const inputs = parseJsonLine(materialized.stdout);
+  if (inputs?.status !== 'materialized' || inputs.folder !== folder) return fail('PLAN_PUBLISH_REFUSED');
+  const admission = runAos(launcher, launcher.launcherDir, 'admit', [
+    'auto',
+    ...sources,
+    folder,
+    worktree,
+    target,
+  ]);
+  if (admission.status !== 0) return fail(extractRefusalCode(admission.stderr), admission.status);
+  const issued = parseJsonLine(admission.stdout);
+  if (
+    issued?.status !== 'issued' ||
+    issued.step !== approved.step ||
+    typeof issued.path !== 'string' ||
+    !isAbsolute(issued.path)
+  )
+    return fail('ADMIT_RECEIPT_MISSING');
+  return handleRunStep(new Map(flags).set('step-folder', folder).set('receipt', issued.path), (step) =>
+    handleDeliver(new Map(flags).set('step', step).set('draft', undefined)),
+  );
 }
 
 export function main(argv) {
   const [subcommand, ...rest] = argv;
   if (!subcommand) {
     return fail(
-      'usage: architect-os-deliver <request|plan-start|plan-resume|plan-grounded|plan-summary|plan-approve|plan-materialize|admit|run-step|deliver> [options]',
+      'usage: architect-os-deliver <request|openai-delivery|plan-start|plan-resume|plan-grounded|plan-summary|plan-approve|plan-materialize|admit|run-step|deliver> [options]',
     );
   }
   const parsed = parseFlags(rest);
@@ -547,6 +605,10 @@ export function main(argv) {
           options(
             'launcher step feature intent target worktree spec-revision bundle-sha256 request-out policy-out prd-context request-size provider account quota build-limit review-limit model-preset fast',
           ),
+        );
+      case 'openai-delivery':
+        return handleOpenAIDelivery(
+          options('launcher worktree session spec-root request codebase policy staging-dir'),
         );
       case 'plan-start':
         return handlePlanSpec('start', options('launcher worktree session spec-root request answer'));

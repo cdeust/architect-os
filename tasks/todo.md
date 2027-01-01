@@ -723,3 +723,24 @@ The [integration record](../docs/design/journal/477.md) covers the positive exch
 ### Review
 
 [Journal §516](../docs/design/journal/516.md) records the verified local ARM64 image. After a reload and a VM restart, the production controller checked the installation, Build applied a patch and Review failed to append to it as expected. No test container, volume or recovery script remained. The verified image and archive belong to the separate local test runtime. The six subscription observations and the GitHub release remain pending.
+
+## Local subscription qualification
+
+- [x] Verify the Mac, the registered account, the spending restriction confirmed by the owner and both models.
+- [x] Run the delegated series until the first failed observation. Preserve its receipt, reservation and private witness.
+- [x] Distinguish failures before and after the provider response without exporting private data.
+- [x] Exercise the refusal paths offline and verify cleanup. Leave the failed series closed.
+
+### Review
+
+The first subscription Build was interrupted. The local receipt has no token counts or cost and does not establish that the request reached the provider. The single reservation, immutable Git observation and private witness match. The Mac refused the unqualified pair with `ADMIT_SPECIMENS_NOT_HELD`. The VM is stopped. No further model call was attempted.
+
+## Four human reviews on the workstation
+
+- [x] Use the trusted host to present Intent, Spec and Plan as reviewable GitHub changes. Bind each decision to its exact commit and operator. Keep private producer files and credentials on the host.
+- [x] Chain the reviewed Plan to materialization, admission, Step and a draft PR. Verify the passed Build from the host witness without a fifth terminal prompt. Preserve Claude and existing Gate requirements.
+- [x] Exercise the transition and refusal paths without network access, model calls or publishing changes.
+
+### Review
+
+[Journal §517](../docs/design/journal/517.md) records the new host path. Tests covered simulated GitHub reviews, the approved Plan, passing and refused builds, private proof files, draft publication and the Claude SRT contract. The workstation still lacks a qualified execution pair, the private review binding and a delivery App token in the launcher environment. No live GitHub transition or subscription delivery is claimed.

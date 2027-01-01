@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Readable } from 'node:stream';
 import { preparePlan, type PlanSources } from './application/prepare.js';
 import { localPlan } from './local-pages.js';
+import type { LocalReview } from '@architect-os/sandbox';
 import {
   PLAN_DOCUMENT,
   planProposalRefusal,
@@ -46,6 +47,7 @@ interface PlanProcess {
   readonly stdout: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly stderr: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly readLine?: () => string | null | Promise<string | null>;
+  readonly reviewPull?: LocalReview;
   /** The signals of the process (`process.on`, `process.off`): an interruption of the operator ends a code graph reading. */
   readonly on?: (signal: InterruptSignal, handler: () => void) => unknown;
   readonly off?: (signal: InterruptSignal, handler: () => void) => unknown;
@@ -238,22 +240,31 @@ export async function runPlan(
     }
   }
   if (action === 'approve') {
-    if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY || (local && !proc.stderr.isTTY)))
-      return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
-    proc.stdout.write(displayed);
-    proc.stderr.write(
-      local
-        ? '\nPlan commit: ' + local.commit + '\nEnter the full commit ID to approve this Plan: '
-        : '\nType approve to approve this displayed Plan: ',
-    );
-    let answer: string | null;
-    try {
-      answer = await (proc.readLine ? proc.readLine() : readApprovalLine(proc.stdin!));
-    } catch {
-      return refuse('PLAN_APPROVAL_INPUT_UNAVAILABLE');
+    if (proc.reviewPull) {
+      if (!local) return refuse('PLAN_LOCAL_STAGE_INVALID');
+      try {
+        await proc.reviewPull('plan', displayed, local.commit);
+      } catch {
+        return refuse('PLAN_REVIEW_NOT_APPROVED');
+      }
+    } else {
+      if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY || (local && !proc.stderr.isTTY)))
+        return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
+      proc.stdout.write(displayed);
+      proc.stderr.write(
+        local
+          ? '\nPlan commit: ' + local.commit + '\nEnter the full commit ID to approve this Plan: '
+          : '\nType approve to approve this displayed Plan: ',
+      );
+      let answer: string | null;
+      try {
+        answer = await (proc.readLine ? proc.readLine() : readApprovalLine(proc.stdin!));
+      } catch {
+        return refuse('PLAN_APPROVAL_INPUT_UNAVAILABLE');
+      }
+      if (local ? answer !== local.commit : !isApprovalConfirmation(answer))
+        return refuse('PLAN_APPROVAL_DECLINED');
     }
-    if (local ? answer !== local.commit : !isApprovalConfirmation(answer))
-      return refuse('PLAN_APPROVAL_DECLINED');
     try {
       local?.accept();
       // The issuer alone writes the host authority directory (journal, §172).

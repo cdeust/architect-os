@@ -1796,9 +1796,14 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
 
   Rule: Admissions
 
-    Scenario: The host selects publication approval from the sealed OpenAI proofs
+    Scenario Outline: The host selects local publication from the sealed OpenAI proofs
       Given a delivery admissions authority of the file adapter
-      Then the sealed OpenAI receipt requires a publication decision
+      Then the sealed OpenAI receipt binds its <engine> route
+
+      Examples:
+        | engine |
+        | workstation |
+        | other  |
 
     Scenario Outline: a sealed admission receipt is returned for its step and absent for another (<adapter>)
       Given a delivery admissions authority of the <adapter> adapter

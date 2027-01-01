@@ -1,6 +1,7 @@
 import { unseenCharacters, type SpecPlanningConfig } from '@architect-os/contracts';
 import {
   acceptLocalStage,
+  type LocalReview,
   readApprovalLine,
   recordLocalStage,
   requireLocalAcceptance,
@@ -31,7 +32,12 @@ async function decide(terminal: IntentTerminal, stage: 'intent' | 'spec', page: 
 }
 
 /** Only the canonical text sent to Spec enters Git. The review receipt also binds the private source digest. */
-export function localDecisions(journal: Journal, config: SpecPlanningConfig, terminal: IntentTerminal) {
+export function localDecisions(
+  journal: Journal,
+  config: SpecPlanningConfig,
+  terminal: IntentTerminal,
+  reviewPull?: LocalReview,
+) {
   const { home } = journal;
   const intentFiles = { 'intent.md': config.feature_description };
   let intent: string;
@@ -45,12 +51,9 @@ export function localDecisions(journal: Journal, config: SpecPlanningConfig, ter
     async confirm() {
       const { source_sha256 } = verifyIntent(config);
       intent = recordLocalStage(home, 'intent', intentFiles, null);
-      await decide(
-        terminal,
-        'intent',
-        config.feature_description + '\n\nSource SHA-256: ' + source_sha256,
-        intent,
-      );
+      const page = config.feature_description + '\n\nSource SHA-256: ' + source_sha256;
+      if (reviewPull) await reviewPull('intent', page, intent);
+      else await decide(terminal, 'intent', page, intent);
       verifyIntent(config);
       verifyLocalStage(home, 'intent', intentFiles, null, intent);
       acceptLocalStage(home, 'intent', intent);
@@ -61,7 +64,8 @@ export function localDecisions(journal: Journal, config: SpecPlanningConfig, ter
       const files = { 'spec.md': page, 'define.json': define, 'define-review.json': review };
       journal.writeArtifact('spec.md', page);
       const spec = recordLocalStage(home, 'spec', files, intent);
-      await decide(terminal, 'spec', page, spec);
+      if (reviewPull) await reviewPull('spec', page, spec);
+      else await decide(terminal, 'spec', page, spec);
       const check = () => {
         const accepted = checkIntent();
         for (const [name, text] of Object.entries(files))

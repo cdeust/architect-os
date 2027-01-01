@@ -110,6 +110,13 @@ if (scriptName === 'plan:spec') {
   process.stdout.write(JSON.stringify({ status: 'reviewed', define: '/tmp/d.json', reviewed_plan: '/tmp/p.json' }) + '\\n');
   process.exit(0);
 }
+if (scriptName === 'plan:grounded' && subArgs[5] === '--review-pulls') {
+  process.stdout.write(JSON.stringify({
+    status: mode === 'missing-approval' ? 'reviewed' : 'approved',
+    step: 'add-widget', define: '/private/d.json', reviewed_plan: '/private/p.json', policy: '/private/grounded-policy.json'
+  }) + '\\n');
+  process.exit(0);
+}
 if (scriptName === 'plan') {
   if (subArgs[0] === 'feature-request') {
     const [, mode, request, policy, presetPath, descriptor] = subArgs;
@@ -495,6 +502,59 @@ Then('the host receives a single draft delivery for the selected step', function
   const call = JSON.parse(readFileSync(ws.logFile, 'utf8').trim());
   assert.equal(call.cwd, ws.worktree);
   assert.deepEqual(call.args.slice(6), ['deliver', '--', 'add-widget', '--draft']);
+});
+
+Then('the OpenAI review cycle with {string} stops after {string}', function (mode: string, expected: string) {
+  const ws = createWorkspace(mode);
+  const result = runDeliverBin(
+    [
+      'openai-delivery',
+      '--launcher',
+      ws.launcher,
+      '--worktree',
+      ws.worktree,
+      '--session',
+      'fixture',
+      '--spec-root',
+      ws.specRoot,
+      '--request',
+      ws.requestOut,
+      '--codebase',
+      join(ws.launcher, 'codebase'),
+      '--policy',
+      ws.policyOut,
+      '--staging-dir',
+      ws.staging,
+    ],
+    ws.runtimeRoot,
+  );
+  const calls = readFileSync(ws.logFile, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line).args.slice(6));
+  assert.deepEqual(
+    calls.map((args) => args[0]),
+    expected.split(' '),
+  );
+  assert.equal(calls[0].at(-1), '--review-pulls');
+  if (calls.length > 1)
+    assert.deepEqual(calls[1].slice(2), [
+      'materialize',
+      '/private/d.json',
+      '/private/p.json',
+      '/private/grounded-policy.json',
+      ws.stepFolder,
+    ]);
+  if (expected.endsWith('deliver')) {
+    assert.equal(result.status, 0);
+    assert.deepEqual(calls.at(-1), [
+      'deliver',
+      '--',
+      mode === 'relaunch-pass-2' ? 'add-widget-p2' : 'add-widget',
+      '--draft',
+    ]);
+    assert.equal(JSON.parse(result.stdout).status, 'delivered');
+  } else assert.notEqual(result.status, 0);
 });
 
 When('the operator requests the OpenAI subscription with a private preset', function () {

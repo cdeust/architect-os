@@ -5,6 +5,7 @@ import {
   parseStepPolicy,
   readPlanningPolicy,
   recordLocalStage,
+  type LocalReview,
 } from '@architect-os/sandbox';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
@@ -77,6 +78,7 @@ export async function runSpecPlanning(
 /** The launcher pins both producers. Only committed bytes enter the Codebase sandbox. */
 export interface WorkstationGrounding {
   readonly policy: unknown;
+  readonly reviewPull?: LocalReview;
   pages?: {
     specificationPage(define: string, review: string): string;
     planPage(define: string, proposal: string, policy: string): string;
@@ -133,7 +135,7 @@ export async function runGroundedPlanning(
       const local = config.drafter.route.provider === 'openai';
       const pages = local ? grounding.pages : undefined;
       if (local && !pages) throw Error('SPEC_LOCAL_PAGES_REQUIRED');
-      const decisions = pages && localDecisions(journal, config, terminal);
+      const decisions = pages && localDecisions(journal, config, terminal, grounding.reviewPull);
       const result = await driveHostedDefine(
         {
           ...host,
@@ -205,9 +207,10 @@ export async function runGroundedPlanning(
         const page = pages!.planPage(result.define, plan.reviewed_plan, grounded);
         journal.writeArtifact('plan.md', page);
         const commit = recordLocalStage(journal.home, 'plan', { ...files, 'plan.md': page }, decision.spec);
-        terminal.stderr.write(
-          '\nReviewed Plan commit: ' + commit + '\nRead the Plan and run plan-approve separately.\n',
-        );
+        if (!grounding.reviewPull)
+          terminal.stderr.write(
+            '\nReviewed Plan commit: ' + commit + '\nRead the Plan and run plan-approve separately.\n',
+          );
       }
       return {
         status: 'reviewed' as const,

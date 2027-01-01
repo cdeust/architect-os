@@ -3,14 +3,16 @@ import { hash } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { readPlanningPolicy, requireLocalDocker } from '@architect-os/sandbox';
+import { parseStepPolicy, readPlanningPolicy, requireLocalDocker } from '@architect-os/sandbox';
+import { preflightStepPolicy } from '../tools/plan/src/infrastructure/admission.ts';
 import { machineIndependentGitEnvironment } from '@architect-os/sandbox/git-closed';
 import { readBoundedFile, readPrivateText } from '@architect-os/sandbox/private-text';
 import { insideOrUnreadable } from '../packages/sandbox/dist/src/planning-target.js';
 import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import producer from '../tools/define/producer.json' with { type: 'json' };
 import { planSpecCommand } from '../tools/define/src/plan-spec-command.ts';
-import { productionCodeGraph } from '../tools/plan/src/main.ts';
+import { productionCodeGraph, runPlan } from '../tools/plan/src/main.ts';
+import { planningDirectory } from '../tools/define/src/planning.ts';
 import { specificationPage, planPage } from '../tools/plan/src/local-pages.ts';
 import { observeCommit } from './hosted-grounding.mjs';
 
@@ -93,23 +95,91 @@ export function workstationGrounding(binary, policyFile, cwd) {
   };
 }
 
+// The review session lives only in this launcher. A CLI argument selects the channel, never a decision.
+export async function planWithPulls(
+  proc,
+  ground,
+  reviews,
+  token,
+  execute = planSpecCommand,
+  approve = runPlan,
+) {
+  let reviewPull;
+  let step;
+  const result = await execute({ ...proc, stdin: undefined, stdout: { write() {} } }, (config, root) => {
+    if (config.drafter.route.provider !== 'openai') throw Error('SPEC_INTENT_PROVIDER_MISMATCH');
+    const binding = ground(config, root);
+    step = config.plan_step;
+    reviewPull = reviews(config, token, process.env.ARCHITECT_OS_RUNTIME_ROOT, binding.policy);
+    return { ...binding, reviewPull };
+  });
+  if (result !== 0) return result;
+  if (!reviewPull) throw Error('SPEC_REVIEW_PULL_REFUSED');
+  const home = planningDirectory(proc.argv[3]);
+  const files = ['define.json', 'reviewed-plan.json', 'grounded-policy.json'].map((name) => join(home, name));
+  const code = await approve({
+    argv: [proc.execPath, 'plan', 'approve', ...files],
+    stdout: { write() {} },
+    stderr: proc.stderr,
+    reviewPull,
+  });
+  if (code === 0)
+    proc.stdout.write(
+      JSON.stringify({
+        status: 'approved',
+        step,
+        define: files[0],
+        reviewed_plan: files[1],
+        policy: files[2],
+      }) + '\n',
+    );
+  return code;
+}
+
 if (import.meta.main) {
   const [session, specRoot, request, binary, policy, ...extra] = process.argv.slice(2);
-  if (!session || !specRoot || !request || !binary || !policy || extra.length || !process.env.INIT_CWD) {
+  const pulls = extra.length === 1 && extra[0] === '--review-pulls';
+  if (
+    !session ||
+    !specRoot ||
+    !request ||
+    !binary ||
+    !policy ||
+    (extra.length && !pulls) ||
+    !process.env.INIT_CWD
+  ) {
     console.error(
       'usage: plan:grounded <session> <spec-root> <request.json> <codebase-binary> <policy.json>',
     );
     process.exitCode = 2;
   } else {
-    process.exitCode = await planSpecCommand(
-      {
-        argv: [...process.argv.slice(0, 2), 'start', session, specRoot, request],
-        execPath: process.execPath,
-        stdin: process.stdin,
-        stdout: process.stdout,
-        stderr: process.stderr,
-      },
-      workstationGrounding(binary, policy, process.env.INIT_CWD),
-    );
+    const proc = {
+      argv: [...process.argv.slice(0, 2), 'start', session, specRoot, request],
+      execPath: process.execPath,
+      stdin: process.stdin,
+      stdout: process.stdout,
+      stderr: process.stderr,
+    };
+    const ground = workstationGrounding(binary, policy, process.env.INIT_CWD);
+    if (pulls) {
+      const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
+      delete process.env.GH_TOKEN;
+      delete process.env.GITHUB_TOKEN;
+      const { workstationReviews } = await import('./local-review-pulls.mjs');
+      process.exitCode = await planWithPulls(
+        proc,
+        ground,
+        (config, credential, runtime, policy) => {
+          // A saved request can outlive an image or its native evidence. Check again before even the first PR.
+          try {
+            preflightStepPolicy(parseStepPolicy(policy.step));
+          } catch {
+            throw Error('SPEC_LOCAL_QUALIFICATION_REQUIRED');
+          }
+          return workstationReviews(config, credential, runtime);
+        },
+        token,
+      );
+    } else process.exitCode = await planSpecCommand(proc, ground);
   }
 }

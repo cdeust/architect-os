@@ -150,6 +150,20 @@ Then(
       const third = recordLocalStage(home, 'plan', planFiles, second);
       assert.equal(await approve(() => second), 2);
       assert.equal(await approve(() => 'approve'), 2);
+      const pull = (allow: boolean) =>
+        runPlan(
+          {
+            argv: ['node', 'plan', 'approve', ...paths],
+            stdout,
+            stderr: stdout,
+            async reviewPull(stage, text, commit) {
+              assert.deepEqual([stage, text, commit], ['plan', plan, third]);
+              if (!allow) throw Error('SPEC_REVIEW_PULL_REFUSED');
+            },
+          },
+          authority,
+        );
+      assert.equal(await pull(false), 2);
       assert.throws(() => requireLocalAcceptance(home, 'plan', third), /LOCAL_STAGE_INVALID/);
       const path = join(home, 'spec.md');
       assert.equal(
@@ -170,6 +184,8 @@ Then(
         0,
       );
       assert.equal(issued, 1);
+      assert.equal(await pull(true), 0);
+      assert.equal(issued, 2);
       requireLocalAcceptance(home, 'plan', third);
       writeFileSync(path, 'changed');
       assert.equal(

@@ -25,19 +25,30 @@ Feature: Local delivery holds a draft without claiming hosted authority
   Scenario: A missing publication decision cannot release a ready branch
     Then delivery refuses an unrecognized publication decision before any push
 
-  Scenario Outline: A local OpenAI Build must be reviewed before contacting the forge
+  Scenario Outline: A local OpenAI Build opens only a draft for the commit witnessed by the host
     Given the local draft CI answers "green"
-    Then a local OpenAI publication with "<decision>" yields "<outcome>"
+    Then a local OpenAI publication with "<condition>" yields "<outcome>"
 
     Examples:
-      | decision           | outcome                         |
-      | no terminal        | DELIVER_BUILD_APPROVAL_REQUIRED |
-      | redirected prompt  | DELIVER_BUILD_APPROVAL_REQUIRED |
-      | another commit     | DELIVER_BUILD_APPROVAL_REQUIRED |
-      | generic approval   | DELIVER_BUILD_APPROVAL_REQUIRED |
-      | no decision port   | DELIVER_BUILD_APPROVAL_REQUIRED |
-      | changed worktree   | DELIVER_BUILD_CHANGED           |
-      | the Build commit   | published                       |
+      | condition             | outcome                                             |
+      | no terminal           | published                                           |
+      | ready requested       | DELIVER_DRAFT_REQUIRED                              |
+      | CI only               | DELIVER_DRAFT_REQUIRED                              |
+      | nonlocal admission    | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | no run                | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | unbound runtime       | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | no proof port         | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | missing witness       | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | malformed witness     | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | linked witness        | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | public witness        | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | another commit        | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | changed record bytes  | DELIVER_BUILD_PROOF_REQUIRED                        |
+      | changed worktree      | DELIVER_BUILD_CHANGED                               |
+      | changed HEAD          | DELIVER_BUILD_CHANGED                               |
+      | changed requirements  | la cible n'est pas celle du reçu d'admission        |
+      | additional parent     | l'enregistrement n'est pas celui de ce commit       |
+      | permissive refusal    | l'étape n'a pas l'issue exigée                      |
 
   Scenario: a full draft retains the actual local Gate and exact CI
     Given the local draft CI answers "green"
