@@ -12,7 +12,10 @@ import { LONGEST_TIMER_MS } from '@architect-os/contracts';
  * turn, as many messages long as a session of hours, that completes.
  */
 const CLIENT = `#!/usr/bin/env python3
-import json, pathlib, sys
+import json, os, pathlib, sys
+home, tmp = (pathlib.Path(os.environ[key]).resolve() for key in ('CODEX_HOME', 'TMPDIR'))
+assert home != tmp and home.parent == tmp.parent and home == pathlib.Path.home().resolve()
+assert all(p.is_dir() and p.stat().st_mode & 0o777 == 0o700 for p in (home, tmp))
 if sys.argv[1:] == ['--version']: print('fixture 1'); sys.exit()
 def given(option): return [value for flag, value in zip(sys.argv, sys.argv[1:]) if flag == option]
 pathlib.Path(sys.argv[0] + '.settings').write_text(chr(10).join(given('-c')))

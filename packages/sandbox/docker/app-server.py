@@ -30,8 +30,10 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
     with CLIENT.open('rb') as f:
         if hashlib.file_digest(f, 'sha256').hexdigest() != spec['digest']:
             raise ValueError('docker app-server client digest')
-    with tempfile.TemporaryDirectory(dir='/tmp') as home:
-        env = {'HOME': home, 'CODEX_HOME': home, 'TMPDIR': home, 'LANG': 'C.UTF-8', 'PATH': '/usr/local/bin:/usr/bin:/bin'}
+    # Codex refuses to install its command aliases below TMPDIR. Both directories
+    # are private siblings on the same per-container tmpfs and expire together.
+    with tempfile.TemporaryDirectory(dir='/tmp') as home, tempfile.TemporaryDirectory(dir='/tmp') as tmp:
+        env = {'HOME': home, 'CODEX_HOME': home, 'TMPDIR': tmp, 'LANG': 'C.UTF-8', 'PATH': '/usr/local/bin:/usr/bin:/bin'}
         version = subprocess.check_output([str(CLIENT), '--version'], env=env, stdin=subprocess.DEVNULL).decode().strip()
         if version != spec['version']:
             raise ValueError('docker app-server version')
