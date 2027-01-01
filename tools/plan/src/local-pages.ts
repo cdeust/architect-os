@@ -8,7 +8,8 @@ import {
   requireLocalAcceptance,
   verifiedPlanRevision,
 } from '@architect-os/sandbox';
-import { readBoundedFile, ownedPrivately } from '@architect-os/sandbox/private-text';
+import { readBoundedFile, ownedPrivately, readPrivateText } from '@architect-os/sandbox/private-text';
+import type { PlanForm } from '@architect-os/contracts';
 import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
 import { preparePlan, type PlanSources } from './application/prepare.js';
 import { renderSpecification } from './application/readable.js';
@@ -16,6 +17,32 @@ import { missingPlanSection, renderPlanSummary } from './application/summary.js'
 import { readStepInputs } from './infrastructure/step-inputs.js';
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
+
+/** Only a private host session can supply corrections. The producer's archived
+ * page is always derived separately from the original three sealed sources. */
+export function executionPlan(policyPath: string, sources: PlanSources, form: PlanForm) {
+  const inputs = readStepInputs(sources.policy);
+  const home = dirname(policyPath);
+  const runtime = process.env.ARCHITECT_OS_RUNTIME_ROOT;
+  let correction: string | undefined;
+  if (
+    runtime &&
+    inputs.shown.build.provider === 'openai' &&
+    home === join(runtime, 'state', 'spec-planning', basename(home)) &&
+    home === privateStateDirectory(runtime, ['spec-planning', basename(home)])
+  ) {
+    try {
+      correction = readPrivateText(
+        join(home, 'plan-clarification.json'),
+        process.getuid!(),
+        'PLAN_CLARIFICATION_INVALID',
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return preparePlan(sources, inputs, form, correction);
+}
 
 /** Reuse the forms of the launcher. The producer supplies the evidence, never the displayed page. */
 export function specificationPage(define: string, review: string) {
@@ -65,9 +92,19 @@ export function localPlan(
     'define.json': define,
     'define-review.json': review,
   };
-  const planFiles = { 'plan.md': displayed, 'reviewed-plan.json': proposal, 'grounded-policy.json': policy };
+  const originalPage = draft.original_approval_sha256 ? planPage(define, proposal, policy) : undefined;
+  const planFiles = {
+    'plan.md': originalPage ?? displayed,
+    'reviewed-plan.json': proposal,
+    'grounded-policy.json': policy,
+  };
   if (!accepted) throw Error('LOCAL_STAGE_INVALID');
   const check = () => {
+    if (originalPage) {
+      const form = loadPlanForm();
+      const current = executionPlan(paths.policy, sources, form);
+      if (renderPlanSummary(current, form) !== displayed) throw Error('LOCAL_STAGE_INVALID');
+    }
     for (const [file, text] of Object.entries({ ...specFiles, ...planFiles })) {
       const bytes = readBoundedFile(
         join(home, file),
@@ -82,6 +119,7 @@ export function localPlan(
   const commit = check();
   return {
     commit,
+    originalPage,
     accept() {
       if (check() !== commit) throw Error('LOCAL_STAGE_INVALID');
       acceptLocalStage(home, 'plan', commit);

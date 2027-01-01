@@ -12,7 +12,12 @@ import { hostGit } from './tree-fingerprint.js';
 const stages = ['intent', 'spec', 'plan'] as const;
 export type LocalStage = (typeof stages)[number];
 /** Host-only port. The reviewer must verify a human decision on the exact proposal or reject. */
-export type LocalReview = (stage: LocalStage, page: string, commit: string) => Promise<void>;
+export type LocalReview = (
+  stage: LocalStage,
+  page: string,
+  commit: string,
+  originalPage?: string,
+) => Promise<void>;
 type Files = Readonly<Record<string, string>>;
 const artifacts: Record<LocalStage, string[]> = {
   intent: ['intent.md'],
@@ -183,6 +188,15 @@ export function verifyLocalStage(
 
 export function localStageCommit(home: string, stage: LocalStage): string {
   return archive(home, false, (git) => revision(git, stage).commit);
+}
+
+/** Reopen review only for a proposed Plan with both parents accepted and no Plan decision. */
+export function pendingPlanCommit(home: string): string {
+  return archive(home, false, (git) => {
+    const record = revision(git, 'plan');
+    check(!record.accepted);
+    return record.commit;
+  });
 }
 
 export function readLocalIntent(home: string): string {

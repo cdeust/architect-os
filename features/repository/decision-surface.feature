@@ -144,6 +144,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/hosted-build-result.mjs                             |
       | scripts/hosted-grounding.mjs                                |
       | scripts/hosted-spec.mjs                                     |
+      | scripts/local-review-pulls.mjs                              |
       | scripts/prepare-intent.mjs                                  |
       | scripts/prepare-revert.mjs                                  |
       | scripts/prepare-spec.mjs                                    |
@@ -153,8 +154,10 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/run-hosted-build.mjs                                |
       | scripts/spec-attempt.mjs                                    |
       | stryker.config.mjs                                          |
+      | tools/deliver/deliver.json                                  |
       | tools/deliver/targets/architect-os.json                     |
       | tools/loop/src/cli.ts                                       |
+      | tools/loop/src/domain/chain.ts                              |
       | tools/runtime/account.sh                                    |
       | tools/runtime/gate-job.mjs                                  |
       | tools/runtime/gate-job.sh                                   |

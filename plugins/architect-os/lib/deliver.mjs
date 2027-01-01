@@ -38,7 +38,7 @@ function parseFlags(argv) {
       if (name !== 'prd-context' || flags.get(name) !== next)
         return { ok: false, error: `duplicate option: --${name}` };
     }
-    if (name === 'fast' || name === 'draft') {
+    if (name === 'fast' || name === 'draft' || name === 'resume-reviewed') {
       flags.set(name, undefined);
       continue;
     }
@@ -533,6 +533,7 @@ function handleOpenAIDelivery(flags) {
       absolute('codebase'),
       absolute('policy'),
       '--review-pulls',
+      ...(flags.has('resume-reviewed') ? ['--resume-reviewed'] : []),
     ],
     { progress: true },
   );
@@ -608,7 +609,7 @@ export function main(argv) {
         );
       case 'openai-delivery':
         return handleOpenAIDelivery(
-          options('launcher worktree session spec-root request codebase policy staging-dir'),
+          options('launcher worktree session spec-root request codebase policy staging-dir resume-reviewed'),
         );
       case 'plan-start':
         return handlePlanSpec('start', options('launcher worktree session spec-root request answer'));

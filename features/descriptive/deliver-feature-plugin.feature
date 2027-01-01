@@ -37,6 +37,7 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
     Examples:
       | mode              | calls                                                        |
       | default           | plan:grounded plan admit step deliver                       |
+      | resume-reviewed   | plan:grounded plan admit step deliver                       |
       | relaunch-pass-2   | plan:grounded plan admit step step:next admit step deliver  |
       | missing-approval  | plan:grounded                                                |
       | admit-auto-refuse | plan:grounded plan admit                                    |
@@ -77,6 +78,9 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | request       | --feature Widget --review-limit 1.5                                                   | --review-limit must be a positive integer.    |
       | plan-start    | --codebase /codebase                                                                  | unexpected option for plan-start: --codebase  |
       | plan-resume   | --provider openai                                                                     | unexpected option for plan-resume: --provider |
+      | plan-grounded | --resume-reviewed                                                                     | unexpected option for plan-grounded: --resume-reviewed |
+      | openai-delivery | --resume-reviewed --resume-reviewed                                                 | duplicate option: --resume-reviewed |
+      | openai-delivery | --resume-reviewed false                                                             | unexpected positional argument: false |
       | plan-grounded | --codebase /codebase --policy /policy --answer /answer                                | unexpected option for plan-grounded: --answer |
       | plan-grounded | --codebase relative                                                                   | Codebase binary path must be absolute.        |
       | plan-grounded | --codebase /one --codebase /two                                                       | duplicate option: --codebase                  |

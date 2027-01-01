@@ -525,6 +525,7 @@ Then('the OpenAI review cycle with {string} stops after {string}', function (mod
       ws.policyOut,
       '--staging-dir',
       ws.staging,
+      ...(mode === 'resume-reviewed' ? ['--resume-reviewed'] : []),
     ],
     ws.runtimeRoot,
   );
@@ -536,7 +537,10 @@ Then('the OpenAI review cycle with {string} stops after {string}', function (mod
     calls.map((args) => args[0]),
     expected.split(' '),
   );
-  assert.equal(calls[0].at(-1), '--review-pulls');
+  assert.deepEqual(
+    calls[0].slice(7),
+    mode === 'resume-reviewed' ? ['--review-pulls', '--resume-reviewed'] : ['--review-pulls'],
+  );
   if (calls.length > 1)
     assert.deepEqual(calls[1].slice(2), [
       'materialize',

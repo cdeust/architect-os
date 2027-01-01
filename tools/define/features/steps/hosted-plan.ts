@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PassThrough, Readable } from 'node:stream';
-import { localStageCommit, requireLocalAcceptance, readLocalIntent } from '@architect-os/sandbox';
+import {
+  acceptLocalStage,
+  localStageCommit,
+  requireLocalAcceptance,
+  readLocalIntent,
+} from '@architect-os/sandbox';
 import { Then } from '@cucumber/cucumber';
 import { codexModels, type SpecHostAction } from '@architect-os/contracts';
 import * as planning from '../../src/planning.js';
@@ -479,7 +484,7 @@ Then<PlanningWorld>(
         specificationPage: () => 'Reviewed specification',
         planPage: () => 'Reviewed plan',
       };
-      const start = () =>
+      const start = (resumeReviewed = false) =>
         planning.runGroundedPlanning(
           process.execPath,
           p.root,
@@ -518,6 +523,7 @@ Then<PlanningWorld>(
           },
           {
             policy,
+            resumeReviewed,
             pages: change === 'OpenAI missing pages' ? undefined : pages,
             ...(pulls && {
               async reviewPull(stage, page, commit) {
@@ -525,8 +531,11 @@ Then<PlanningWorld>(
                 assert.equal(stage, reviewed.length % 2 ? 'spec' : 'intent');
                 if (stage === 'intent') assert.equal(page, feature);
                 else assert.ok(page.includes('Reviewed specification'));
-                assert.deepEqual(turns, reviewed.length === 0 ? [] : ['author']);
-                assert.equal(existsSync(join(directory, 'plan')), false);
+                assert.deepEqual(
+                  turns,
+                  resumeReviewed ? ['author', 'author', 'reviewer'] : reviewed.length === 0 ? [] : ['author'],
+                );
+                assert.equal(existsSync(join(directory, 'plan')), resumeReviewed);
                 reviewed.push(stage);
                 commits.push(commit);
                 if ((change === 'OpenAI pull refusal' || recovery) && reviewed.length === 2)
@@ -584,7 +593,17 @@ Then<PlanningWorld>(
         'packet changed': 'SPEC_GROUNDING_JOURNAL_MISMATCH',
         exhaustion: 'SPEC_PLAN_TURNS_MISSING',
       };
-      if (['success', 'OpenAI success', 'OpenAI pull reviews', 'OpenAI pull recovery'].includes(change)) {
+      const reopen = change === 'OpenAI pull resume reviewed';
+      if (reopen) {
+        await assert.rejects(start(true), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+        assert.deepEqual(turns, []);
+        assert.deepEqual(reviewed, []);
+        checks = 0;
+      }
+      if (
+        reopen ||
+        ['success', 'OpenAI success', 'OpenAI pull reviews', 'OpenAI pull recovery'].includes(change)
+      ) {
         assert.deepEqual(await start(), {
           status: 'reviewed',
           run_id: sourceRun,
@@ -629,6 +648,40 @@ Then<PlanningWorld>(
           assert.throws(() => requireLocalAcceptance(directory, 'plan', commit), /LOCAL_STAGE_INVALID/);
         } else assert.equal(existsSync(join(directory, '.stages.git')), false);
         await assert.rejects(start(), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+        if (reopen) {
+          const commit = localStageCommit(directory, 'plan');
+          const original = read('plan/.host.json');
+          const records = ['.host.json', 'plan/.host.json', 'submitted.ndjson', 'plan/submitted.ndjson'];
+          const saved = records.map(read);
+          const partial = JSON.parse(original);
+          partial.history.pop();
+          writeFileSync(join(directory, 'plan/.host.json'), json(partial));
+          await assert.rejects(start(true), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
+          writeFileSync(join(directory, 'plan/.host.json'), original);
+          for (const name of ['plan.md', 'reviewed-plan.json', 'grounded-policy.json']) {
+            const text = read(name);
+            writeFileSync(join(directory, name), text + ' ');
+            await assert.rejects(start(true), { message: 'LOCAL_STAGE_INVALID' });
+            writeFileSync(join(directory, name), text);
+          }
+          assert.deepEqual(reviewed, ['intent', 'spec']);
+          assert.equal((await start(true)).status, 'reviewed');
+          assert.deepEqual(commits.slice(2), commits.slice(0, 2));
+          assert.equal(localStageCommit(directory, 'plan'), commit);
+          assert.throws(() => requireLocalAcceptance(directory, 'plan', commit), /LOCAL_STAGE_INVALID/);
+          const review = (approve: () => Promise<number>) =>
+            planning.withPendingPlanReview('startup-check', approve);
+          const unreachable = async () => assert.fail('second approval reached');
+          await review(async () => {
+            await assert.rejects(review(unreachable), { message: 'SPEC_JOURNAL_IN_USE' });
+            acceptLocalStage(directory, 'plan', commit);
+            return 0;
+          });
+          await assert.rejects(review(unreachable), { message: 'LOCAL_STAGE_INVALID' });
+          await assert.rejects(start(true), { message: 'LOCAL_STAGE_INVALID' });
+          assert.deepEqual(reviewed, ['intent', 'spec', 'intent', 'spec']);
+          assert.deepEqual(records.map(read), saved);
+        }
         assert.deepEqual(turns, ['author', 'author', 'reviewer']);
       } else {
         if (errors[change]) await assert.rejects(start(), { message: errors[change] });

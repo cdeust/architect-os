@@ -12,7 +12,7 @@ import { hostGit } from '../packages/sandbox/dist/src/tree-fingerprint.js';
 import producer from '../tools/define/producer.json' with { type: 'json' };
 import { planSpecCommand } from '../tools/define/src/plan-spec-command.ts';
 import { productionCodeGraph, runPlan } from '../tools/plan/src/main.ts';
-import { planningDirectory } from '../tools/define/src/planning.ts';
+import { planningDirectory, withPendingPlanReview } from '../tools/define/src/planning.ts';
 import { specificationPage, planPage } from '../tools/plan/src/local-pages.ts';
 import { observeCommit } from './hosted-grounding.mjs';
 
@@ -102,7 +102,7 @@ export async function planWithPulls(
   reviews,
   token,
   execute = planSpecCommand,
-  approve = runPlan,
+  approve = (command) => withPendingPlanReview(proc.argv[3], () => runPlan(command)),
 ) {
   let reviewPull;
   let step;
@@ -138,7 +138,8 @@ export async function planWithPulls(
 
 if (import.meta.main) {
   const [session, specRoot, request, binary, policy, ...extra] = process.argv.slice(2);
-  const pulls = extra.length === 1 && extra[0] === '--review-pulls';
+  const resumeReviewed = extra.length === 2 && extra[1] === '--resume-reviewed';
+  const pulls = extra[0] === '--review-pulls' && (extra.length === 1 || resumeReviewed);
   if (
     !session ||
     !specRoot ||
@@ -168,7 +169,7 @@ if (import.meta.main) {
       const { workstationReviews } = await import('./local-review-pulls.mjs');
       process.exitCode = await planWithPulls(
         proc,
-        ground,
+        (config, root) => ({ ...ground(config, root), resumeReviewed }),
         (config, credential, runtime, policy) => {
           // A saved request can outlive an image or its native evidence. Check again before even the first PR.
           try {
@@ -176,7 +177,7 @@ if (import.meta.main) {
           } catch {
             throw Error('SPEC_LOCAL_QUALIFICATION_REQUIRED');
           }
-          return workstationReviews(config, credential, runtime);
+          return workstationReviews(config, credential, runtime, fetch, resumeReviewed);
         },
         token,
       );

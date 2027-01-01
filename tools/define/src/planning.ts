@@ -5,6 +5,7 @@ import {
   DEFAULT_SESSION_PROVIDER,
   localStageCommit,
   parseStepPolicy,
+  pendingPlanCommit,
   readPlanningPolicy,
   recordLocalStage,
   verifyLocalStage,
@@ -83,6 +84,7 @@ export async function runSpecPlanning(
 export interface WorkstationGrounding {
   readonly policy: unknown;
   readonly reviewPull?: LocalReview;
+  readonly resumeReviewed?: boolean;
   pages?: {
     specificationPage(define: string, review: string): string;
     planPage(define: string, proposal: string, policy: string): string;
@@ -114,19 +116,19 @@ function workstationPolicy(config: SpecPlanningConfig, raw: unknown) {
   return policy;
 }
 
-/** A new pull review can read only a finished Define. Never repeat a submission or reserve another turn. */
-function completedDefine(host: SpecHost, home: string, state: SpecHostJournal): SpecHost {
+/** Only a completed journal is eligible. Never repeat a submission or reserve another turn. */
+function completedStage(host: SpecHost, state: SpecHostJournal): SpecHost {
   const refuse = (): never => {
     throw Error('SPEC_RUN_JOURNAL_MISMATCH');
   };
   const last = state.history.at(-1);
   if (
-    lstatSync(join(home, 'plan'), { throwIfNoEntry: false }) ||
     state.history.slice(0, -1).some((entry) => entry.phase !== 'acknowledged') ||
     last?.phase !== 'pending' ||
     last.action.kind !== 'done' ||
     last.action.outcome.status !== 'passed' ||
     last.reservations.length ||
+    last.receipts.length ||
     last.result
   )
     refuse();
@@ -138,8 +140,19 @@ function completedDefine(host: SpecHost, home: string, state: SpecHostJournal): 
       if (!Buffer.from(host.readArtifact(name)).equals(Buffer.from(text)))
         throw Error('SPEC_ARTIFACT_CONFLICT');
     },
-    // The producer can expire its transient run while GitHub is still judging the page. Only
-    // the already committed handoff and review are eligible. No producer RPC on this path.
+    call: refuse,
+    checkStartup: refuse,
+    save: refuse,
+    authorize: refuse,
+    invoke: refuse,
+  };
+}
+
+// The producer can expire its transient run while GitHub is still judging the page. Only
+// the already committed handoff and review are eligible. No producer RPC on this path.
+function completedDefine(host: SpecHost, home: string, state: SpecHostJournal): SpecHost {
+  return {
+    ...completedStage(host, state),
     readCommittedDefine() {
       const read = (name: string) => Buffer.from(host.readArtifact(name)).toString('utf8');
       const define = read('define.json');
@@ -153,12 +166,53 @@ function completedDefine(host: SpecHost, home: string, state: SpecHostJournal): 
       );
       return { define, review };
     },
-    call: refuse,
-    checkStartup: refuse,
-    save: refuse,
-    authorize: refuse,
-    invoke: refuse,
   };
+}
+
+/** Recheck the proposed revision on both sides of the remote reviews. The sealed page may
+ * predate a clarification displayed by the Plan command, but its original bytes must survive. */
+function retainedPlan(journal: ReturnType<typeof openPlanningJournal>) {
+  const { home } = journal;
+  const commit = pendingPlanCommit(home);
+  const spec = localStageCommit(home, 'spec');
+  const read = (file: string) => journal.readArtifact(file).toString('utf8');
+  const files = {
+    'plan.md': read('plan.md'),
+    'reviewed-plan.json': read('reviewed-plan.json'),
+    'grounded-policy.json': read('grounded-policy.json'),
+  };
+  const verify = () => {
+    for (const [file, text] of Object.entries(files))
+      if (!journal.readArtifact(file).equals(Buffer.from(text))) throw Error('SPEC_ARTIFACT_CONFLICT');
+    verifyLocalStage(home, 'plan', files, spec, commit);
+    if (pendingPlanCommit(home) !== commit) throw Error('LOCAL_STAGE_INVALID');
+  };
+  verify();
+  return {
+    verify,
+    host(next: SpecHost) {
+      const state = next.load();
+      const proposal = files['reviewed-plan.json'];
+      if (!state || !proposal.endsWith('\n')) throw Error('SPEC_RUN_JOURNAL_MISMATCH');
+      return {
+        ...completedStage(next, state),
+        readCommittedPlan: () => proposal.slice(0, -1),
+      };
+    },
+  };
+}
+
+/** The producer lease ends before the Plan command starts. Hold a new one through the
+ * GitHub decision so a second launcher cannot wait on the same review and start another Build. */
+export async function withPendingPlanReview(session: string, approve: () => Promise<number>) {
+  admittedSession(session);
+  const journal = openPlanningJournal(planningDirectory(session));
+  try {
+    pendingPlanCommit(journal.home);
+    return await approve();
+  } finally {
+    journal.release();
+  }
 }
 
 /** One local request and quota, separate human decisions and independent producer homes. */
@@ -187,7 +241,13 @@ export async function runGroundedPlanning(
       const pages = local ? grounding.pages : undefined;
       if (local && !pages) throw Error('SPEC_LOCAL_PAGES_REQUIRED');
       const existing = local && grounding.reviewPull ? journal.load() : undefined;
+      if (grounding.resumeReviewed && !existing) throw Error('SPEC_RUN_JOURNAL_MISMATCH');
+      if (existing) {
+        const planStarted = !!lstatSync(join(journal.home, 'plan'), { throwIfNoEntry: false });
+        if (planStarted !== !!grounding.resumeReviewed) throw Error('SPEC_RUN_JOURNAL_MISMATCH');
+      }
       const producer = existing ? completedDefine(host, journal.home, existing) : host;
+      const retained = grounding.resumeReviewed ? retainedPlan(journal) : undefined;
       const decisions = pages && localDecisions(journal, config, terminal, grounding.reviewPull, !!existing);
       const result = await driveHostedDefine(
         {
@@ -213,14 +273,18 @@ export async function runGroundedPlanning(
       producer.writeArtifact('define.json', result.define);
       producer.writeArtifact('define-review.json', result.review);
       grounding.check();
-      const decision =
-        decisions &&
-        (await decisions.specification(
+      const approveSpec = async () => {
+        const decision = await decisions?.specification(
           pages!.specificationPage(result.define, result.review),
           result.define,
           result.review,
-        ));
-      if (decision) grounding.check();
+        );
+        if (decision) grounding.check();
+        return decision;
+      };
+      // Validate every retained source and receipt before contacting the forge. A new Plan
+      // always waits for Spec approval before contacting its producer.
+      const decision = retained ? undefined : await approveSpec();
       const plan = await withSession(
         node,
         specRoot,
@@ -230,13 +294,13 @@ export async function runGroundedPlanning(
         (next) =>
           driveHostedPlan(
             {
-              ...next,
+              ...(retained ? retained.host(next) : next),
               verifyIntent: async () => (decision ? decision.verify() : verifyIntent(config)),
               priorReservations: state.history.flatMap((entry) => entry.reservations),
             },
             config,
             result,
-            false,
+            !!retained,
             undefined,
             digest,
           ),
@@ -256,8 +320,15 @@ export async function runGroundedPlanning(
       };
       const grounded = JSON.stringify({ ...policy, grounding: evidence }, null, 2) + '\n';
       const files = { 'reviewed-plan.json': plan.reviewed_plan, 'grounded-policy.json': grounded };
-      for (const [name, text] of Object.entries(files)) journal.writeArtifact(name, text);
-      if (decision) {
+      for (const [name, text] of Object.entries(files))
+        (retained ? producer : journal).writeArtifact(name, text);
+      if (retained) {
+        retained.verify();
+        const approved = await approveSpec();
+        if (!approved) throw Error('SPEC_REVIEW_PULL_REFUSED');
+        approved.verify();
+        retained.verify();
+      } else if (decision) {
         const page = pages!.planPage(result.define, plan.reviewed_plan, grounded);
         journal.writeArtifact('plan.md', page);
         const commit = recordLocalStage(journal.home, 'plan', { ...files, 'plan.md': page }, decision.spec);

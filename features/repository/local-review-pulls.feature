@@ -55,6 +55,17 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
       | moved page           |
       | changed page         |
       | wrong parent         |
+      | revised plan         |
+      | resumed revision     |
+      | approved plan        |
+      | missing proposal     |
+      | old plan approval    |
+      | wrong original       |
+      | wrong old tree       |
+      | wrong predecessor    |
+      | second revision      |
+      | undeclared revision  |
+      | script in prose      |
       | truncated tree       |
       | extra file           |
       | wrong document       |

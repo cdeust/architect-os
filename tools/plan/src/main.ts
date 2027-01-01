@@ -4,7 +4,7 @@ import { isAbsolute, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Readable } from 'node:stream';
 import { preparePlan, type PlanSources } from './application/prepare.js';
-import { localPlan } from './local-pages.js';
+import { executionPlan, localPlan } from './local-pages.js';
 import type { LocalReview } from '@architect-os/sandbox';
 import {
   PLAN_DOCUMENT,
@@ -32,7 +32,7 @@ import {
 import { readApprovalLine } from './infrastructure/decision.js';
 import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
-import { BehaviorContractRefusal, readStepInputs, isStepName } from './infrastructure/step-inputs.js';
+import { BehaviorContractRefusal, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 import { INVALID_BEHAVIOR_CONTRACT, readBehaviorContract } from './infrastructure/behavior-contract.js';
 import { codeGraphPreview } from './application/code-graph-preview.js';
@@ -169,7 +169,7 @@ export async function runPlan(
       proposal: readText(proposal),
       policy: readText(policy),
     };
-    draft = preparePlan(sources, readStepInputs(sources.policy), form);
+    draft = executionPlan(policy, sources, form);
   } catch (error) {
     if (error instanceof BehaviorContractRefusal) return refuse(error.message);
     // A file or a risk the proposal names is refused by the name of its rule (journal, §230), a text that hides
@@ -243,11 +243,12 @@ export async function runPlan(
     if (proc.reviewPull) {
       if (!local) return refuse('PLAN_LOCAL_STAGE_INVALID');
       try {
-        await proc.reviewPull('plan', displayed, local.commit);
+        await proc.reviewPull('plan', displayed, local.commit, local.originalPage);
       } catch {
         return refuse('PLAN_REVIEW_NOT_APPROVED');
       }
     } else {
+      if (local?.originalPage) return refuse('PLAN_REVIEW_PULL_REQUIRED');
       if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY || (local && !proc.stderr.isTTY)))
         return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
       proc.stdout.write(displayed);
@@ -342,7 +343,7 @@ function approvedPlan(define: string, proposal: string, policy: string, readForm
   let draft: ReturnType<typeof preparePlan>;
   try {
     const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
-    draft = preparePlan(sources, readStepInputs(sources.policy), form);
+    draft = executionPlan(policy, sources, form);
     if (draft.approvalView.policy.build.provider === 'openai')
       localPlan(
         { define, proposal, policy },

@@ -54,6 +54,8 @@ export interface SpecHost extends Omit<ClaudeModelDispatcher, 'billing'> {
   readGrounding?(feature: string): Promise<DefineGrounding>;
   /** Available only when both Define projections were already committed for a workstation review. */
   readCommittedDefine?(): HostedPlanSource;
+  /** A fully committed, still undecided workstation Plan. No producer RPC on this path. */
+  readCommittedPlan?(): string;
   /** One workstation request has one allowance, even across two separate producer homes. */
   readonly priorReservations?: readonly string[];
   readPolicy?(
@@ -604,8 +606,16 @@ async function drive(
       throw Error('SPEC_RUN_JOURNAL_MISMATCH');
     return reviewedDefine(host.readCommittedDefine());
   }
+  const retained = host.readCommittedPlan && existing?.history.at(-1)?.action;
+  if (host.readCommittedPlan) {
+    if (!planSource || retained?.kind !== 'done') throw Error('SPEC_RUN_JOURNAL_MISMATCH');
+    for (const entry of state.history.slice(0, -1)) {
+      if (entry.action.kind !== 'spawn_subagents') throw Error('SPEC_UNEXPECTED_PLAN_ACTION');
+      checkPlanAction(entry.action, config);
+    }
+  }
   for (;;) {
-    const action = await pendingAction(host, run_id);
+    const action = retained ?? (await pendingAction(host, run_id));
     if (stage && action.kind === 'ask_user') throw Error('SPEC_UNEXPECTED_QUESTION');
     if (planSource) checkPlanAction(action, config);
     const sha = actionDigest(action);
@@ -643,7 +653,10 @@ async function drive(
         };
       if (planSource) requirePlanTurns(state, config);
       // Spec signs the compact JSON file with its LF, while the MCP text part omits the LF.
-      const define = (await host.call('get_pipeline_state', { run_id, format: 'define_handoff_v1' })) + '\n';
+      const define =
+        retained && planSource
+          ? planSource.files.define_handoff_v1
+          : (await host.call('get_pipeline_state', { run_id, format: 'define_handoff_v1' })) + '\n';
       if (stage === 'define') {
         const review =
           (await host.call('get_pipeline_state', {
@@ -655,11 +668,13 @@ async function drive(
       }
       if (planSource && define !== planSource.files.define_handoff_v1)
         throw Error('SPEC_PLAN_DEFINE_CHANGED');
-      const proposal = await host.call('get_pipeline_state', {
-        run_id,
-        format: 'reviewed_plan_v1',
-        plan_step: config.plan_step,
-      });
+      const proposal = host.readCommittedPlan
+        ? host.readCommittedPlan()
+        : await host.call('get_pipeline_state', {
+            run_id,
+            format: 'reviewed_plan_v1',
+            plan_step: config.plan_step,
+          });
       const receipt = parseReviewedPlanReply([{ type: 'text', text: proposal }]);
       const { reviewed_plan: plan, define_review: scope } = receipt;
       if (!isDeepStrictEqual(plan.policy_skills, proof)) throw Error('SPEC_POLICY_PLAN_MISMATCH');

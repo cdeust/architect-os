@@ -180,8 +180,17 @@ function planContent(prepared: PreparedPlan): SectionContent {
     independent_review:
       reviews &&
       host([
-        reviewed(SPECIFICATION_TEXTS, reviews.define),
-        reviewed(PLAN_TEXTS, reviews.plan),
+        reviewed(
+          prepared.original_approval_sha256 ? say`the original specification texts` : SPECIFICATION_TEXTS,
+          reviews.define,
+        ),
+        reviewed(prepared.original_approval_sha256 ? say`the original plan texts` : PLAN_TEXTS, reviews.plan),
+        ...(prepared.original_approval_sha256
+          ? [
+              say`- The host clarified verification, risks and the timing of evidence after those reviews. The model reviews cover the original inputs only. The new human decision covers this page and its revised Build brief.`,
+              say`- Original execution manifest (SHA-256) ${codeSpan(prepared.original_approval_sha256)}`,
+            ]
+          : []),
         // `plan_sha256` binds the skills of the target too (prepare.ts): they are the reviewed plan's, not the operator's.
         ...(prepared.manifest.policy_skills
           ? [
@@ -211,7 +220,9 @@ export function renderPlanSummary(prepared: PreparedPlan, form: PlanForm): strin
       name: prepared.manifest.step,
       fingerprint: prepared.approval_sha256,
       run_id: prepared.manifest.run_id,
-      drafted: say`${SPECIFICATION_TEXTS}, ${PLAN_TEXTS}`,
+      drafted: prepared.original_approval_sha256
+        ? say`the original inputs to the revised instructions`
+        : say`${SPECIFICATION_TEXTS}, ${PLAN_TEXTS}`,
       reviews: prepared.independent_reviews
         ? [prepared.independent_reviews.define, prepared.independent_reviews.plan]
         : [],

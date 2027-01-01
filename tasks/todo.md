@@ -851,3 +851,14 @@ The final targeted suite passed 263 scenarios and 498 steps, plus lint, types an
 ### Review
 
 The pinned producer retains a run for 30 minutes. After the run expired, the earlier reentry failed at get_pipeline_state without reserving any new call. The private stage repository still contains the original accepted Intent and the complete proposed Spec. Recovery now verifies those exact projections with the same Define checker used on first publication.
+
+## Plan review and first publication
+
+- [x] Validate both repository classifications before publishing a review page, including a Plan that quotes a script.
+- [x] Preserve the sealed model output and bind the two corrections to both the page under review and the execution brief.
+- [ ] Resume the completed Plan through the two approved parents with no further generation.
+- [ ] Check the amended tree, both hosted Gates and the human approval boundary.
+
+### Review
+
+The initial Plan failed Linux on the documentation path. The revised public tree adds only the corrected Plan page. The three actual pages passed independent classification against the base. The launcher also needs the review adapter, delivery settings and approval rules in its own protected inventory. Removing each path in isolation restored its refusal. The live results belong to the delivery record for session oa307-0t0fo9sx.

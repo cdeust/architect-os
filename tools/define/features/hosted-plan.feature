@@ -19,6 +19,7 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
       | exhaustion     |
       | OpenAI success |
       | OpenAI pull reviews |
+      | OpenAI pull resume reviewed |
       | OpenAI pull refusal |
       | OpenAI pull recovery |
       | OpenAI pull recovery exhaustion |

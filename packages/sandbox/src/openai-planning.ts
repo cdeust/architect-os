@@ -10,6 +10,13 @@ import { privateStateDirectory } from './state-journal.js';
 import { responsesText } from './responses-text.js';
 import { usageJournal } from './tool.js';
 
+const planningChecks = `
+## Executable acceptance
+
+- For both drafting and independent review, check what each API returns. Distinguish the bytes stored in fixtures from the decoded value returned by a JSON reader. Test identical input bytes and deep equality of the returned value separately. Do not invent a return type when the evidence is missing.
+- Every Build acceptance criterion must be verifiable from the checkout, the patch and local checks before publication. For a draft-only delivery, require local evidence that the draft-only path and human approval requirements remain intact. Reserve observation of the actual pull request, its head and draft state for the host after publication. Never ask an offline reviewer to certify a future event.
+`;
+
 const policySchema = z.strictObject({
   models: z
     .array(z.string().regex(MODEL_NAME))
@@ -98,7 +105,7 @@ function subscriptionTextSession(
         return await call(
           {
             model,
-            instructions,
+            instructions: purpose === 'planning' ? instructions + planningChecks : instructions,
             // The same subscription service as Docker can omit Content-Type. Verify the complete
             // event stream before reading text. Other callers keep their declared-type policy.
             ...(purpose === 'planning' && { streamType: 'verify-events' as const }),

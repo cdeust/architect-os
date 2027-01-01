@@ -23,12 +23,46 @@ function requireReview(ok) {
   if (!ok) throw Error(refusal);
 }
 
-// Check the proposed Git tree before either branch exists. Use the same classifier as scan-areas
-// and the rules of the actual base commit, which can differ from the launcher's own checkout.
+export const reviewPath = (stage, commit) => 'docs/reviews/' + commit + '/' + stage + '.txt';
+
+export function reviewDocument({ stage, page, commit, step, target, previous, privatePaths = [] }) {
+  const content = page.replace(unseenCharacters(), (ch) =>
+    ch === '\n' ? ch : '\\u{' + ch.codePointAt(0).toString(16) + '}',
+  );
+  const text = [
+    'Review ' + stage + ' for ' + step,
+    'Target ' + target.repository + ' → ' + target.destination,
+    'Local commit ' + commit,
+    ...(previous ? ['Approved parent ' + previous] : []),
+    ...(stage === 'plan' ? ['Approval allows a checked Build and a draft pull request only.'] : []),
+    '',
+    content,
+  ].join('\n');
+  requireReview(
+    !findCredentialInBytes(Buffer.from(text)) && !privatePaths.some((path) => text.includes(path)),
+  );
+  return text;
+}
+
+// Check the proposed Git tree before either branch exists. A page may quote any decision script.
+// Check that the base excludes the whole document from decision discovery, independently of
+// scan-areas. Fail closed if that contract changes. Never execute code from the target checkout.
 export function checkReviewTree(worktree, base, candidate, path, text) {
+  verifyTree(worktree, base, candidate, path, text, false);
+}
+
+function verifyTree(worktree, base, candidate, path, text, historical) {
   const git = (args, input) =>
     hostGit('review tree', worktree, args, machineIndependentGitEnvironment(), 60_000, input).toString();
   requireReview(sha(base) && git(['rev-parse', 'HEAD']).trim() === base);
+  if (!historical) {
+    const source = git(['show', base + ':features/steps/decision-surface.ts']);
+    requireReview(
+      /^docs\/reviews\/[a-f0-9]{40}\/(?:intent|spec|plan)\.txt$/.test(path) &&
+        source.includes('const DESCRIBES = /^docs\\/|') &&
+        source.includes('this.paths = Object.keys(files).filter((file) => !DESCRIBES.test(file));'),
+    );
+  }
   const { areas, unscanned } = parseScans(git(['show', base + ':tools/watch/scans.json']));
   const expected = new Map();
   for (const row of git(['ls-tree', '-r', '-z', base]).split('\0').filter(Boolean)) {
@@ -56,7 +90,7 @@ export function checkReviewTree(worktree, base, candidate, path, text) {
   for (const name of remaining) requireReview(documents.test(name));
 }
 
-export function workstationReviews(config, token, runtime, request = fetch) {
+export function workstationReviews(config, token, runtime, request = fetch, resumeReviewed = false) {
   const trusted = committedLauncherTarget();
   requireReview(
     config.drafter.route.provider === 'openai' &&
@@ -80,6 +114,7 @@ export function workstationReviews(config, token, runtime, request = fetch) {
       step: config.plan_step,
       app: raw.requires.identity.app,
       token,
+      resumeReviewed,
       worktree: config.policy_source.worktree,
       announce: (url) => process.stderr.write('Review ' + url + '\n'),
       prior: (commit) =>
@@ -89,7 +124,7 @@ export function workstationReviews(config, token, runtime, request = fetch) {
           .split('\n')
           .filter(Boolean)
           .map((line) => JSON.parse(line))
-          .findLast((row) => row.state === 'proposed' && row.commit === commit),
+          .findLast((row) => ['proposed', 'approved'].includes(row.state) && row.commit === commit),
       record: (event) => history.appendLine(JSON.stringify(event)),
     },
     request,
@@ -99,7 +134,19 @@ export function workstationReviews(config, token, runtime, request = fetch) {
 // GitHub REST API, Git database / trees, commits and references, Pull requests / reviews.
 // The body of a review and the user-editable pull title are never approval inputs.
 export function reviewPulls(
-  { id, target, step, app, token, worktree, announce, record, privatePaths = [], prior = () => undefined },
+  {
+    id,
+    target,
+    step,
+    app,
+    token,
+    worktree,
+    announce,
+    record,
+    privatePaths = [],
+    prior = () => undefined,
+    resumeReviewed = false,
+  },
   request = fetch,
   wait = delay,
 ) {
@@ -228,9 +275,11 @@ export function reviewPulls(
 
   let next = 0;
   let previous;
-  return async (stage, page, commit) => {
+  return async (stage, page, commit, originalPage) => {
     try {
       requireReview(stage === ['intent', 'spec', 'plan'][next] && sha(commit));
+      const saved = prior(commit);
+      if (resumeReviewed) requireReview(saved?.state === (stage === 'plan' ? 'proposed' : 'approved'));
       const viewer = await api('/graphql', { query: 'query { viewer { login } }' });
       requireReview(!viewer.errors && viewer.data.viewer.login === app + '[bot]');
       const info = await api('');
@@ -248,22 +297,13 @@ export function reviewPulls(
       const review = branch + '/review';
       const root = branch + '/base';
       const title = 'Review ' + stage + ' for ' + step;
-      const content = page.replace(unseenCharacters(), (ch) =>
-        ch === '\n' ? ch : '\\u{' + ch.codePointAt(0).toString(16) + '}',
-      );
-      const text = [
-        title,
-        'Target ' + target.repository + ' → ' + target.destination,
-        'Local commit ' + commit,
-        ...(previous ? ['Approved parent ' + previous] : []),
-        ...(stage === 'plan' ? ['Approval allows a checked Build and a draft pull request only.'] : []),
-        '',
-        content,
-      ].join('\n');
-      requireReview(
-        !findCredentialInBytes(Buffer.from(text)) && !privatePaths.some((path) => text.includes(path)),
-      );
-      const path = 'tasks/reviews/' + commit + '/' + stage + '.txt';
+      const render = (page) => reviewDocument({ stage, page, commit, step, target, previous, privatePaths });
+      const text = render(page);
+      const document = hash('sha256', text);
+      const oldPath = 'tasks/reviews/' + commit + '/' + stage + '.txt';
+      // Earlier approvals are still valid only on their exact, unchanged tree and passing Gate.
+      const historical = saved?.path === oldPath && saved.state === 'approved' && stage !== 'plan';
+      const path = historical ? oldPath : reviewPath(stage, commit);
       const tree = await api('/git/trees', {
         base_tree: snapshot.tree.sha,
         tree: [{ path, mode: '100644', type: 'blob', content: text }],
@@ -271,10 +311,8 @@ export function reviewPulls(
       requireReview(sha(tree.sha) && tree.sha !== snapshot.tree.sha);
       const candidate = await api('/git/trees/' + tree.sha + '?recursive=1');
       requireReview(candidate.sha === tree.sha);
-      checkReviewTree(worktree, start, candidate, path, text);
-      const document = hash('sha256', text);
-      const saved = prior(commit);
-      let head, pull, relocatedFrom;
+      verifyTree(worktree, start, candidate, path, text, historical);
+      let head, pull, relocatedFrom, revisedFrom;
       if (saved) {
         // Never discover a review by its title. Reconstruct the entire expected tree from the
         // trusted base and canonical page. A pre-path journal permits only the one path move.
@@ -284,7 +322,6 @@ export function reviewPulls(
             saved.base === start &&
             saved.commit === commit &&
             saved.stage === stage &&
-            saved.document === document &&
             sha(saved.head) &&
             Number.isSafeInteger(saved.number) &&
             saved.number > 0,
@@ -294,13 +331,53 @@ export function reviewPulls(
         requireReview(pull.number === saved.number && sha(head));
         const change = await api('/git/commits/' + head);
         requireReview(change.sha === head && change.tree.sha === tree.sha && change.parents.length === 1);
-        if (saved.path === undefined) {
-          requireReview(change.parents[0].sha === saved.head);
+        if (saved.path === oldPath && !historical) {
+          // A single fast-forward may replace an unapproved proposal with the host's canonical
+          // Plan revision. Bind both documents, including their common approved Spec parent.
+          requireReview(
+            stage === 'plan' &&
+              saved.state === 'proposed' &&
+              !saved.relocatedFrom &&
+              !saved.revisedFrom &&
+              typeof originalPage === 'string' &&
+              saved.document !== document &&
+              head !== saved.head &&
+              change.parents[0].sha === saved.head,
+          );
+          const original = render(originalPage);
+          requireReview(hash('sha256', original) === saved.document);
+          const before = await api('/git/commits/' + saved.head);
+          requireReview(
+            before.sha === saved.head &&
+              sha(before.tree.sha) &&
+              before.parents.length === 1 &&
+              before.parents[0].sha === start,
+          );
+          const oldTree = await api('/git/trees/' + before.tree.sha + '?recursive=1');
+          requireReview(oldTree.sha === before.tree.sha);
+          verifyTree(worktree, start, oldTree, oldPath, original, true);
+          requireReview(
+            (await reviews(saved.number)).every((r) => r.commit !== saved.head || r.state === 'COMMENTED'),
+          );
+          revisedFrom = { head: saved.head, document: saved.document };
+        } else if (saved.path === undefined) {
+          requireReview(saved.document === document && change.parents[0].sha === saved.head);
           relocatedFrom = saved.head;
         } else {
-          requireReview(saved.path === path && head === saved.head);
+          requireReview(saved.path === path && saved.document === document && head === saved.head);
           relocatedFrom = saved.relocatedFrom;
-          requireReview(change.parents[0].sha === (relocatedFrom ?? start));
+          revisedFrom = saved.revisedFrom;
+          if (revisedFrom) {
+            requireReview(
+              stage === 'plan' &&
+                !relocatedFrom &&
+                sha(revisedFrom.head) &&
+                typeof originalPage === 'string' &&
+                revisedFrom.document === hash('sha256', render(originalPage)) &&
+                revisedFrom.document !== document,
+            );
+          }
+          requireReview(change.parents[0].sha === (revisedFrom?.head ?? relocatedFrom ?? start));
         }
       } else {
         ({ head, pull } = await propose({ title, tree, start, root, review }));
@@ -334,8 +411,9 @@ export function reviewPulls(
         document,
         path,
         ...(relocatedFrom && { relocatedFrom }),
+        ...(revisedFrom && { revisedFrom }),
       };
-      record({ ...binding, state: 'proposed' });
+      if (saved?.state !== 'approved' || head !== saved.head) record({ ...binding, state: 'proposed' });
       let announced = false;
       for (;;) {
         const decisions = await reviews(number);

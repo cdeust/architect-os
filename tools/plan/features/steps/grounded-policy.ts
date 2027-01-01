@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
@@ -15,6 +23,7 @@ import {
   type DefineGrounding,
 } from '@architect-os/contracts';
 import { approvedReviewedPlan } from '../../src/application/admit.js';
+import { clarifyVerification } from '../../src/application/clarification.js';
 import { preparePlan } from '../../src/application/prepare.js';
 import { planApprovalOf, renderPlanSummary, verifiedPlanApproval } from '../../src/application/summary.js';
 import { loadPlanForm } from '../../src/infrastructure/forms.js';
@@ -164,6 +173,37 @@ Then(
           authority,
         );
       assert.equal(await pull(false), 2);
+      const file = join(home, 'plan-clarification.json');
+      const clarification = json({
+        version: 1,
+        original_approval_sha256: draft.approval_sha256,
+        verification: 'Compare the decoded object separately.',
+        risks: draft.approvalView.data.risks,
+      });
+      writeFileSync(file, clarification, { mode: 0o600 });
+      assert.equal(await approve(() => third), 2);
+      assert.ok(shown.includes('PLAN_REVIEW_PULL_REQUIRED'));
+      let verified = false;
+      assert.equal(
+        await runPlan(
+          {
+            argv: ['node', 'plan', 'approve', ...paths],
+            stdout,
+            stderr: stdout,
+            async reviewPull(stage, page, commit, original) {
+              assert.deepEqual([stage, commit, original], ['plan', third, plan]);
+              assert.ok(page.includes('Compare the decoded object separately.'));
+              assert.notEqual(page, plan);
+              verified = true;
+              unlinkSync(file);
+            },
+          },
+          authority,
+        ),
+        2,
+      );
+      assert.ok(verified);
+      assert.equal(issued, 0);
       assert.throws(() => requireLocalAcceptance(home, 'plan', third), /LOCAL_STAGE_INVALID/);
       const path = join(home, 'spec.md');
       assert.equal(
@@ -213,6 +253,90 @@ function prepare(
   const draft = preparePlan(sources, inputs, item.form);
   return { draft, inputs, sources };
 }
+
+Then(
+  'a private clarification binds the revised page and brief while preserving the original sources',
+  function () {
+    const { form } = example();
+    const { draft, inputs, sources } = prepare(example());
+    const edits = {
+      version: 1,
+      original_approval_sha256: draft.approval_sha256,
+      verification: 'Check equal fixture bytes and the decoded value independently.',
+      risks: draft.approvalView.data.risks,
+    };
+    const project = (extra: object) => preparePlan(sources, inputs, form, json({ ...edits, ...extra }));
+    const revised = project({});
+    const page = renderPlanSummary(revised, form);
+    const before = renderPlanSummary(draft, form);
+    assert.ok(page.includes(edits.verification) && page.includes('original inputs only'));
+    assert.ok(revised.files['brief.md'].includes(edits.verification));
+    assert.equal(revised.files['step.json'], draft.files['step.json']);
+    assert.equal(revised.files['spec.md'], draft.files['spec.md']);
+    assert.deepEqual(revised.manifest.source_sha256, draft.manifest.source_sha256);
+    assert.deepEqual(revised.approvalView.data.acceptance, draft.approvalView.data.acceptance);
+    assert.notEqual(draft.approval_sha256, revised.approval_sha256);
+    assert.equal(verifiedPlanApproval(revised, planApprovalOf(draft, before), form), undefined);
+    const decision = planApprovalOf(revised, page);
+    assert.equal(verifiedPlanApproval(revised, decision, form), decision);
+    const admission = approvedReviewedPlan(revised, form);
+    assert.equal(admission.approval.version, 2);
+    assert.equal(admission.approval.document_sha256, sha(page));
+    assert.equal(admission.manifest.files_sha256['brief.md'], sha(revised.files['brief.md']));
+    for (const extra of [
+      { original_approval_sha256: sha('stale') },
+      { risks: [] },
+      { step: 'other' },
+      { verification: '\u200b' },
+      { draft_criterion: 'unknown' },
+      { draft_criterion: draft.approvalView.data.acceptance[0]!.id },
+    ])
+      assert.throws(() => project(extra));
+    const claude = prepare(example('Claude defaults'));
+    assert.throws(
+      () =>
+        preparePlan(
+          claude.sources,
+          claude.inputs,
+          form,
+          json({ ...edits, original_approval_sha256: claude.draft.approval_sha256 }),
+        ),
+      /PLAN_CLARIFICATION_INVALID/,
+    );
+  },
+);
+
+Then(
+  'only the draft criterion can split the time of verification without losing the approved obligation',
+  function () {
+    const { draft, sources } = prepare(example());
+    const handoff = JSON.parse(sources.define).handoff;
+    const original = JSON.parse(sources.proposal).reviewed_plan.proposal;
+    const criterion = handoff.acceptance.at(-1);
+    criterion.text = 'Given the final pull request, it remains in draft with human approval required.';
+    const result = clarifyVerification(
+      original,
+      handoff,
+      draft.approval_sha256,
+      json({
+        version: 1,
+        original_approval_sha256: draft.approval_sha256,
+        verification: 'Check the draft restriction in the local patch.',
+        risks: original.risks,
+        draft_criterion: criterion.id,
+      }),
+    );
+    assert.deepEqual(result.acceptance.slice(0, -1), handoff.acceptance.slice(0, -1));
+    const revised = result.acceptance.at(-1)!;
+    assert.deepEqual({ ...revised, text: criterion.text }, criterion);
+    assert.ok(
+      revised.text.includes('Before publication') && !revised.text.includes('Given the final pull request'),
+    );
+    assert.ok(result.proposal.verification.includes('After publication only'));
+    assert.ok(result.proposal.verification.includes(criterion.text));
+    assert.deepEqual(result.proposal.acceptance_ids, original.acceptance_ids);
+  },
+);
 
 Then(
   /^a grounded Plan for "([^"]+)" (with|without) repository skills binds approval and admission$/,

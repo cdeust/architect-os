@@ -113,6 +113,9 @@ Then(
     const bind = () => workstationReviews(config, 'test-host-only', root, send);
     const review = bind();
     const refused = { message: 'SPEC_REVIEW_PULL_REFUSED' };
+    const resume = workstationReviews(config, 'test-host-only', root, send, true);
+    await assert.rejects(resume('intent', 'Canonical feature', '2'.repeat(40)), refused);
+    assert.equal(calls.length, 0);
     for (const page of [root, path, config.policy_source.worktree, config.intent_source.path]) {
       await assert.rejects(review('intent', page, '2'.repeat(40)), refused);
       assert.ok(!calls.some((call) => call.endsWith('/git/trees')));
@@ -127,7 +130,9 @@ Then(
 );
 
 Then('the delivery repository handles {string} without interactive input', async function (kind: string) {
-  const { reviewPulls } = await import(new URL('../../scripts/local-review-pulls.mjs', import.meta.url).href);
+  const { reviewPulls, reviewDocument, checkReviewTree } = await import(
+    new URL('../../scripts/local-review-pulls.mjs', import.meta.url).href
+  );
   const repo = {
     id: 42,
     full_name: 'owner/code',
@@ -153,7 +158,78 @@ Then('the delivery repository handles {string} without interactive input', async
   const head = '4'.repeat(40);
   const user = { id: 71, type: 'User' };
   const { unscanned } = JSON.parse(readFileSync(join(ROOT, 'tools/watch/scans.json'), 'utf8'));
-  const recovery = ['existing page', 'moved page', 'changed page', 'wrong parent'].includes(kind);
+  const revision = [
+    'revised plan',
+    'resumed revision',
+    'approved plan',
+    'missing proposal',
+    'old plan approval',
+    'wrong original',
+    'wrong old tree',
+    'wrong predecessor',
+    'second revision',
+    'undeclared revision',
+  ].includes(kind);
+  const recovery = revision || ['existing page', 'moved page', 'changed page', 'wrong parent'].includes(kind);
+  const stages = ['intent', 'spec', 'plan'];
+  const target = { repository: repo.full_name, destination: 'main', operators: [user.id] };
+  const page = (stage: string) =>
+    'Page ' + stage + '\u202e' + (kind === 'script in prose' ? ' Quote change-check.mjs' : '');
+  const initial = 'Earlier Plan naming change-check.mjs';
+  const initialText = reviewDocument({
+    stage: 'plan',
+    page: initial,
+    commit: '7'.repeat(40),
+    step: 'audit',
+    target,
+    previous: '6'.repeat(40),
+  });
+  const oldTree = '8'.repeat(40);
+  const oldPath = 'tasks/reviews/' + '7'.repeat(40) + '/plan.txt';
+  const blobOf = (text: string) => {
+    const bytes = Buffer.from(text);
+    return hash('sha1', Buffer.concat([Buffer.from('blob ' + bytes.length + '\0'), bytes]));
+  };
+  const prior = (commit: string) => {
+    if (!recovery) return;
+    const index = Number(commit[0]) - 5;
+    const stage = stages[index]!;
+    const currentText = reviewDocument({
+      stage,
+      page: page(stage),
+      commit,
+      step: 'audit',
+      target,
+      previous: index ? String(index + 4).repeat(40) : undefined,
+    });
+    const current = hash('sha256', currentText);
+    const entry = {
+      repository: repo.full_name,
+      id: repo.id,
+      number: index + 1,
+      commit,
+      stage,
+      base,
+      state: 'proposed',
+      head: original,
+      document: current,
+    };
+    const file = 'reviews/' + commit + '/' + stage + '.txt';
+    if (kind === 'existing page') return { ...entry, path: 'docs/' + file, head };
+    if (!revision) return entry;
+    if (stage !== 'plan')
+      return { ...entry, state: 'approved', head, relocatedFrom: original, path: 'tasks/' + file };
+    if (kind === 'missing proposal') return;
+    const document = hash('sha256', initialText);
+    if (kind === 'resumed revision' || kind === 'second revision')
+      return {
+        ...entry,
+        path: 'docs/' + file,
+        head: kind === 'second revision' ? base : head,
+        revisedFrom: { head: original, document },
+      };
+    return { ...entry, document, path: oldPath, state: kind === 'approved plan' ? 'approved' : 'proposed' };
+  };
   let gateReads = 0;
   let gateJobs = 0;
   let branch = '';
@@ -162,7 +238,12 @@ Then('the delivery repository handles {string} without interactive input', async
   let pull: Record<string, unknown> = {};
   const pages: string[] = [];
   const announced: string[] = [];
-  const history: { state: string; commit: string; gate?: { attempt: number; run: number } }[] = [];
+  const history: {
+    state: string;
+    commit: string;
+    gate?: { attempt: number; run: number };
+    revisedFrom?: object;
+  }[] = [];
   const approvals = { state: 'APPROVED', commit_id: head, user };
   const send = async (url: string, init: RequestInit) => {
     if (url === 'https://api.github.com/graphql') {
@@ -196,11 +277,35 @@ Then('the delivery repository handles {string} without interactive input', async
         object: { type: 'commit', sha: base },
       });
     if (path === '/git/commits/' + base) return reply({ sha: base, tree: { sha: original } });
+    if (path === '/git/commits/' + original)
+      return reply({ sha: original, tree: { sha: oldTree }, parents: [{ sha: base }] });
+    if (path === '/git/trees/' + oldTree + '?recursive=1')
+      return reply({
+        sha: oldTree,
+        truncated: false,
+        tree: [
+          ...entries,
+          {
+            mode: '100644',
+            type: 'blob',
+            sha: kind === 'wrong old tree' ? original : blobOf(initialText),
+            path: oldPath,
+          },
+        ],
+      });
     if (path === '/git/commits/' + head)
       return reply({
         sha: head,
         tree: { sha: kind === 'changed page' ? original : tree },
-        parents: [{ sha: ['existing page', 'wrong parent'].includes(kind) ? base : original }],
+        parents: [
+          {
+            sha:
+              ['existing page', 'wrong parent'].includes(kind) ||
+              (kind === 'wrong predecessor' && pages.length === 3)
+                ? base
+                : original,
+          },
+        ],
       });
     if (path === '/git/trees') {
       assert.equal(data.base_tree, original);
@@ -209,7 +314,8 @@ Then('the delivery repository handles {string} without interactive input', async
       assert.equal(file.mode, '100644');
       const stage = ['intent', 'spec', 'plan'][pages.length];
       const commit = String(pages.length + 5).repeat(40);
-      assert.equal(file.path, 'tasks/reviews/' + commit + '/' + stage + '.txt');
+      const location = revision && stage !== 'plan' ? 'tasks' : 'docs';
+      assert.equal(file.path, location + '/reviews/' + commit + '/' + stage + '.txt');
       assert.match(file.path, new RegExp(unscanned));
       pagePath = file.path;
       branch = 'aos-local/' + commit + '/review';
@@ -228,8 +334,18 @@ Then('the delivery repository handles {string} without interactive input', async
       return reply({ sha: tree });
     }
     if (path === '/git/trees/' + tree + '?recursive=1') {
-      const bytes = Buffer.from(pages.at(-1)!);
-      const blob = hash('sha1', Buffer.concat([Buffer.from('blob ' + bytes.length + '\0'), bytes]));
+      const blob = blobOf(pages.at(-1)!);
+      if (kind === 'script in prose') {
+        const path = pagePath.replace(/^docs\//, 'tasks/');
+        assert.match(path, new RegExp(unscanned));
+        const priorTree = {
+          truncated: false,
+          tree: [...entries, { mode: '100644', type: 'blob', sha: blob, path }],
+        };
+        assert.throws(() => checkReviewTree(ROOT, base, priorTree, path, pages.at(-1)!), {
+          message: 'SPEC_REVIEW_PULL_REFUSED',
+        });
+      }
       return reply({
         sha: tree,
         truncated: kind === 'truncated tree',
@@ -335,6 +451,8 @@ Then('the delivery repository handles {string} without interactive input', async
     if (kind === 'three approvals' && reads === 1) return reply([]);
     if (kind === 'approval after green' && announced.length < pages.length) return reply([]);
     if (kind === 'moved page' && reads === 1) return reply([{ ...approvals, commit_id: original }]);
+    if (kind === 'old plan approval' && pages.length === 3)
+      return reply([{ ...approvals, commit_id: original }, approvals]);
     if (kind === 'approval withdrawn' && reads > 1)
       return reply([{ ...approvals, state: 'CHANGES_REQUESTED' }]);
     if (kind === 'undeclared reviewer') return reply([{ ...approvals, user: { ...user, id: 77 } }]);
@@ -353,24 +471,9 @@ Then('the delivery repository handles {string} without interactive input', async
         app: 'app',
         token: 'test-host-only',
         worktree: ROOT,
-        target: { repository: 'owner/code', destination: 'main', operators: [user.id] },
-        prior: (commit: string) =>
-          recovery
-            ? {
-                repository: repo.full_name,
-                id: repo.id,
-                number: pages.length,
-                commit,
-                stage: ['intent', 'spec', 'plan'][pages.length - 1],
-                base,
-                head: kind === 'existing page' ? head : original,
-                ...(kind === 'existing page' && {
-                  path:
-                    'tasks/reviews/' + commit + '/' + ['intent', 'spec', 'plan'][pages.length - 1] + '.txt',
-                }),
-                document: hash('sha256', pages.at(-1)!),
-              }
-            : undefined,
+        target,
+        prior,
+        resumeReviewed: revision,
         record: (entry: (typeof history)[number]) => history.push(entry),
         announce: (url: string) => {
           assert.ok(gateReads >= 2);
@@ -389,10 +492,15 @@ Then('the delivery repository handles {string} without interactive input', async
           throw Error('end of fixture');
       },
     );
-    const stages = kind === 'unexpected order' ? ['plan'] : ['intent', 'spec', 'plan'];
-    for (const [index, stage] of stages.entries()) {
+    for (const [index, stage] of (kind === 'unexpected order' ? ['plan'] : stages).entries()) {
       const commit = String(index + 5).repeat(40);
-      await review(stage, kind === 'credential in page' ? credential : 'Page ' + stage + '\u202e', commit);
+      const originalPage =
+        revision && stage === 'plan' && kind !== 'undeclared revision'
+          ? kind === 'wrong original'
+            ? 'not the original'
+            : initial
+          : undefined;
+      await review(stage, kind === 'credential in page' ? credential : page(stage), commit, originalPage);
       assert.ok(pages[index]!.includes(commit));
       assert.ok(pages[index]!.includes('Page ' + stage + '\\u{202e}'));
       assert.equal(announced[index], 'https://github.com/owner/code/pull/' + (index + 1));
@@ -407,14 +515,25 @@ Then('the delivery repository handles {string} without interactive input', async
       'gate still running',
       'moved page',
       'existing page',
+      'revised plan',
+      'resumed revision',
+      'script in prose',
       'approval after green',
     ].includes(kind)
   ) {
     await flow();
     assert.deepEqual(
       history.map((entry) => entry.state),
-      Array(3).fill(['proposed', 'approved']).flat(),
+      revision
+        ? ['approved', 'approved', 'proposed', 'approved']
+        : Array(3).fill(['proposed', 'approved']).flat(),
     );
+    if (revision)
+      assert.deepEqual(history.at(-1)?.revisedFrom, {
+        head: original,
+        document: hash('sha256', initialText),
+      });
+    if (kind === 'script in prose') for (const text of pages) assert.match(text, /Quote change-check\.mjs/);
     assert.equal(
       waits,
       ['three approvals', 'gate still running', 'moved page', 'approval after green'].includes(kind) ? 3 : 0,
@@ -444,7 +563,15 @@ Then('the delivery repository handles {string} without interactive input', async
       ].includes(kind)
     )
       assert.deepEqual(announced, []);
-    if (kind === 'changed visibility') {
+    if (revision) {
+      assert.deepEqual(
+        history.map((entry) => entry.state),
+        ['approved', 'approved'],
+      );
+      assert.equal(announced.length, 2);
+      if (kind === 'missing proposal' || kind === 'approved plan') assert.equal(pages.length, 2);
+      assert.equal(publications, 0);
+    } else if (kind === 'changed visibility') {
       assert.equal(pages.length, 1);
       assert.deepEqual(
         history.map((entry) => entry.state),

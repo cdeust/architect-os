@@ -77,6 +77,8 @@ function fixture(kind: string) {
             assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer fixture-host-only');
             const body = JSON.parse(Buffer.from(init!.body as Uint8Array).toString());
             assert.equal(body.model, model);
+            assert.equal(body.instructions.includes('deep equality'), !review);
+            assert.equal(body.instructions.includes('before publication'), !review);
             assert.ok(
               body.instructions.startsWith(
                 review ? '# Native independent PR review' : '# Spec planning session',

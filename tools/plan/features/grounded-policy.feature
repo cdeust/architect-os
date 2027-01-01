@@ -20,6 +20,12 @@ Feature: A private Plan policy binds Codebase evidence to the two Spec reviews
   Scenario: Only the current local OpenAI Plan commit reaches the human approval issuer
     Then a grounded OpenAI Plan needs its two accepted parents and a new decision on the displayed revision
 
+  Scenario: Only the clarified instructions are admitted to Build
+    Then a private clarification binds the revised page and brief while preserving the original sources
+
+  Scenario: Local evidence is separate from the mandatory live draft check
+    Then only the draft criterion can split the time of verification without losing the approved obligation
+
   Scenario: Older policies still yield the same document, Step and admission
     Given the Plan fixture "clsx-set"
     Then the reviewed Plan without private grounding retains the original approval
