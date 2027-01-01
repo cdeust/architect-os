@@ -1,7 +1,7 @@
 // macOS controls a Linux guest via a private local client. Neither the socket nor any host path is mounted.
 import { createHash, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { lstatSync, mkdirSync, rmSync } from 'node:fs';
+import { lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { accountHome } from './account-home.js';
@@ -42,7 +42,7 @@ export type PortableAssets = ReturnType<typeof portableAssets>;
 
 export function ownedSocket(path: string, uid: number) {
   const socket = lstatSync(path, { throwIfNoEntry: false });
-  return socket?.isSocket() === true && socket.uid === uid;
+  return socket?.isSocket() === true && socket.uid === uid && realpathSync.native(path) === path;
 }
 const daemonInfo = z.object({
   OSType: z.literal('linux'),
@@ -64,10 +64,13 @@ function client(host: DockerHost, image: MacImage) {
     '/Applications/Docker.app/Contents/Resources/bin/docker',
   ].find(host.exists);
   if (!docker) throw Error('DOCKER_CLI_REQUIRED');
-  const socket = join(
-    accountHome(),
-    image.engine === 'colima' ? '.colima/default/docker.sock' : '.docker/run/docker.sock',
-  );
+  const socket =
+    image.engine === 'lima'
+      ? join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'lima/vm/sock/docker.sock')
+      : join(
+          accountHome(),
+          image.engine === 'colima' ? '.colima/default/docker.sock' : '.docker/run/docker.sock',
+        );
   if (!(host.ownedSocket ?? ownedSocket)(socket, uid)) throw Error('DOCKER_LOCAL_SOCKET_REQUIRED');
   const env = {
     PATH: '/usr/bin:/bin',

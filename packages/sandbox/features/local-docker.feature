@@ -14,6 +14,7 @@ Feature: A local OpenAI delivery is confined to the Docker host
       | case                  |
       | build                 |
       | review                |
+      | missing Lima socket   |
       | changed image         |
       | daemon lacks seccomp  |
       | wrong cpu             |

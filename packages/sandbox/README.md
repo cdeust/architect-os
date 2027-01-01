@@ -212,7 +212,9 @@ The guest gives the client no sub-agent, no question to a user, no goal and no r
 
 Keep Codebase, Spec, the controller, Git and Keychain on the Mac. Use an existing local Docker engine with a Linux ARM64 daemon, seccomp and cgroup v2 resource controls. The [Mac adapter](src/docker-portable.ts) uses a user-owned socket. Neither that socket nor any Mac directory enters the guest. Keep the worktree free of secrets. Files go through standard input into a fresh Docker volume for each role. Review mounts it read-only. The launcher accepts only validated Build changes.
 
-Stay offline until the owner authorizes network access. The following steps describe a first installation. Production of the image and live qualification are pending.
+Stay offline until the owner authorizes network access. A local build with simulated responses is a test of the guest. Keep its receipt in a separate runtime. Installation for subscription qualification uses a reviewed artifact from the trusted branch.
+
+For a dedicated Lima VM set `LIMA_HOME="$ARCHITECT_OS_RUNTIME_ROOT/lima"` and use the instance name `vm`. Configure an ARM64 Linux guest with no host mounts, no SSH agent forwarding and only the Docker Unix socket forwarded to `$LIMA_HOME/vm/sock/docker.sock`. Verify the effective mounts in the VM before use. Start and stop the VM separately. The controller never starts a daemon or reads the active Docker context.
 
 1. After authorization, run the [manual image workflow](../../.github/workflows/openai-image.yml) on the trusted repository’s reviewed `main` commit. The [build](docker/build-image.py) uses the [ARM64 pins](docker/arm64.json), installs Debian packages at build time and tests both volume modes offline. Approve each image by its immutable ID. A new build can change it.
 2. Obtain `openai-linux-arm64-<commit>` from that run. In a private directory outside the project, compare `source`, `imageId`, `kitSha256` and `archiveSha256` in `receipt.json` with the **independently opened run summary**. Check the source against the reviewed commit. Compute `/usr/bin/shasum -a 256 image.tar` and compare it with the summary’s `archiveSha256`. Stop on any discrepancy. The bundled checksum alone cannot establish provenance.
@@ -223,7 +225,7 @@ Stay offline until the owner authorizes network access. The following steps desc
    /usr/bin/env -i PATH=/usr/bin:/bin /opt/homebrew/bin/docker --host "unix://$socket" image load --input image.tar
    ```
 
-4. Install the verified `receipt.json` as `$ARCHITECT_OS_RUNTIME_ROOT/state/openai/mac-image.json` with mode `0600`. Preserve the four fields exactly. The optional `engine` field defaults to `"colima"`. Add `"engine": "desktop"` for Docker Desktop. A missing receipt gives `ADMIT_LOCAL_DOCKER_IMAGE_REQUIRED`. Changing the receipt or engine requires fresh qualification.
+4. Install the verified `receipt.json` as `$ARCHITECT_OS_RUNTIME_ROOT/state/openai/mac-image.json` with mode `0600`. Preserve the four fields exactly. The optional `engine` field defaults to `"colima"`. Use `"engine": "desktop"` for Docker Desktop or `"engine": "lima"` for the dedicated VM. Use the same socket for loading and for execution. A missing receipt gives `ADMIT_LOCAL_DOCKER_IMAGE_REQUIRED`. Changing the receipt or engine requires fresh qualification.
 5. Return to the trusted launcher and [check the installation](#check-the-installation). The Mac needs no separate Codex archive. The check compares the local image ID and labels with the receipt and hashes the committed guest sources. The guest checks the client binary when it starts.
 
 ### Rootless Docker

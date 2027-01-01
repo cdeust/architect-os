@@ -17,7 +17,7 @@ const receipt = z.strictObject({
   imageId: z.string().regex(/^sha256:[0-9a-f]{64}$/),
   kitSha256: sha,
   archiveSha256: sha,
-  engine: z.enum(['colima', 'desktop']).default('colima'),
+  engine: z.enum(['colima', 'desktop', 'lima']).default('colima'),
 });
 export type MacImage = z.infer<typeof receipt>;
 export function macImage(directory: string) {

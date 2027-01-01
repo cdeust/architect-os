@@ -144,6 +144,8 @@ Then(
       put('mac-image.json', JSON.stringify(image));
       assert.throws(check, refused);
     }
+    put('mac-image.json', JSON.stringify({ ...receipt(), engine: 'lima' }));
+    check();
     put('mac-image.json', JSON.stringify(receipt()));
     check();
     assert.throws(() => requireLocalDocker(root, linux), refused);
@@ -242,9 +244,10 @@ Then(
 Then(
   'the Mac ARM64 guest and the host proxy handle {string} without any Mac mount',
   async function (kind: string) {
+    const lima = kind === 'review' || kind === 'missing Lima socket';
     const root = runtime(this),
       worktree = join(root, 'work'),
-      image = receipt(),
+      image = lima ? { ...receipt(), engine: 'lima' as const } : receipt(),
       portable = portableAssets(image, source);
     mkdirSync(worktree);
     for (const part of ['.git', '.claude', '.codex', 'steps', 'reflection', 'node_modules']) {
@@ -265,7 +268,13 @@ Then(
     const host: DockerHost = {
       ...mac,
       exists: (file) => file === '/opt/homebrew/bin/docker',
-      ownedSocket: (path, uid) => path.endsWith('/.colima/default/docker.sock') && uid === 501,
+      ownedSocket: (path, uid) => {
+        assert.equal(uid, 501);
+        if (lima)
+          assert.equal(path, join(process.env.ARCHITECT_OS_RUNTIME_ROOT!, 'lima/vm/sock/docker.sock'));
+        else assert(path.endsWith('/.colima/default/docker.sock'));
+        return kind !== 'missing Lima socket';
+      },
       removeStage: () => assert.fail('Mac stage'),
       exec: async (file, args, opts) => {
         assert.equal(file, '/opt/homebrew/bin/docker');
@@ -484,6 +493,9 @@ Then(
       assert.deepEqual(started, ['seed', kind]);
       assert(result.provider === 'openai');
       assert.equal(result.client.sha256, portable.policy.clientSha256);
+    } else if (kind === 'missing Lima socket') {
+      await assert.rejects(turn, { message: 'DOCKER_LOCAL_SOCKET_REQUIRED' });
+      assert.deepEqual(started, []);
     } else await assert.rejects(turn);
     assert.equal(
       requests,
