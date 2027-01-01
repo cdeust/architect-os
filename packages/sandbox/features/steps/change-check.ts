@@ -522,7 +522,14 @@ const DAMAGED: Readonly<Record<string, (launcher: string) => void>> = {
   'that is whole': () => {},
   'that is whole, on an input it cannot read': () => {},
   'whose program is not there': (launcher) => rmSync(join(launcher, 'src/change-check.ts')),
-  'whose program is cut': (launcher) => truncateSync(join(launcher, 'src/change-check.ts'), 4000),
+  'whose program is cut': (launcher) => {
+    // Cut inside the declaration even when Stryker has inserted code before it.
+    const file = join(launcher, 'src/change-check.ts');
+    const declaration = Buffer.from('export function playCheck(');
+    const start = readFileSync(file).indexOf(declaration);
+    assert.notEqual(start, -1, 'missing playCheck declaration');
+    truncateSync(file, start + declaration.length);
+  },
 };
 
 When(/^the host starts the entry of the checks from a launcher (.*)$/, function (damaged: string) {
