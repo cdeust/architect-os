@@ -60,7 +60,7 @@ If the host stopped during the first Intent review, it can reuse the same sessio
 
 If a review was interrupted after Define finished and before Plan started, the host can reopen that session. It verifies the original inputs, graph, producer output and local commits, then checks the Intent and Spec reviews again. It cannot reserve or submit another Define turn. A page moved from the legacy review folder must have the original proposal as its sole parent and exactly the expected tree. The owner approves the new revision. A partial Define or a Plan already started cannot use this recovery.
 
-For a completed Plan awaiting review, the host can use `openai-delivery --resume-reviewed` with the original session. It checks both completed journals, the committed inputs and the two earlier GitHub decisions. An incomplete Plan or one already accepted cannot resume here. Existing approved Intent and Spec pages keep their exact commits. The host holds the session lock while it waits for the Plan decision. This mode cannot generate another Spec or Plan.
+For a completed Plan awaiting review, the host can use `openai-delivery --resume-reviewed` with the original session. It checks both completed journals, the committed inputs and the two earlier GitHub decisions. The host needs its private records of the approved Intent and Spec pull requests and the proposed Plan pull request. If the connection drops before it records the Plan pull request, recovery stops even if GitHub created the page. The host cannot substitute a new review. An incomplete Plan or one already accepted cannot resume here. Existing approved Intent and Spec pages keep their exact commits. The host holds the session lock while it waits for the Plan decision. This mode cannot generate another Spec or Plan.
 
 Each review keeps its recorded base. The host checks the delivery branch separately at the start of each review and again before recording the decision. If the destination has advanced, even for an unrelated merge, the host reports `SPEC_REVIEW_TARGET_CHANGED` and stops before Build. The original review branches remain visible to repository readers. The delivery inputs must be revalidated against the new destination before a new delivery can proceed. Changing the head or base of a review PR itself still invalidates that review.
 
@@ -85,7 +85,7 @@ client="$LAUNCHER/plugins/architect-os/cli/architect-os-deliver"
   --request-out "$PRIVATE/request.json" --policy-out "$PRIVATE/policy.json"
 ```
 
-For Claude, select `--provider anthropic` and the operator's Claude account and preset. Keep the provider consistent from Intent to Step. Do not mix in a Claude scout or fresh-input session on the OpenAI route.
+For Claude, select `--provider anthropic` and the operator's Claude account and preset. The [Intent launcher](../tools/plan/src/feature-request.ts) requires one provider from planning through Build and Review. When the [delivery reader](../tools/deliver/src/infrastructure/file-admissions.ts) checks an existing Step admission, it selects the delivery route from the Build record in that sealed admission. A Claude Build with an OpenAI reviewer keeps the Claude delivery checks. Do not mix in a Claude scout or fresh-input session on the OpenAI route.
 
 The following low-level examples document supervised planning. Skip them when the host runs `openai-delivery`. Both Spec stages share the request quota. An interruption, refusal, changed Intent or moved checkout stops the attempt. Do not restart the session or fall back to ungrounded planning.
 
