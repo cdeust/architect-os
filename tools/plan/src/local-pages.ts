@@ -99,11 +99,10 @@ export function localPlan(
     'grounded-policy.json': policy,
   };
   const check = () => {
-    if (originalPage) {
-      const form = loadPlanForm();
-      const current = executionPlan(paths.policy, sources, form);
-      if (renderPlanSummary(current, form) !== displayed) throw Error('LOCAL_STAGE_INVALID');
-    }
+    // A clarification can appear during review even if the original page needed none.
+    const form = loadPlanForm();
+    const current = executionPlan(paths.policy, sources, form);
+    if (renderPlanSummary(current, form) !== displayed) throw Error('LOCAL_STAGE_INVALID');
     for (const [file, text] of Object.entries({ ...specFiles, ...planFiles })) {
       const bytes = readBoundedFile(
         join(home, file),

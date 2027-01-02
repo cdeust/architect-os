@@ -74,6 +74,29 @@ Then(
       const held = localPlan(paths, sources, draft, page);
       assert.equal(held.commit, current);
       assert.throws(held.requireAccepted, invalid);
+      // The private commit stays the same when a clarification appears or disappears during review.
+      const correction = join(home, 'plan-clarification.json');
+      writeFileSync(
+        correction,
+        JSON.stringify({
+          version: 1,
+          original_approval_sha256: draft.approval_sha256,
+          verification: 'Compare the decoded values separately.',
+          risks: draft.approvalView.data.risks,
+        }),
+        { mode: 0o600 },
+      );
+      const revised = executionPlan(paths.policy, sources, form);
+      const revisedPage = renderPlanSummary(revised, form);
+      assert.notEqual(revisedPage, page);
+      const changed = localPlan(paths, sources, revised, revisedPage);
+      assert.equal(changed.commit, current);
+      assert.equal(changed.originalPage, page);
+      assert.throws(held.accept, invalid);
+      assert.throws(held.requireAccepted, invalid);
+      rmSync(correction);
+      assert.throws(changed.accept, invalid);
+      assert.throws(changed.requireAccepted, invalid);
       for (const [file, text] of Object.entries({ ...spec, ...plan })) {
         const path = join(home, file);
         writeFileSync(path, text + ' ');
