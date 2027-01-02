@@ -60,7 +60,7 @@ function observing<T>(methods: { mock: { restore(): void } }[], check: () => T):
   }
 }
 
-Then('Docker stages only the editable tree and readable protected copies', () => {
+Then('Docker stages the source tree with empty placeholders for all five reserved paths', () => {
   for (const review of [false, true])
     withProject((root, stage) => {
       const data = Buffer.from([0, 0xff, 1]);
@@ -78,6 +78,10 @@ Then('Docker stages only the editable tree and readable protected copies', () =>
       fs.mkdirSync(join(root, 'steps', 'nested'));
       fs.writeFileSync(join(root, 'steps', 'nested', 'check'), 'protected');
       fs.chmodSync(join(root, 'steps', 'nested', 'check'), 0o710);
+      for (const name of ['.claude', '.codex', 'reflection']) {
+        fs.mkdirSync(join(root, name), { recursive: true });
+        fs.writeFileSync(join(root, name, 'host-only'), 'private fixture');
+      }
       const made = mock.method(fs, 'mkdirSync');
       const written = mock.method(fs, 'writeFileSync');
       const before = observing([made, written], () => stageDockerWorktree(root, stage, review));
@@ -98,11 +102,12 @@ Then('Docker stages only the editable tree and readable protected copies', () =>
       assert.equal(fs.readlinkSync(join(stage, '☃')), 'a.txt');
       assert.equal(fs.existsSync(join(stage, 'node_modules')), false);
       assert.equal(fs.existsSync(join(stage, 'a', 'node_modules')), false);
-      assert.equal(mode(join(stage, '.git')), 0o444);
-      assert.equal(fs.readFileSync(join(stage, '.git'), 'utf8'), 'gitdir: fixture');
-      for (const path of ['steps', 'reflection', '.claude', '.codex', 'steps/nested', 'steps/nested/check'])
+      for (const path of ['.git', 'steps', 'reflection', '.claude', '.codex']) {
         assert.equal(mode(join(stage, path)), 0o555, path);
-      assert.equal(fs.readFileSync(join(stage, 'steps/nested/check'), 'utf8'), 'protected');
+        assert.deepEqual(fs.readdirSync(join(stage, path)), [], path);
+      }
+      assert.equal(fs.readFileSync(join(root, '.git'), 'utf8'), 'gitdir: fixture');
+      assert.equal(fs.readFileSync(join(root, 'steps/nested/check'), 'utf8'), 'protected');
       assert.equal(mode(join(root, 'a.txt')), 0o640);
       assert.equal(mode(join(root, 'a/steps/run')), 0o710);
       assert.equal(mode(join(root, 'steps/nested/check')), 0o710);
@@ -111,6 +116,10 @@ Then('Docker stages only the editable tree and readable protected copies', () =>
 });
 
 Then('Docker refuses unsafe project entries and missing or linked evidence', () => {
+  withProject((root, stage) => {
+    stageDockerWorktree(root, stage, true);
+    for (const optional of ['.claude', '.codex']) assert.deepEqual(fs.readdirSync(join(stage, optional)), []);
+  });
   for (const path of ['file', 'steps/file'])
     withProject((root, stage) => {
       const file = join(root, path);

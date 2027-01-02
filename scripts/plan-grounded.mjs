@@ -104,6 +104,31 @@ export async function planWithPulls(
   execute = planSpecCommand,
   approve = (command) => withPendingPlanReview(proc.argv[3], () => runPlan(command)),
 ) {
+  try {
+    return await reviewedPlan(proc, ground, await reviews, token, execute, approve);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : undefined;
+    const code = message === 'LOCAL_STAGE_INVALID' ? 'SPEC_LOCAL_STAGE_INVALID' : message;
+    // The producer releases its lease before the Plan review. Reacquiring it can fail
+    // outside both command handlers. Only public refusal codes may cross here.
+    const named = [
+      'RUNTIME_ENTRY_REQUIRED',
+      'SPEC_SESSION_INVALID',
+      'SPEC_REVIEW_PULL_REFUSED',
+      'SPEC_JOURNAL_IN_USE',
+      'SPEC_JOURNAL_LEASE_INVALID',
+      'SPEC_JOURNAL_FILE_UNSAFE',
+      'SPEC_JOURNAL_DIRECTORY_UNSAFE',
+      'SPEC_JOURNAL_INSIDE_CHECKOUT',
+      'SPEC_JOURNAL_PLATFORM_UNSUPPORTED',
+      'SPEC_LOCAL_STAGE_INVALID',
+    ].includes(code);
+    proc.stderr.write(`architect-os plan:spec: ${named ? code : 'SPEC_PLANNING_FAILED'}\n`);
+    return named ? 2 : 3;
+  }
+}
+
+async function reviewedPlan(proc, ground, reviews, token, execute, approve) {
   let reviewPull;
   let step;
   const result = await execute({ ...proc, stdin: undefined, stdout: { write() {} } }, (config, root) => {
@@ -136,6 +161,19 @@ export async function planWithPulls(
   return code;
 }
 
+async function loadReviews(resumeReviewed) {
+  const { workstationReviews } = await import('./local-review-pulls.mjs');
+  return (config, credential, runtime, policy) => {
+    // A saved request can outlive an image or its native evidence. Check again before even the first PR.
+    try {
+      preflightStepPolicy(parseStepPolicy(policy.step));
+    } catch {
+      throw Error('SPEC_LOCAL_QUALIFICATION_REQUIRED');
+    }
+    return workstationReviews(config, credential, runtime, fetch, resumeReviewed);
+  };
+}
+
 if (import.meta.main) {
   const [session, specRoot, request, binary, policy, ...extra] = process.argv.slice(2);
   const resumeReviewed = extra.length === 2 && extra[1] === '--resume-reviewed';
@@ -166,19 +204,10 @@ if (import.meta.main) {
       const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN;
       delete process.env.GH_TOKEN;
       delete process.env.GITHUB_TOKEN;
-      const { workstationReviews } = await import('./local-review-pulls.mjs');
       process.exitCode = await planWithPulls(
         proc,
         (config, root) => ({ ...ground(config, root), resumeReviewed }),
-        (config, credential, runtime, policy) => {
-          // A saved request can outlive an image or its native evidence. Check again before even the first PR.
-          try {
-            preflightStepPolicy(parseStepPolicy(policy.step));
-          } catch {
-            throw Error('SPEC_LOCAL_QUALIFICATION_REQUIRED');
-          }
-          return workstationReviews(config, credential, runtime, fetch, resumeReviewed);
-        },
+        loadReviews(resumeReviewed),
         token,
       );
     } else process.exitCode = await planSpecCommand(proc, ground);

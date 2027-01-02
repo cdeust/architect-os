@@ -1,7 +1,7 @@
 // Only the trusted host writes this private bare repository. The models see neither its directory nor a
 // Git index. As with the planning journal, another process with the host's own privileges is trusted.
 import { createHash, randomUUID } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, realpathSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { findWrittenCredential } from './credential-shapes.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
@@ -147,7 +147,32 @@ function checkedFiles(stage: LocalStage, files: Files) {
 export function recordLocalStage(home: string, stage: LocalStage, files: Files, parent: string | null) {
   // Reject invalid input before creating a repository that would block the corrected proposal.
   const pages = privateOperation(() => checkedFiles(stage, files));
-  if (stage === 'intent') check(parent === null);
+  if (stage !== 'intent') return commitStage(home, stage, files, parent, pages);
+  check(parent === null);
+  return privateOperation(() => {
+    privateDirectory(home);
+    const target = join(home, '.stages.git');
+    // Keep an interrupted init or ref transaction outside the name read by the next launcher.
+    const staged = mkdtempSync(join(home, '.intent-'));
+    try {
+      const commit = commitStage(staged, stage, files, parent, pages);
+      // The planning lease excludes other writers. Refuse even a dangling link or empty directory.
+      check(!lstatSync(target, { throwIfNoEntry: false }));
+      renameSync(join(staged, '.stages.git'), target);
+      return commit;
+    } finally {
+      rmSync(staged, { recursive: true });
+    }
+  });
+}
+
+function commitStage(
+  home: string,
+  stage: LocalStage,
+  files: Files,
+  parent: string | null,
+  pages: ReturnType<typeof checkedFiles>,
+) {
   return archive(home, stage === 'intent', (git) => {
     const past = stage === 'intent' ? [] : history(git);
     const prior = past.at(-1);

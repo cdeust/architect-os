@@ -3,37 +3,183 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { hash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { LocalReview } from '@architect-os/sandbox';
+import { basename, join } from 'node:path';
+import { acceptLocalStage, recordLocalStage, type LocalReview } from '@architect-os/sandbox';
+import { privateStateDirectory } from '@architect-os/sandbox/state-journal';
+import { openPlanningJournal } from '../../tools/define/src/infrastructure/planning-journal.js';
 import { ROOT, Then } from './helpers.js';
+
+function groundingRefusal(session: string, ...flags: string[]) {
+  const result = spawnSync(
+    process.execPath,
+    [
+      '--import',
+      'tsx',
+      'scripts/plan-grounded.mjs',
+      session,
+      '/spec',
+      '/request.json',
+      '/codebase',
+      '/policy.json',
+      ...flags,
+    ],
+    { cwd: ROOT, env: { ...process.env, INIT_CWD: ROOT }, encoding: 'utf8' },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 2, result.stderr);
+  assert.equal(result.stdout, '');
+  return result.stderr;
+}
 
 Then(
   'the grounded planning command refuses a standalone resume and shows the review options in order',
   function () {
-    const result = spawnSync(
-      process.execPath,
-      [
-        '--import',
-        'tsx',
-        'scripts/plan-grounded.mjs',
-        'session',
-        '/spec',
-        '/request.json',
-        '/codebase',
-        '/policy.json',
-        '--resume-reviewed',
-      ],
-      { cwd: ROOT, env: { ...process.env, INIT_CWD: ROOT }, encoding: 'utf8' },
-    );
-    assert.ifError(result.error);
-    assert.equal(result.status, 2, result.stderr);
-    assert.equal(result.stdout, '');
+    const error = groundingRefusal('session', '--resume-reviewed');
     assert.ok(
-      result.stderr.includes(
+      error.includes(
         'usage: plan:grounded <session> <spec-root> <request.json> <codebase-binary> <policy.json> [--review-pulls [--resume-reviewed]]',
       ),
-      result.stderr,
+      error,
     );
+  },
+);
+
+Then('the grounded review command reports an invalid session once and publishes no Plan', function () {
+  const error = groundingRefusal('../private', '--review-pulls', '--resume-reviewed');
+  assert.equal(error, 'architect-os plan:spec: SPEC_SESSION_INVALID\n');
+});
+
+Then(
+  'the Plan review reports a busy journal and an invalid revision without exposing private state',
+  async function () {
+    const { planWithPulls } = await import(new URL('../../scripts/plan-grounded.mjs', import.meta.url).href);
+    const parent = privateStateDirectory(process.env.ARCHITECT_OS_RUNTIME_ROOT!, ['spec-planning']);
+    const home = mkdtempSync(join(parent, 'review-'));
+    this.cleanups.push(() => rmSync(home, { recursive: true, force: true }));
+    const execute = async (_proc: unknown, bind: (config: object) => unknown) => {
+      bind({ plan_step: 'audit', drafter: { route: { provider: 'openai' } } });
+      return 0;
+    };
+    const expectRefusal = async (reason: string, command = 'plan:spec') => {
+      let output = '';
+      let error = '';
+      const proc = {
+        argv: ['node', 'plan', 'start', basename(home)],
+        execPath: process.execPath,
+        stdout: { write: (text: string) => (output += text) },
+        stderr: { write: (text: string) => (error += text) },
+      };
+      const ground = () => ({ policy: {} });
+      const factory = () => async () => assert.fail('invalid Plan reached review');
+      assert.equal(await planWithPulls(proc, ground, factory, 'fixture', execute), 2);
+      assert.equal(output, '');
+      assert.equal(error, 'architect-os ' + command + ': ' + reason + '\n');
+    };
+    const journal = openPlanningJournal(home);
+    try {
+      await expectRefusal('SPEC_JOURNAL_IN_USE');
+    } finally {
+      journal.release();
+    }
+    await expectRefusal('SPEC_LOCAL_STAGE_INVALID');
+    // After the lease and the pending revision are verified, the real Plan command
+    // still has to read its three source files. No such files exist in this session.
+    const intent = recordLocalStage(home, 'intent', { 'intent.md': 'Change' }, null);
+    acceptLocalStage(home, 'intent', intent);
+    const spec = recordLocalStage(
+      home,
+      'spec',
+      {
+        'spec.md': 'Spec',
+        'define.json': '{}',
+        'define-review.json': '{}',
+      },
+      intent,
+    );
+    acceptLocalStage(home, 'spec', spec);
+    recordLocalStage(
+      home,
+      'plan',
+      {
+        'plan.md': 'Plan',
+        'reviewed-plan.json': '{}',
+        'grounded-policy.json': '{}',
+      },
+      spec,
+    );
+    await expectRefusal('PLAN_INPUT_INVALID', 'plan');
+  },
+);
+
+Then(
+  'the planning handoff reports only a controlled diagnostic for each failed operation',
+  async function () {
+    const { planWithPulls } = await import(new URL('../../scripts/plan-grounded.mjs', import.meta.url).href);
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'review-errors-')));
+    this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+    mkdirSync(join(root, 'state'), { mode: 0o700 });
+    const saved = process.env;
+    let output = '';
+    let error = '';
+    const proc = {
+      argv: ['node', 'plan', 'start', 'session'],
+      execPath: process.execPath,
+      stdout: { write: (text: string) => (output += text) },
+      stderr: { write: (text: string) => (error += text) },
+    };
+    const ground = () => ({ policy: {} });
+    const factory = () => async () => assert.fail('unexpected review');
+    const execute = async (_proc: unknown, bind: (config: object) => unknown) => {
+      bind({ plan_step: 'audit', drafter: { route: { provider: 'openai' } } });
+      return 0;
+    };
+    const refused = async (result: Promise<number>, code: number, message: string) => {
+      assert.equal(await result, code);
+      assert.equal(output, '');
+      assert.equal(error, 'architect-os plan:spec: ' + message + '\n');
+      error = '';
+    };
+    try {
+      process.env = { ...saved, ARCHITECT_OS_RUNTIME_ROOT: root };
+      await refused(
+        planWithPulls(proc, ground, factory, 'fixture', async () => 0),
+        2,
+        'SPEC_REVIEW_PULL_REFUSED',
+      );
+      const failed = async () => {
+        throw Error('SPEC_JOURNAL_IN_USE\n' + root);
+      };
+      await refused(planWithPulls(proc, ground, factory, 'fixture', failed), 3, 'SPEC_PLANNING_FAILED');
+      for (const reason of [
+        'RUNTIME_ENTRY_REQUIRED',
+        'SPEC_SESSION_INVALID',
+        'SPEC_JOURNAL_LEASE_INVALID',
+        'SPEC_JOURNAL_FILE_UNSAFE',
+        'SPEC_JOURNAL_DIRECTORY_UNSAFE',
+        'SPEC_JOURNAL_INSIDE_CHECKOUT',
+        'SPEC_JOURNAL_PLATFORM_UNSUPPORTED',
+      ]) {
+        const unavailable = Promise.reject(Error(reason));
+        await refused(planWithPulls(proc, ground, unavailable, 'fixture', execute), 2, reason);
+      }
+      for (const thrown of [Error('SPEC_PRIVATE_TEXT'), Error('private file ' + root), { message: root }])
+        await refused(
+          planWithPulls(proc, ground, factory, 'fixture', execute, async () => {
+            throw thrown;
+          }),
+          3,
+          'SPEC_PLANNING_FAILED',
+        );
+      const decline = async (command: Pick<typeof proc, 'stderr'>) => {
+        command.stderr.write('architect-os plan: PLAN_REVIEW_NOT_APPROVED\n');
+        return 2;
+      };
+      assert.equal(await planWithPulls(proc, ground, factory, 'fixture', execute, decline), 2);
+      assert.equal(output, '');
+      assert.equal(error, 'architect-os plan: PLAN_REVIEW_NOT_APPROVED\n');
+    } finally {
+      process.env = saved;
+    }
   },
 );
 

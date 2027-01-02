@@ -280,7 +280,9 @@ The host stops the container as soon as it no longer serves the model to it, wit
 
 Whenever a cleanup fails, given up or not, the host names the container `aos-docker-<id>` and its private copy, and prints the command that removes them. It is a shell program, `run/<id>/removal/aos-docker-<id>.sh`, published whole before the container is created and taken away after a whole cleanup. When the host itself was killed, the next `./aos` prints it. It needs no root on the host. On a Mac it removes any remaining seed or role container and its volume. On Linux it removes the container, stops if that fails and empties the copy from a container of the same pinned image that sees nothing else. The program removes itself after cleanup. A reviewer cannot submit changes. The [offline backend scenarios](features/native-backends.feature) exercise this path with a simulated guest and real files. The [runtime scenarios](features/docker-runtime.feature) exercise the local relay and host checks without a daemon.
 
-A Docker review stops with `OPENAI_DOCKER_REVIEW_HIDDEN_CHANGE` before starting the model if the change includes a path the guest cannot inspect. This covers `.claude`, `.codex`, `steps` and `reflection` at the root and `node_modules` at any depth. Earlier committed records that did not change stay private. A nested source directory such as `features/steps` is part of the review.
+Both Docker roles see empty, read-only directories at `.git`, `.claude`, `.codex`, `steps` and `reflection` at the root. The Linux host still checks the reserved entries for links and special files before starting the guest. The contents stay on the host.
+
+A Docker review stops with `OPENAI_DOCKER_REVIEW_HIDDEN_CHANGE` before starting the model if a pass changes a reserved path or a path under `node_modules` at any depth. A nested source directory such as `features/steps` is part of the review. On a corrective pass the host supplies original versions from the first pass’s starting commit and the current rules from `HEAD`. The host verifies previously committed Step records separately.
 
 ## Offline verification and review
 

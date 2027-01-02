@@ -9,6 +9,18 @@ Feature: npm run step, one step of the orchestration loop (fake sessions, a thro
   Scenario: The native Step host binds both roles to the approved Docker policy and releases its launcher
     Then an isolated Step host binds its fixture receipt and releases the snapshot
 
+  Scenario: The Step command rejects an OpenAI builder reviewing its own work
+    Then the Step entry refuses the same OpenAI model for Build and acceptance
+
+  Scenario Outline: An admitted Docker Step uses the account again at Build and commits only a reviewed change
+    Then the Docker Step builds with "<builder>" and reviews with "<reviewer>" when the fixture account is "<account>" at Build
+
+    Examples:
+      | builder       | reviewer      | account   |
+      | gpt-6.3-astra | gpt-6.2-sol   | installed |
+      | gpt-6.2-sol   | gpt-6.3-astra | installed |
+      | gpt-6.3-astra | gpt-6.2-sol   | absent    |
+
   Rule: refusals come before any session, with exit code 2 and one line on stderr
 
     Scenario Outline: missing, stale or unsuccessful evidence refuses before any Builder session

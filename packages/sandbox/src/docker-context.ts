@@ -6,7 +6,7 @@ import { ReviewVerdictSchema, verdictJsonSchema } from './review-verdict.js';
 import { committedTree, type CommittedEntry } from './committed-tree.js';
 import { reservedDockerPaths } from './docker-worktree.js';
 import { machineIndependentGitEnvironment } from './git-closed.js';
-import { hostGit, readChange } from './tree-fingerprint.js';
+import { hostGit, readChange, type TreeChange } from './tree-fingerprint.js';
 
 const rulesPath = 'CLAUDE.md';
 
@@ -34,6 +34,18 @@ function visible(path: string) {
   return !segments.includes('node_modules') && !reservedDockerPaths.some((name) => name === segments[0]);
 }
 
+function reviewChanges(worktree: string, head: string, checked?: TreeChange) {
+  // Even a reversal absent from the cumulative diff must not touch a hidden path in this pass.
+  const current = readChange(worktree, head);
+  if (current.files.some(({ path }) => !visible(path))) throw Error('OPENAI_DOCKER_REVIEW_HIDDEN_CHANGE');
+  if (!checked) return current;
+  if (checked.tree !== current.tree) throw Error('PASS_CHECKED_TREE_CHANGED');
+  // commitPass seals the added records of previous passes. They remain outside the guest.
+  const files = checked.files.filter(({ status, path }) => status !== 'A' || !path.startsWith('steps/'));
+  if (files.some(({ path }) => !visible(path))) throw Error('OPENAI_DOCKER_REVIEW_HIDDEN_CHANGE');
+  return { start: z.hash('sha1').parse(checked.start), files };
+}
+
 // Keep text byte-for-byte, including its BOM. Binary originals count against the same input budget,
 // but only their size and digest enter the prompt. The committed rules always require strict UTF-8.
 function originalVersion(blob: Buffer, decoder: TextDecoder) {
@@ -41,10 +53,12 @@ function originalVersion(blob: Buffer, decoder: TextDecoder) {
   return { kind: 'binary', bytes: blob.length, sha256: createHash('sha256').update(blob).digest('hex') };
 }
 
-/** Git metadata stays on the host. Read the rules and previous versions from the same commit, never
- * through a worktree path. Only the trusted prompt is adapted. All repository text travels in the brief. */
+/** Git metadata stays on the host. The rules come from HEAD and original files from the start
+ * of the reviewed change. Only the trusted prompt is adapted. All repository text travels in the brief. */
 export function dockerSessionInput(
-  request: Pick<BuildRequest, 'worktree' | 'systemPrompt' | 'brief' | 'maxBytes'>,
+  request: Pick<BuildRequest, 'worktree' | 'systemPrompt' | 'brief' | 'maxBytes'> & {
+    readonly reviewChange?: TreeChange;
+  },
   role: 'build' | 'review',
 ) {
   const { worktree, systemPrompt, brief, maxBytes } = request;
@@ -60,15 +74,19 @@ export function dockerSessionInput(
   )
     .toString()
     .trim();
-  const tree = committedTree(worktree, review ? [] : [rulesPath], undefined, head);
+  const { start, files: changes } = review
+    ? reviewChanges(worktree, head, request.reviewChange)
+    : { start: head, files: [] };
+  const tree = committedTree(worktree, review ? [] : [rulesPath], undefined, start);
   const entries = new Map(tree.entries.map((entry) => [entry.path, entry]));
-  const rules = entries.get(rulesPath);
+  const rules =
+    start === head
+      ? entries.get(rulesPath)
+      : committedTree(worktree, [rulesPath], undefined, head).entries.find(({ path }) => path === rulesPath);
   if (!rules?.regular || !rules.size) throw Error('OPENAI_DOCKER_RULES');
-  // The guest cannot inspect a changed file outside its snapshot. Refuse the whole review before
-  // reading originals or starting a session. Unchanged host records from prior passes stay private.
-  const changes = review ? readChange(worktree, head).files : [];
-  if (changes.some(({ path }) => !visible(path))) throw Error('OPENAI_DOCKER_REVIEW_HIDDEN_CHANGE');
-  const originals = changes.filter((file) => file.status !== 'A' && file.path !== rulesPath);
+  const originals = changes.filter(
+    (file) => file.status !== 'A' && (file.path !== rulesPath || start !== head),
+  );
   const requested: CommittedEntry[] = [rules];
   for (const file of originals) {
     const previous = entries.get(file.path);
@@ -90,7 +108,7 @@ export function dockerSessionInput(
     .replace('You run inside srt.', 'You run in an isolated Docker container.')
     .replace(
       readChangeInstruction,
-      'Review the changes listed by the host. Inspect the current files in the read-only workspace. Compare with before for modified and deleted files and committedRules for CLAUDE.md.',
+      'Review the changes listed by the host across all passes. Inspect the current files in the read-only workspace. Compare modified and deleted files with before. For CLAUDE.md without a before value, use committedRules. The host checks prior steps/ records separately.',
     );
   const instruction = [
     '## Docker workspace',

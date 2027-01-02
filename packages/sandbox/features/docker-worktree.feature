@@ -1,6 +1,6 @@
 Feature: Only an independently checked Docker worktree delta may reach the project
   Scenario: The host and the guest agree on the snapshot and permissions
-    Then Docker stages only the editable tree and readable protected copies
+    Then Docker stages the source tree with empty placeholders for all five reserved paths
 
   Scenario: No special entry can be smuggled into a staged copy
     Then Docker refuses unsafe project entries and missing or linked evidence

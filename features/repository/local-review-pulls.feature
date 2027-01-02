@@ -4,6 +4,15 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
   Scenario: Resuming a reviewed Plan requires the pull request channel
     Then the grounded planning command refuses a standalone resume and shows the review options in order
 
+  Scenario: The review command preserves a refusal reported by the planning host
+    Then the grounded review command reports an invalid session once and publishes no Plan
+
+  Scenario: A second launcher or a missing Plan prevents review after planning finishes
+    Then the Plan review reports a busy journal and an invalid revision without exposing private state
+
+  Scenario: An unexpected exception cannot publish the approved sources or expose the private session
+    Then the planning handoff reports only a controlled diagnostic for each failed operation
+
   Scenario: The host passes one review session from the two planning decisions to the Plan issuer
     Then the noninteractive launcher binds the reviewed planning sources to the same review session
 

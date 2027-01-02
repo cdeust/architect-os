@@ -115,6 +115,7 @@ Feature: Host-only subscription account for a Step
     Examples:
       | case |
       | concurrent refresh |
+      | refresh across processes |
       | closed waiter |
       | missing grant |
       | locked store |

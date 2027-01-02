@@ -1,5 +1,6 @@
 import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
 import http, { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 import events, { getEventListeners } from 'node:events';
 import { mock } from 'node:test';
@@ -951,14 +952,17 @@ Then(
       posts = 0,
       models = 0,
       deleted = 0;
+    const acrossProcesses = kind === 'refresh across processes';
+    const shared = join(dir, 'fixture.json');
     const storage = () => ({
       getPassword: () => {
         reads++;
         if (kind === 'locked store') throw Error('private-marker');
-        return secret;
+        return acrossProcesses ? readFileSync(shared, 'utf8') : secret;
       },
       setPassword: (value: string) => {
         secret = value;
+        if (acrossProcesses) writeFileSync(shared, value);
       },
       deletePassword: () => {
         deleted++;
@@ -980,7 +984,7 @@ Then(
         posts++;
         assert.equal((init!.body as URLSearchParams).get('refresh_token'), 'fixture-refresh');
         signalStarted();
-        if (['concurrent refresh', 'closed waiter'].includes(kind)) await released;
+        if (acrossProcesses || ['concurrent refresh', 'closed waiter'].includes(kind)) await released;
         if (kind === 'unreachable provider') throw Error('private-marker');
         if (kind === 'revoked 401') return Response.json({ error: 'invalid_grant' }, { status: 401 });
         if (kind === 'revoked without store')
@@ -1032,8 +1036,29 @@ Then(
         }
         return;
       }
+      if (acrossProcesses) writeFileSync(shared, secret!, { flag: 'wx', mode: 0o600 });
       const work = first.access(signal);
-      if (kind === 'concurrent refresh' || kind === 'closed waiter') {
+      if (acrossProcesses) {
+        await Promise.race([started, work.then(() => assert.fail('refresh missing'))]);
+        const peer = fork(join(PKG, 'features/rotation-waiter.ts'), [dir], {
+          execArgv: ['--import', 'tsx'],
+          timeout: 15_000,
+        });
+        const exited = events.once(peer, 'exit');
+        try {
+          // Keep the first exchange in flight until the other process has tried to acquire the lock.
+          const [event] = await Promise.race([events.once(peer, 'message'), exited]);
+          assert.equal(event, 'waiting');
+        } finally {
+          signalReleased();
+          await Promise.allSettled([work, exited]);
+        }
+        assert.equal(await work, 'rotated');
+        assert.deepEqual(await exited, [0, null]);
+        assert.deepEqual([reads, posts, models], [1, 1, 1]);
+        assert.equal(JSON.parse(readFileSync(shared, 'utf8')).refresh, 'replacement');
+        fs.unlinkSync(shared);
+      } else if (kind === 'concurrent refresh' || kind === 'closed waiter') {
         await started;
         const waiter = second.access(signal);
         if (kind === 'closed waiter') {

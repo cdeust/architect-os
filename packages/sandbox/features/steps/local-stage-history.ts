@@ -235,7 +235,15 @@ Then('the local Intent refuses an extra file, wrong name, lossy text or credenti
     assert.equal(converted, false, 'a page must be a primitive string before conversion');
   }
   const home = session(this);
-  refused(() => recordLocalStage(home, 'intent', intent, '0'.repeat(40)));
+  const stage = mock.method(fs, 'mkdtempSync');
+  syncBuiltinESMExports();
+  try {
+    refused(() => recordLocalStage(home, 'intent', intent, '0'.repeat(40)));
+    assert.equal(stage.mock.callCount(), 0);
+  } finally {
+    stage.mock.restore();
+    syncBuiltinESMExports();
+  }
   assert.equal(interruptedIntentCommit(home, intent['intent.md']), undefined);
   const commit = recordLocalStage(home, 'intent', intent, null);
   assert.equal(interruptedIntentCommit(home, intent['intent.md']), commit);
@@ -330,7 +338,13 @@ function withGitAnswer(
   const start = child.spawnSync;
   const spy = mock.method(child, 'spawnSync', (file: string, args: string[], options: SpawnSyncOptions) => {
     const result = start(file, args, options);
-    if (file === 'git' && options.cwd === repository(home) && result.status === 0)
+    const cwd = options.cwd;
+    if (
+      file === 'git' &&
+      typeof cwd === 'string' &&
+      (cwd === repository(home) || (basename(cwd) === '.stages.git' && dirname(dirname(cwd)) === home)) &&
+      result.status === 0
+    )
       return { ...result, stdout: answer(args, options, result.stdout as Buffer) };
     return result;
   });
@@ -368,7 +382,12 @@ Then('Git stores a private local proposal without fetching and reads it back bef
         recordLocalStage(home, 'intent', intent, null);
       },
     );
-    assert.deepEqual(mkdir.mock.calls.find((c) => c.arguments[0] === root)?.arguments[1], { mode: 0o700 });
+    const creation = mkdir.mock.calls.find((c) => basename(String(c.arguments[0])) === '.stages.git');
+    assert.deepEqual(creation?.arguments[1], { mode: 0o700 });
+    const temporary = dirname(String(creation!.arguments[0]));
+    assert.equal(dirname(temporary), home);
+    assert.equal(existsSync(temporary), false);
+    assert.equal(existsSync(root), true);
     assert.deepEqual(operations, ['init', 'mktree', 'update-ref', 'fsck', 'cat-file']);
   } finally {
     mkdir.mock.restore();
@@ -406,4 +425,85 @@ Then('the local reader rejects missing entries, malformed records and inconsiste
     3,
   );
   assert.equal(readLocalIntent(home), intent['intent.md']);
+});
+
+Then('a failed first Git transaction leaves the local Intent available for a fresh proposal', function () {
+  const home = session(this);
+  for (const point of ['init', 'commit-tree', 'update-ref', 'cat-file']) {
+    let interrupted = false;
+    withGitAnswer(
+      home,
+      (args, _options, bytes) => {
+        if (args.includes(point)) {
+          interrupted = true;
+          throw Error('interrupted');
+        }
+        return bytes;
+      },
+      () => refused(() => recordLocalStage(home, 'intent', intent, null)),
+    );
+    assert.equal(interrupted, true);
+    assert.equal(interruptedIntentCommit(home, intent['intent.md']), undefined);
+    assert.deepEqual(fs.readdirSync(home), []);
+  }
+});
+
+function interruptPublication(home: string, point: 'before' | 'after' | { winner: string }) {
+  const rename = fs.renameSync;
+  let proposed: string | undefined;
+  const spy = mock.method(fs, 'renameSync', (from: fs.PathLike, to: fs.PathLike) => {
+    if (to !== repository(home)) return rename(from, to);
+    proposed = gitInFixture(String(from), ['rev-parse', 'refs/proposed/intent']).trim();
+    if (point === 'before') throw Error('interrupted before publication');
+    if (typeof point === 'object') rename(repository(point.winner), to);
+    rename(from, to);
+    if (point === 'after') throw Error('interrupted after publication');
+  });
+  syncBuiltinESMExports();
+  try {
+    refused(() => recordLocalStage(home, 'intent', intent, null));
+  } finally {
+    spy.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.ok(proposed);
+  return proposed;
+}
+
+Then('an interrupted publication exposes either no local history or its complete Intent', function () {
+  const home = session(this);
+  // A killed process may leave an unrelated staging directory. Never reuse or remove it.
+  const abandoned = mkdtempSync(join(home, '.intent-'));
+  fs.mkdirSync(repository(abandoned));
+  interruptPublication(home, 'before');
+  assert.equal(interruptedIntentCommit(home, intent['intent.md']), undefined);
+  const commit = interruptPublication(home, 'after');
+  assert.equal(interruptedIntentCommit(home, intent['intent.md']), commit);
+  refused(() => requireLocalAcceptance(home, 'intent', commit));
+  assert.deepEqual(fs.readdirSync(home).sort(), [basename(abandoned), '.stages.git']);
+  assert.deepEqual(fs.readdirSync(repository(abandoned)), []);
+});
+
+Then('an occupied archive name or another publisher keeps its original local history', function () {
+  const home = session(this);
+  // Even an empty directory discovered at the end of verification is not ours to replace.
+  withGitAnswer(
+    home,
+    (args, _options, bytes) => {
+      if (args.includes('cat-file')) fs.mkdirSync(repository(home), { mode: 0o700 });
+      return bytes;
+    },
+    () => refused(() => recordLocalStage(home, 'intent', intent, null)),
+  );
+  assert.deepEqual(fs.readdirSync(repository(home)), []);
+  refused(() => interruptedIntentCommit(home, intent['intent.md']));
+  const winner = fresh(this);
+  const other = fresh(this);
+  const first = recordLocalStage(winner, 'intent', intent, null);
+  acceptLocalStage(winner, 'intent', first);
+  const lost = interruptPublication(other, { winner });
+  assert.notEqual(first, lost);
+  assert.equal(interruptedIntentCommit(other, intent['intent.md']), first);
+  requireLocalAcceptance(other, 'intent', first);
+  assert.deepEqual(fs.readdirSync(other), ['.stages.git']);
 });

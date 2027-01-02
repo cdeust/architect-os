@@ -3,7 +3,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
   chmodSync,
-  copyFileSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -132,27 +131,21 @@ export function stageDockerWorktree(original: string, staging: string, review: b
   mkdirSync(staging, { mode: 0o700 });
   chmodSync(staging, review ? 0o755 : 0o777);
   const before = tree(original, staging);
-  // Read-only reserved mounts are staged as readable copies. Reject links and special entries in these host-only paths.
-  function copyProtected(src: string, dst: string, stat = lstatSync(src)) {
+  // Validate host evidence without copying its contents. Both roles see only empty mount points.
+  function checkProtected(src: string, stat = lstatSync(src)) {
     if (stat.isDirectory()) {
-      mkdirSync(dst, { mode: 0o700 });
-      for (const n of readdirSync(src)) copyProtected(join(src, n), join(dst, n));
-      chmodSync(dst, 0o555);
-    } else if (stat.isFile() && stat.nlink === 1) {
-      copyFileSync(src, dst);
-      chmodSync(dst, stat.mode & 0o111 ? 0o555 : 0o444);
-    } else throw Error('DOCKER_RESERVED_PATH');
+      for (const n of readdirSync(src)) checkProtected(join(src, n));
+    } else if (!stat.isFile() || stat.nlink !== 1) throw Error('DOCKER_RESERVED_PATH');
   }
   for (const name of reservedDockerPaths) {
     const src = join(original, name),
       dst = join(staging, name);
     // A dangling link is a protected entry, never an absent optional directory.
     const stat = lstatSync(src, { throwIfNoEntry: false });
-    if (stat) copyProtected(src, dst, stat);
-    else if (name === '.claude' || name === '.codex') {
-      mkdirSync(dst, { mode: 0o700 });
-      chmodSync(dst, 0o555);
-    } else throw Error('DOCKER_RESERVED_PATH');
+    if (stat) checkProtected(src, stat);
+    else if (name !== '.claude' && name !== '.codex') throw Error('DOCKER_RESERVED_PATH');
+    mkdirSync(dst, { mode: 0o700 });
+    chmodSync(dst, 0o555);
   }
   return before;
 }

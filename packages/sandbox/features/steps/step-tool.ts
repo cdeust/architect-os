@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { mock } from 'node:test';
 import { createHash } from 'node:crypto';
-import { nativeHostPolicy } from '../../src/openai-step.js';
+import { buildOpenAIStep, nativeHostPolicy, reviewOpenAIStep } from '../../src/openai-step.js';
 import { PassThrough } from 'node:stream';
 import {
   processDependencies,
@@ -69,6 +69,7 @@ import { renderChange } from '../../src/step-change.js';
 import type { DataTable } from '@cucumber/cucumber';
 import { baseFromRows, written } from './error-base.js';
 import { runEntry } from '../fresh-entry.js';
+import { gitInFixture } from '../git-fixture.js';
 import { Given, PKG, Then, When, stored, type SandboxWorld, withFs } from './helpers.js';
 
 const [ASTRA, SOL] = codexModels;
@@ -1613,35 +1614,73 @@ Then('the standalone code entry writes only its required Step diagnostic', async
   });
 });
 
-Then('an isolated Step host binds its fixture receipt and releases the snapshot', async function () {
-  const { worktree } = repoOf(this);
+function fixtureStepHost(home: string, worktree: string) {
+  const authority = stepAdmissionAuthority();
+  mkdirSync(authority, { recursive: true, mode: 0o700 });
+  const receipt = join(authority, 'fixture.json');
+  const state = join(home, 'runtime', 'state', 'openai');
+  mkdirSync(state, { recursive: true, mode: 0o700 });
+  const store = (file: string, value: string | Buffer) =>
+    writeFileSync(join(state, file), value, { mode: 0o600 });
+  store('backend.json', JSON.stringify({ backend: 'docker' }));
+  store('host-id', 'urn:uuid:00000000-0000-4000-8000-000000000000');
+  store(
+    'registration.json',
+    JSON.stringify({
+      issuer: 'https://auth.openai.com',
+      client_id: 'oaiapp_fixture',
+      accountHash: 'a'.repeat(64),
+    }),
+  );
+  const limits = (requests: number) =>
+    store('limits.json', JSON.stringify({ bytes: 4096, requests, tokens: 14 }));
+  const run = boundRun(join(home, 'runtime'), 'rHost01');
+  chmodSync(join(run.run, 'tmp'), 0o700);
+  const proc = {
+    ...process,
+    env: {
+      ...process.env,
+      INIT_CWD: worktree,
+      ARCHITECT_OS_STEP_EVIDENCE: receipt,
+      ...run.env,
+      ARCHITECT_OS_RUNTIME_ROOT: join(home, 'runtime'),
+    },
+    cwd: () => worktree,
+    argv: [] as string[],
+    stderr: new PassThrough(),
+    stdout: new PassThrough(),
+    stdin: new PassThrough(),
+  };
+  return { home, worktree, receipt, state, store, limits, proc };
+}
+
+async function withStepHost(
+  world: SandboxWorld,
+  test: (host: ReturnType<typeof fixtureStepHost>) => Promise<void>,
+) {
+  const { worktree } = repoOf(world);
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'step-host-fixture-')));
-  this.cleanups.push(() => rmSync(home, { recursive: true, force: true }));
+  world.cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const user = os.userInfo();
   const info = mock.method(os, 'userInfo', () => ({ ...user, homedir: home }));
   syncBuiltinESMExports();
   try {
-    const authority = stepAdmissionAuthority();
-    mkdirSync(authority, { recursive: true, mode: 0o700 });
-    const receipt = join(authority, 'fixture.json');
-    const state = join(home, 'runtime', 'state', 'openai');
-    mkdirSync(state, { recursive: true, mode: 0o700 });
-    writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend: 'docker' }), { mode: 0o600 });
-    const proc = {
-      ...process,
-      env: {
-        ...process.env,
-        INIT_CWD: worktree,
-        ARCHITECT_OS_STEP_EVIDENCE: receipt,
-        ...boundRun(join(home, 'runtime'), 'rHost01').env,
-        ARCHITECT_OS_RUNTIME_ROOT: join(home, 'runtime'),
-      },
-      cwd: () => worktree,
-      argv: [],
-      stderr: new PassThrough(),
-      stdout: new PassThrough(),
-      stdin: new PassThrough(),
-    };
+    await test(fixtureStepHost(home, worktree));
+  } finally {
+    info.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+function writeHostReceipt(receipt: string, native: ReturnType<typeof admittedFixture>) {
+  native.approved_sha256 = createHash('sha256')
+    .update(JSON.stringify(parseStepAdmissionPayload(native.payload)))
+    .digest('hex');
+  writeFileSync(receipt, JSON.stringify(native), { mode: 0o600 });
+}
+
+Then('an isolated Step host binds its fixture receipt and releases the snapshot', async function () {
+  await withStepHost(this, async ({ home, worktree, receipt, state, store, limits, proc }) => {
     let notified = '',
       called = 0,
       receiptSnapshot = '';
@@ -1721,26 +1760,8 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       launcher: launcherFiles(deps.readLauncher, nativeStep),
     };
     const native = admittedFixture(nativeSubject);
-    const write = () => {
-      native.approved_sha256 = createHash('sha256')
-        .update(JSON.stringify(parseStepAdmissionPayload(native.payload)))
-        .digest('hex');
-      writeFileSync(receipt, JSON.stringify(native), { mode: 0o600 });
-    };
-    const store = (file: string, value: string | Buffer) =>
-      writeFileSync(join(state, file), value, { mode: 0o600 });
+    const write = () => writeHostReceipt(receipt, native);
     const stale = { message: 'STEP_NATIVE_BACKEND_NOT_ADMITTED' };
-    store('host-id', 'urn:uuid:00000000-0000-4000-8000-000000000000');
-    store(
-      'registration.json',
-      JSON.stringify({
-        issuer: 'https://auth.openai.com',
-        client_id: 'oaiapp_fixture',
-        accountHash: 'a'.repeat(64),
-      }),
-    );
-    const limits = (requests: number) =>
-      store('limits.json', JSON.stringify({ bytes: 4096, requests, tokens: 14 }));
     const [buildProof, reviewProof] = native.payload.specimens;
     const prove = (proof: typeof buildProof, native_backend: string, host_policy_sha256: string) =>
       Object.assign(proof!, { native_backend, host_policy_sha256 });
@@ -1832,10 +1853,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
           };
           const proof = admittedFixture(mixedSubject);
           prove(proof.payload.specimens[1], engine, digest);
-          proof.approved_sha256 = createHash('sha256')
-            .update(JSON.stringify(parseStepAdmissionPayload(proof.payload)))
-            .digest('hex');
-          writeFileSync(receipt, JSON.stringify(proof), { mode: 0o600 });
+          writeHostReceipt(receipt, proof);
           assert.equal(reviewerOnly.admit(mixedSubject), proof.approved_sha256);
           assert.equal(reviewerOnly.dockerTarget!(), undefined);
         } finally {
@@ -1966,11 +1984,137 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       },
     });
     assert.equal(released, 1);
-  } finally {
-    info.mock.restore();
-    syncBuiltinESMExports();
-  }
+  });
 });
+
+function dockerInputs(model: CodexModel, reviewer: CodexModel) {
+  const build = { provider: 'openai', model, effort: 'medium', limitSeconds: 30 };
+  return {
+    'brief.md': 'Write result.txt.',
+    'step.json': JSON.stringify({ build, reviews: [{ ...build, name: 'acceptance', model: reviewer }] }),
+  };
+}
+
+Then('the Step entry refuses the same OpenAI model for Build and acceptance', async function () {
+  newStepFolder(this, 'native');
+  const { folder } = step(this);
+  for (const [file, text] of Object.entries(dockerInputs(ASTRA, ASTRA)))
+    writeFileSync(join(folder, file), text);
+  assert.deepEqual(await runEntry(new URL('../../src/step.ts', import.meta.url), [folder]), {
+    code: 2,
+    err: 'architect-os step: STEP_REVIEW_INDEPENDENCE\n',
+  });
+});
+
+Then(
+  'the Docker Step builds with {string} and reviews with {string} when the fixture account is {string} at Build',
+  async function (model: CodexModel, reviewer: CodexModel, account: string) {
+    await withStepHost(this, async ({ home, worktree, receipt, limits, proc }) => {
+      gitInFixture(worktree, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+      const folder = join(home, 'native');
+      mkdirSync(folder, { mode: 0o700 });
+      const inputs = dockerInputs(model, reviewer);
+      for (const [file, text] of Object.entries(inputs)) writeFileSync(join(folder, file), text);
+      proc.argv = [process.execPath, 'step.ts', folder];
+      limits(2);
+      const runtime = proc.env.ARCHITECT_OS_RUNTIME_ROOT;
+      const policy = nativeHostPolicy(runtime);
+      const opened: string[] = [];
+      const open: NonNullable<Parameters<typeof buildOpenAIStep>[4]> = (_host, which) => {
+        opened.push(which);
+        return { ready: async () => account === 'installed', access: () => assert.fail(), close: () => {} };
+      };
+      let frozen = '';
+      const deps = stepDependencies(
+        proc,
+        (request, snapshot, launcher, root, _open, _builder, backend, digest) => {
+          assert.equal(backend, 'docker');
+          assert.equal(digest, policy);
+          frozen = snapshot;
+          return buildOpenAIStep(
+            request,
+            snapshot,
+            launcher,
+            root,
+            open,
+            () => ({
+              build: async (job) => {
+                writeFileSync(join(job.worktree, 'result.txt'), model);
+                return subscriptionBuild(model).build(job);
+              },
+            }),
+            backend,
+            digest,
+          );
+        },
+      );
+      const step = parseStepFile(JSON.parse(inputs['step.json']));
+      const tree = deps.fingerprint();
+      const proof = admittedFixture({
+        name: 'native',
+        worktree,
+        inputs,
+        tree,
+        step,
+        launcher: launcherFiles(deps.readLauncher, step),
+      });
+      for (const specimen of proof.payload.specimens) specimen.host_policy_sha256 = policy;
+      const target = join(PKG, '../../tools/deliver/targets/architect-os.json');
+      proof.payload.target.path = target;
+      proof.payload.target.sha256 = createHash('sha256').update(readFileSync(target)).digest('hex');
+      writeHostReceipt(receipt, proof);
+      // The grant can disappear between the reviewer preflight and the builder's account open.
+      const code = await runStep({
+        ...deps,
+        reviewNativeReady: async () => true,
+        reviewNative: (request) =>
+          reviewOpenAIStep(
+            request,
+            frozen,
+            PKG,
+            runtime,
+            open,
+            () => ({
+              review: async () => ({
+                ...subscriptionSession(reviewer),
+                sessionId: 'thread-review',
+                measure: {
+                  ...measureSession(''),
+                  completed: true,
+                  structuredOutput: measureSession(fixture('review-sonnet.jsonl')).structuredOutput,
+                },
+              }),
+            }),
+            'docker',
+            policy,
+          ),
+      });
+      const err = String(proc.stderr.read() ?? '');
+      assert.ok(frozen && !existsSync(frozen), err);
+      if (account === 'absent') {
+        assert.equal(code, 2);
+        assert.equal(err, 'architect-os step: Error: OPENAI_ACCOUNT_UNAVAILABLE\n');
+        assert.deepEqual(opened, [model]);
+        assert.deepEqual(deps.fingerprint(), tree);
+        return;
+      }
+      assert.equal(code, 0, err);
+      assert.deepEqual(opened, [model, reviewer]);
+      assert.equal(gitInFixture(worktree, ['show', 'HEAD:result.txt']), model);
+      const record = stepRecordSchema().parse(
+        JSON.parse(gitInFixture(worktree, ['show', 'HEAD:steps/native/record.json'])),
+      );
+      assert.equal(record.admission_sha256, proof.approved_sha256);
+      assert.deepEqual(
+        record.sessions.map((s) => [s.role, s.backend, s.model]),
+        [
+          ['build', 'docker', model],
+          ['review', 'docker', reviewer],
+        ],
+      );
+    });
+  },
+);
 
 Then('the production Step orchestrates the subscription fixture {string}', async function (kind: string) {
   newStepFolder(this, 'native');
@@ -2399,18 +2543,20 @@ Then(
 
 // O.3d: the reviews by dimension, each with its rubric, and the scenario a correctness finding cites.
 /** A build of the subscription, scripted: the host takes its result as it does a native one. */
-const subscriptionBuild = (): Builder => ({
+const subscriptionSession = (model: CodexModel) => ({
+  provider: 'openai' as const,
+  backend: 'docker' as const,
+  exitCode: 0,
+  stopped: false,
+  measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },
+  client: { version: 'codex-cli fixture', sha256: 'd'.repeat(64) },
+  receipts: [{ model, request: 1, terminal: 'completed' as const, inputTokens: 4, outputTokens: 3 }],
+});
+
+const subscriptionBuild = (model: CodexModel = ASTRA): Builder => ({
   build: async (request) => {
     request.onOutput(Buffer.from('receipt'));
-    return {
-      provider: 'openai',
-      backend: 'docker',
-      exitCode: 0,
-      stopped: false,
-      measure: { ...measureSession(''), completed: true, inputTokens: 4, outputTokens: 3 },
-      client: { version: 'codex-cli fixture', sha256: 'd'.repeat(64) },
-      receipts: [{ model: ASTRA, request: 1, terminal: 'completed', inputTokens: 4, outputTokens: 3 }],
-    };
+    return subscriptionSession(model);
   },
 });
 

@@ -699,6 +699,7 @@ async function playOpenAIReview(
   config: Extract<ReviewConfig, { provider: 'openai' }>,
   brief: string,
   launcher: Readonly<Record<string, string>>,
+  reviewChange: TreeChange,
 ): Promise<OpenAIReviewOutcome> {
   if (!deps.reviewNative) throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
   const definition = parseTool(JSON.parse(launcher['review.json']!));
@@ -711,6 +712,7 @@ async function playOpenAIReview(
     brief,
     maxBytes: definition.authProxy.policy.maxBodyBytes,
     reviewSchema: verdictJsonSchema(),
+    reviewChange,
     onOutput: (chunk) => deps.appendFile(stream, chunk),
   });
   if (
@@ -754,7 +756,9 @@ async function review(
   const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
   if (rubric !== undefined) retain(deps, outputs, 'review.dimension', config.name, brief);
   const native =
-    config.provider === 'openai' ? await playOpenAIReview(deps, outputs, config, brief, launcher) : undefined;
+    config.provider === 'openai'
+      ? await playOpenAIReview(deps, outputs, config, brief, launcher, context.change!)
+      : undefined;
   const session =
     native ??
     (await play(

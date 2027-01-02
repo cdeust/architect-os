@@ -10,7 +10,7 @@ What is on `main`, what is decided and what is not shown to work yet.
 
 ## How does a feature reach GitHub?
 
-![E1: one feature, ten commands. You ask and Spec writes; you read a Plan in plain words and approve it; the host admits the Step; isolated sessions build, test and review it; the host proves it again and opens a pull request you read. Each card says what stops it.](diagrams/explain/e2e-feature.svg)
+![E1: one feature, eleven commands. You ask and Spec writes; you read a Plan in plain words and approve it; the host admits the Step; isolated sessions build, test and review it; the host proves it again and opens a pull request you read. Each card says what stops it.](diagrams/explain/e2e-feature.svg)
 
 [Each stage on GitHub, in words](loop-in-detail.md#from-an-intent-to-a-spec-pull-request-on-github).
 

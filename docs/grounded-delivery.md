@@ -54,6 +54,8 @@ Before creating either branch, the host verifies that the proposed tree contains
 
 While a Gate is missing or running, the host waits. If the latest run for the reviewed commit ends without success, the host reports the PR number, conclusion and GitHub run link once and stops. A previously successful run cannot authorize the next stage. After correction or a successful rerun, the host still needs both passing jobs and the owner's decision on the exact revision.
 
+The host prepares the first Intent commit and verifies its references in a private directory. It publishes the complete history as `.stages.git` in one rename. An interruption before that rename leaves the session available for a fresh proposal.
+
 If the host stopped during the first Intent review, it can reuse the same session before Define starts. It checks that the private history contains just the original Intent, with unchanged bytes, and rechecks the recorded pull request on GitHub. An existing commit without a recorded pull request, a damaged history or a refusal stops the attempt. The host cannot create a replacement review for that commit.
 
 If a review was interrupted after Define finished and before Plan started, the host can reopen that session. It verifies the original inputs, graph, producer output and local commits, then checks the Intent and Spec reviews again. It cannot reserve or submit another Define turn. A page moved from the legacy review folder must have the original proposal as its sole parent and exactly the expected tree. The owner approves the new revision. A partial Define or a Plan already started cannot use this recovery.

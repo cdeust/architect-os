@@ -132,7 +132,8 @@ import { dockerReviewSchema, dockerSessionInput } from '../../src/docker-context
 import type { ModelRequest } from '../../src/model-call.js';
 import { verdictJsonSchema } from '../../src/review-verdict.js';
 import { commitAllInFixture } from '../git-fixture.js';
-import { throwawayRepository } from './pass-repository.js';
+import { fixtureGit, throwawayRepository } from './pass-repository.js';
+import { readChange } from '../../src/tree-fingerprint.js';
 
 const mac = { platform: 'darwin', arch: 'arm64', getuid: () => 501 } as const;
 const source = (file: string) => readFileSync(join(PKG, file), 'utf8');
@@ -176,6 +177,139 @@ const sessionRequest = (worktree: string, role: 'build' | 'review') => ({
   systemPrompt: source('prompts/' + role + '.md'),
   brief: 'Original task from the host.',
   maxBytes: 1_048_576,
+});
+
+Then('Docker reviews earlier deletions and the current edit under the rules at HEAD', function () {
+  const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md', 'deleted.ts', 'edit.ts', 'both.ts']);
+  const start = fixtureGit(root, 'rev-parse', 'HEAD');
+  rmSync(join(root, 'deleted.ts'));
+  writeFileSync(join(root, 'both.ts'), 'intermediate version');
+  writeFileSync(join(root, 'CLAUDE.md'), 'rules at HEAD');
+  mkdirSync(join(root, 'steps/earlier'), { recursive: true });
+  writeFileSync(join(root, 'steps/earlier/record.json'), 'private host record');
+  commitAllInFixture(root, 'refused first pass');
+  const head = fixtureGit(root, 'rev-parse', 'HEAD');
+  writeFileSync(join(root, 'edit.ts'), 'current edit');
+  writeFileSync(join(root, 'both.ts'), 'final version');
+  writeFileSync(join(root, 'added.ts'), 'new file');
+  const request = {
+    ...sessionRequest(root, 'review'),
+    brief: 'Starting commit: ' + head + '.',
+    reviewChange: readChange(root, start),
+  };
+  const { systemPrompt, brief } = dockerSessionInput(request, 'review');
+  assert.match(systemPrompt, /Review the changes listed by the host across all passes/);
+  assert.doesNotMatch(brief, /intermediate version|private host record|steps\/earlier/);
+  assert.deepEqual(JSON.parse(brief.split('## Host repository context (JSON)\n\n')[1]!), {
+    committedRules: 'rules at HEAD',
+    changes: [
+      { status: 'M', path: 'CLAUDE.md', before: 'first\n' },
+      { status: 'A', path: 'added.ts' },
+      { status: 'M', path: 'both.ts', before: 'first\n' },
+      { status: 'D', path: 'deleted.ts', before: 'first\n' },
+      { status: 'M', path: 'edit.ts', before: 'first\n' },
+    ],
+  });
+  const build = dockerSessionInput({ ...request, systemPrompt: source('prompts/build.md') }, 'build');
+  assert.match(build.brief, /rules at HEAD/);
+  assert.doesNotMatch(build.brief, /deleted\.ts|first|edit\.ts/);
+  const standalone = dockerSessionInput(
+    {
+      ...sessionRequest(root, 'review'),
+      brief: 'Starting commit: ' + start + '.',
+    },
+    'review',
+  );
+  assert.doesNotMatch(standalone.brief, /deleted\.ts/);
+  assert.match(standalone.brief, /intermediate version/);
+});
+
+Then('Docker refuses a stale corrective change and an invalid starting commit', function () {
+  const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md', 'old']);
+  const start = fixtureGit(root, 'rev-parse', 'HEAD');
+  rmSync(join(root, 'old'));
+  commitAllInFixture(root, 'first pass');
+  const reviewChange = readChange(root, start);
+  const request = { ...sessionRequest(root, 'review'), reviewChange };
+  assert.throws(
+    () =>
+      dockerSessionInput(
+        {
+          ...request,
+          reviewChange: { ...reviewChange, start: '--help' },
+        },
+        'review',
+      ),
+    { name: 'ZodError' },
+  );
+  writeFileSync(join(root, 'after-check'), 'new');
+  assert.throws(() => dockerSessionInput(request, 'review'), { message: 'PASS_CHECKED_TREE_CHANGED' });
+  rmSync(join(root, 'CLAUDE.md'));
+  mkdirSync(join(root, 'CLAUDE.md'));
+  writeFileSync(join(root, 'CLAUDE.md/child'), 'not rules');
+  commitAllInFixture(root, 'a directory is not the committed rules file');
+  assert.throws(() => dockerSessionInput({ ...request, reviewChange: readChange(root, start) }, 'review'), {
+    message: 'OPENAI_DOCKER_RULES',
+  });
+});
+
+Then('Docker bounds the earlier deletion and current change together before reading blobs', function () {
+  const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md']);
+  const request = sessionRequest(root, 'review');
+  const earlier = join(root, 'earlier.bin');
+  const current = join(root, 'current.bin');
+  writeFileSync(earlier, Buffer.alloc(request.maxBytes / 2));
+  writeFileSync(current, Buffer.alloc(request.maxBytes / 2));
+  commitAllInFixture(root, 'the two files plus the rules exceed the budget');
+  const start = fixtureGit(root, 'rev-parse', 'HEAD');
+  rmSync(earlier);
+  commitAllInFixture(root, 'first deletion');
+  const head = fixtureGit(root, 'rev-parse', 'HEAD');
+  rmSync(current);
+  const reviewChange = readChange(root, start);
+  const commands = mock.method(childProcess, 'spawnSync');
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => dockerSessionInput({ ...request, reviewChange }, 'review'), {
+      message: 'OPENAI_DOCKER_CONTEXT_LIMIT',
+    });
+    const listings = commands.mock.calls
+      .map((call) => call.arguments[1] ?? [])
+      .filter((args) => args.includes('ls-tree'));
+    assert.deepEqual(
+      listings.map((args) => args.slice(args.indexOf('--') - 1)),
+      [
+        [start, '--'],
+        [head, '--', 'CLAUDE.md'],
+      ],
+    );
+    assert.ok(!commands.mock.calls.some((call) => call.arguments[1]?.includes('cat-file')));
+  } finally {
+    commands.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+Then('Docker refuses the hidden change {string} during a corrective review', function (kind: string) {
+  const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md']);
+  const folder = kind.endsWith('record') ? 'steps/earlier' : '.codex';
+  const path = join(root, folder, 'private');
+  mkdirSync(join(root, folder), { recursive: true });
+  if (kind === 'previously edited record') {
+    writeFileSync(path, 'original');
+    commitAllInFixture(root, 'initial record');
+  }
+  const start = fixtureGit(root, 'rev-parse', 'HEAD');
+  writeFileSync(path, 'first pass');
+  commitAllInFixture(root, 'committed change under a hidden path');
+  if (kind === 'currently edited record') writeFileSync(path, 'new edit');
+  if (kind === 'reverted config') rmSync(path);
+  // One forbidden file must stop the review even when the pass also edits a visible file.
+  writeFileSync(join(root, 'visible.ts'), 'ordinary edit');
+  const request = { ...sessionRequest(root, 'review'), reviewChange: readChange(root, start) };
+  assert.throws(() => dockerSessionInput(request, 'review'), {
+    message: 'OPENAI_DOCKER_REVIEW_HIDDEN_CHANGE',
+  });
 });
 
 Then(

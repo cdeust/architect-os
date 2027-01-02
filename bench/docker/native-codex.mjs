@@ -21,17 +21,21 @@ const assets={...(portable??{policy:dockerPolicySchema.parse(JSON.parse(readFile
 const source=realpathSync(mkdtempSync(join(tmpdir(),'aos-docker-native-fixture-')));
 const workspace=join(source,'work');
 mkdirSync(workspace);
-for(const name of ['steps','reflection','.claude','.codex'])mkdirSync(join(workspace,name));
+const reserved=['steps','reflection','.claude','.codex'];
+for(const name of reserved){
+  mkdirSync(join(workspace,name));
+  writeFileSync(join(workspace,name,'host-only'),'fixture');
+}
 writeFileSync(join(workspace,'.git'),'fixture metadata');
 writeFileSync(join(workspace,'existing.txt'),'original');
 const [model,reviewModel]=codexModels;
 // A login shell in the Debian guest replaces the client's PATH. Exercise the
 // actual Codex helper and verify that the independent reviewer cannot append.
-const writeCommand = portable
-  ? "test ! -w .git && test ! -w steps && test ! -w .claude && test ! -w .codex && test ! -w reflection && " +
-    "printf '%s\\n' '*** Begin Patch' '*** Add File: nested/result.txt' '+native docker patch' '*** End Patch' | apply_patch && printf 'build-write-ok'"
-  : "mkdir -p nested && printf 'native docker patch' > nested/result.txt && printf 'build-write-ok'";
-const reviewCommand = "test \"$(cat nested/result.txt)\" = 'native docker patch' && test ! -w nested/result.txt && " +
+const privatePaths = 'for dir in .git steps reflection .claude .codex; do test -d "$dir" && test ! -w "$dir" && test ! -e "$dir/host-only" || exit 1; done; ';
+const writeCommand = privatePaths + (portable
+  ? "printf '%s\\n' '*** Begin Patch' '*** Add File: nested/result.txt' '+native docker patch' '*** End Patch' | apply_patch && printf 'build-write-ok'"
+  : "mkdir -p nested && printf 'native docker patch' > nested/result.txt && printf 'build-write-ok'");
+const reviewCommand = privatePaths + "test \"$(cat nested/result.txt)\" = 'native docker patch' && test ! -w nested/result.txt && " +
   (portable ? "! (printf forbidden >> nested/result.txt) 2>/dev/null && " : "") + "printf 'review-readonly-ok'";
 const expectedText = portable ? 'native docker patch\n' : 'native docker patch';
 // All that the pinned client offers a model. A sub-agent or a question to a user would be a request that the host refuses.
@@ -93,6 +97,7 @@ try {
   assert.equal(reviewed.measure.completed,true,JSON.stringify({exitCode:reviewed.exitCode,stopped:reviewed.stopped,requests:r.count()}));
   assert.deepEqual(reviewed.measure.structuredOutput,{verdict:'accept'});
   assert.ok(reviewed.sessionId);assert.equal(r.count(),2);
+  for(const name of reserved)assert.equal(readFileSync(join(workspace,name,'host-only'),'utf8'),'fixture');
   assert.equal(readFileSync(join(workspace,'nested/result.txt'),'utf8'),expectedText);
   console.log(JSON.stringify({backend:portable?'docker-mac-arm64':'docker-rootless',builder_requests:b.count(),review_requests:r.count(),independent_review:true,distinct_models:true,nested_stage_cleanup:true,review_readonly_tool:true,fixture:true,real_model_calls:0,protected_unchanged:true}));
 }finally{rmSync(source,{recursive:true,force:true});}

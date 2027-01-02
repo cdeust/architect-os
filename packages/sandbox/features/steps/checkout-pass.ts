@@ -282,6 +282,11 @@ When('the checkout host runs a correction with {string}', async function (kind: 
   state.behaviours['review.json'] = { fixture: 'review-accept-proposal.jsonl' };
   state.fixtureReviewReady = async () => true;
   state.fixtureReviewer = async (request) => {
+    assert.deepEqual(request.reviewChange, {
+      start: JSON.parse(published['record.json']!).tree.commit,
+      tree: state.repository.snapshot().tree,
+      files: cumulative,
+    });
     reviews.push(request.brief);
     request.onOutput(Buffer.from('review'));
     return {

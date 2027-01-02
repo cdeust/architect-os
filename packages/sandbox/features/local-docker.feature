@@ -140,3 +140,21 @@ Feature: A local OpenAI delivery is confined to the Docker host
       | nested/node_modules    | deleted  |
       | nested/Node_Modules    | modified |
       | .CoDeX                 | deleted  |
+
+  Scenario: A correction reviews the whole Step using the host's starting commit
+    Then Docker reviews earlier deletions and the current edit under the rules at HEAD
+
+  Scenario: The host must still be reviewing the checked tree
+    Then Docker refuses a stale corrective change and an invalid starting commit
+
+  Scenario: Older binary files count before any corrective review reads their contents
+    Then Docker bounds the earlier deletion and current change together before reading blobs
+
+  Scenario Outline: Host records from previous passes stay private and sealed
+    Then Docker refuses the hidden change "<case>" during a corrective review
+    Examples:
+      | case                      |
+      | previously added config   |
+      | previously edited record  |
+      | currently edited record   |
+      | reverted config           |

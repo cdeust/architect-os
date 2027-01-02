@@ -16,6 +16,7 @@ import {
 } from './docker-runtime.js';
 import { applyDockerDelta, dockerDeltaSchema, type DockerDeltaReceipt } from './docker-worktree.js';
 import { dockerReviewSchema, dockerSessionInput } from './docker-context.js';
+import type { TreeChange } from './tree-fingerprint.js';
 import { withResponsesHttp, type OpenAINetwork } from './responses-http.js';
 import type { ModelCall } from './model-call.js';
 import {
@@ -58,6 +59,8 @@ export interface OpenAIReviewRequest extends Omit<BuildRequest, 'config'> {
     limitSeconds: number;
   };
   readonly reviewSchema: string;
+  /** The Step host's cumulative change. A standalone replay reviews its own worktree against HEAD. */
+  readonly reviewChange?: TreeChange;
 }
 export type OpenAIReviewOutcome = {
   readonly provider: 'openai';

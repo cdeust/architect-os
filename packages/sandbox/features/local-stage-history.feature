@@ -52,3 +52,12 @@ Feature: The workstation keeps reviewed stages in a private Git history
     Given a private local planning session
     When the host proposes and accepts each local revision in order
     Then the local reader rejects missing entries, malformed records and inconsistent parents
+
+  Scenario: Only a verified Intent repository becomes visible to the next launcher
+    Given a private local planning session
+    Then a failed first Git transaction leaves the local Intent available for a fresh proposal
+    And an interrupted publication exposes either no local history or its complete Intent
+
+  Scenario: Publishing an Intent never replaces another local history
+    Given a private local planning session
+    Then an occupied archive name or another publisher keeps its original local history
