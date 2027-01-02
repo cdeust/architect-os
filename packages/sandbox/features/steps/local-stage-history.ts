@@ -372,7 +372,8 @@ Then('the local reader rejects missing entries, malformed records and inconsiste
   };
   reject('cat-file', () => Buffer.from([0xff]));
   reject('ls-tree', () => '');
-  reject('ls-tree', (text) => '1' + text);
+  // Give every occurrence of the same blob the same malformed mode across all three trees.
+  reject('ls-tree', (text) => text.replace(/^100644 /gm, '1100644 '));
   // Reject a bad revision before asking Git for that revision's tree.
   reject('rev-list', (text) => text.replace(/\n\S+ /, '\n '), 1);
   reject('rev-list', (text) => text.replace(/\n(\S+) \S+/, '\n$1 $1'), 1);
