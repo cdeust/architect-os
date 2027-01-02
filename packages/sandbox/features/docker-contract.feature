@@ -26,6 +26,12 @@ Feature: Docker confines the native OpenAI client
   Scenario: A Mac cannot start a guest with a substituted image, session or architecture
     Then portable Docker refuses substituted launch identities and non-ARM64 assets
 
+  Scenario: Rebuilding the ARM64 guest uses the reviewed Debian packages
+    Then the guest checks the signed snapshots before installing the pinned packages
+
+  Scenario: The portable guest protects the private volume and the relay without a daemon or account
+    Then the portable Docker guest passes at least 7 volume tests and 5 relay tests offline without skips
+
   Scenario: Inspection refuses a changed ARM64 container before accepting its work
     Then portable Docker refuses each of these altered observations
       | role   | fact    | field                                      | value                                          |

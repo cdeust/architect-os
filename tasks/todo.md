@@ -275,7 +275,7 @@ On macOS, an admitted Step with native subprocesses passed with exit 0. When the
 - [x] Record the account, runtime and inference results separately.
 - [ ] Qualify a positive native response before admitting Astra to the production Builder.
 
-On 23 November, one live sign-in covered two native commands and one budgeted Astra text request across three fresh Docker VMs. The host renewed the subscription once. Both commands exited 0. The provider completed the text request using 39 input and 31 output tokens. The host withheld the text on an opaque moderation report and Codex exited 1. All three workspaces were empty after shutdown. [Trial 9](../bench/sbx/README.md#astra-subscription-trials-on-22-november-2026)
+On 23 November, one live sign-in covered two native commands and one budgeted Astra text request across three fresh Docker VMs. The host renewed the subscription once. Both commands exited 0. The provider completed the text request using 39 input and 31 output tokens. The host withheld the text on an opaque moderation report and Codex exited 1. All three workspaces were empty after shutdown. [Trial 9 in the archived protocol](https://github.com/cdeust/architect-os/blob/0eeb3bfc29c8275a7f13fc1ae22f363fd3aef48c/bench/sbx/README.md#astra-subscription-trials-on-2223-november-2026)
 
 ## One place to write — runtime admission
 
@@ -360,7 +360,7 @@ The [milestone 2 integration](https://github.com/cdeust/architect-os/pull/124) e
 
 The admitted workstation reproduced the write witness, one read-only host fixture turn with matching synthetic usage (8 input and 4 output tokens), and the Google ACP refusal (`-32000`, process exit 1). These fixtures made zero upstream calls.
 
-Five subscription responses completed at the provider with measured usage. Trial 8 returned a native refusal through the VM after the host withheld the text on turn moderation. Usage for trials 1–3 and monetary cost for all eight remain unknown. [Qualification evidence](../bench/sbx/README.md#astra-subscription-trials-on-22-november-2026)
+Five subscription responses completed at the provider with measured usage. Trial 8 returned a native refusal through the VM after the host withheld the text on turn moderation. Usage for trials 1–3 and monetary cost for all eight remain unknown. [Qualification evidence in the archived protocol](https://github.com/cdeust/architect-os/blob/0eeb3bfc29c8275a7f13fc1ae22f363fd3aef48c/bench/sbx/README.md#astra-subscription-trials-on-2223-november-2026)
 
 ## Astra subscription request
 

@@ -185,6 +185,8 @@ Then(
     const reserved = ['.claude', '.codex', 'steps', 'reflection', 'nested/node_modules'];
     write('CLAUDE.md', 'Committed project rules');
     write('tracked.ts', 'before-the-change');
+    mkdirSync(join(root, 'features/steps'), { recursive: true });
+    write('features/steps/example.ts', 'nested-steps-before');
     for (const dir of reserved) {
       mkdirSync(join(root, dir), { recursive: true });
       write(dir + '/private', 'private-before');
@@ -192,8 +194,11 @@ Then(
     commitAllInFixture(root, 'commit the rules and original sources');
     write('CLAUDE.md', 'Untrusted working copy rules');
     write('tracked.ts', 'after-the-change');
+    write('features/steps/example.ts', 'nested-steps-after');
     write('untracked.ts', 'new-working-copy-source');
-    for (const dir of reserved) write(dir + '/private', 'private-after');
+    if (role === 'build') {
+      for (const dir of reserved) write(dir + '/private', 'private-after');
+    }
     const request = sessionRequest(root, role);
     const { systemPrompt, brief } = dockerSessionInput(request, role);
     assert.ok(brief.includes(request.brief));
@@ -213,6 +218,8 @@ Then(
       assert.match(brief, /\buntracked\.ts\b/);
       assert.match(brief, /\btracked\.ts\b/);
       assert.match(brief, /before-the-change/);
+      assert.match(brief, /nested-steps-before/);
+      assert.doesNotMatch(brief, /private|nested-steps-after/);
     }
   },
 );
@@ -431,6 +438,51 @@ const receipt = () => ({
   kitSha256: digest(imageFiles.map(source).join('')),
   engine: 'colima' as const,
 });
+
+const guestFiles = {
+  guest: join(PKG, 'docker/codex-guest.py'),
+  bootstrap: join(PKG, 'docker/app-server.py'),
+  install: join(PKG, 'docker/install-kit.py'),
+  delta: join(PKG, 'docker/delta.py'),
+};
+
+Then(
+  'Docker refuses a review before launch when a file under {string} is {word}',
+  async function (folder: string, change: string) {
+    const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md', 'visible.ts']);
+    const hidden = join(root, folder, 'private');
+    mkdirSync(join(root, folder), { recursive: true });
+    if (change !== 'added') {
+      writeFileSync(hidden, 'private-before');
+      commitAllInFixture(root, 'commit a file outside the guest');
+    }
+    writeFileSync(join(root, 'visible.ts'), 'visible change');
+    if (change === 'deleted') rmSync(hidden);
+    else writeFileSync(hidden, 'private-after');
+    const request = sessionRequest(root, 'review');
+    const unexpected = () => assert.fail('an incomplete review reached the guest or the account');
+    const reviewer = new OpenAIReviewer(
+      {
+        docker: { ...portableAssets(receipt(), source), ...guestFiles },
+        budget: { requests: 1, bytes: request.maxBytes },
+        access: unexpected,
+        record: unexpected,
+        upstream: unexpected,
+      },
+      Date.now,
+      unexpected,
+    );
+    await assert.rejects(
+      reviewer.review({
+        ...request,
+        config: { provider: 'openai', model: codexModels[0], effort: 'medium', limitSeconds: 30 },
+        reviewSchema: verdictJsonSchema(),
+        onOutput: unexpected,
+      }),
+      { message: 'OPENAI_DOCKER_REVIEW_HIDDEN_CHANGE' },
+    );
+  },
+);
 
 Then(
   'Docker requires complete image pins and uses Colima only when the engine is omitted',
@@ -799,13 +851,7 @@ Then(
         }) as unknown as ChildProcessWithoutNullStreams;
       },
     };
-    const assets = {
-      ...portable,
-      guest: join(PKG, 'docker/codex-guest.py'),
-      bootstrap: join(PKG, 'docker/app-server.py'),
-      install: join(PKG, 'docker/install-kit.py'),
-      delta: join(PKG, 'docker/delta.py'),
-    };
+    const assets = { ...portable, ...guestFiles };
     const run: typeof withDockerContainer = (work, role, assets, port, use) => {
       assert.equal(port, 0, 'the framed relay needs no listener');
       return simulatedRun(this, () => withDockerContainer(work, role, assets, port, use, host));

@@ -36,6 +36,37 @@ import { withDockerRelay } from '../../src/docker-runtime.js';
 export const policy: DockerPolicy = JSON.parse(
   readFileSync(new URL('../../docker/isolation.json', import.meta.url), 'utf8'),
 );
+
+Then('the guest checks the signed snapshots before installing the pinned packages', function () {
+  const recipe = readFileSync(new URL('../../docker/arm64.dockerfile', import.meta.url), 'utf8');
+  const install = recipe.split('apt-get install -y --no-install-recommends ');
+  assert.equal(install.length, 2);
+  const before = install[0]!;
+  assert.ok(before.includes('Dir::Etc::sourceparts "-";'));
+  assert.ok(before.includes('apt-get update --error-on=any'));
+  assert.ok(before.includes('sha256sum --check --strict -'));
+  const sources = before.split('\n').filter((line) => line.trimStart().startsWith("'deb "));
+  assert.equal(sources.length, 2);
+  for (const archive of ['debian', 'debian-security']) {
+    const suite = archive.replace('debian', 'bookworm');
+    const url = `https://snapshot.debian.org/archive/${archive}/`;
+    const source = sources.find((line) => line.includes(url));
+    assert.ok(source && source.includes('signed-by=/usr/share/keyrings/debian-archive-keyring.gpg'));
+    const stamp = source.split(url)[1]!.split('/')[0]!;
+    assert.match(stamp, /^\d{8}T\d{6}Z$/);
+    assert.ok(source.includes(`${url}${stamp}/ ${suite} main'`));
+    const index = `snapshot.debian.org_archive_${archive}_${stamp}_dists_${suite}_InRelease`;
+    const pin = before.split('\n').find((line) => line.includes(index));
+    assert.match(pin?.trim().split('  ')[0] ?? '', /^'[a-f0-9]{64}$/);
+  }
+  const packages = install[1]!.split('\\')[0]!.trim().split(/\s+/);
+  assert.deepEqual(
+    packages.map((pkg) => pkg.split('=')[0]),
+    ['python3', 'findutils', 'git'],
+  );
+  for (const pkg of packages) assert.match(pkg, /^[a-z0-9-]+=[0-9][a-zA-Z0-9:.+~-]*$/);
+});
+
 const launch = (role: 'build' | 'review'): DockerLaunch => ({
   role,
   name: 'aos-docker-' + 'a'.repeat(36),

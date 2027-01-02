@@ -64,7 +64,10 @@ export function dockerSessionInput(
   const entries = new Map(tree.entries.map((entry) => [entry.path, entry]));
   const rules = entries.get(rulesPath);
   if (!rules?.regular || !rules.size) throw Error('OPENAI_DOCKER_RULES');
-  const changes = review ? readChange(worktree, head).files.filter((file) => visible(file.path)) : [];
+  // The guest cannot inspect a changed file outside its snapshot. Refuse the whole review before
+  // reading originals or starting a session. Unchanged host records from prior passes stay private.
+  const changes = review ? readChange(worktree, head).files : [];
+  if (changes.some(({ path }) => !visible(path))) throw Error('OPENAI_DOCKER_REVIEW_HIDDEN_CHANGE');
   const originals = changes.filter((file) => file.status !== 'A' && file.path !== rulesPath);
   const requested: CommittedEntry[] = [rules];
   for (const file of originals) {

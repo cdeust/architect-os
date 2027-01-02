@@ -91,7 +91,7 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/docker/codex-guest.py                         | validates the guest role and its worktree protocol |
         | packages/sandbox/docker/delta.py                               | refuses invalid guest deltas and oversized worktrees |
         | packages/sandbox/docker/isolation.json                         | immutable image reference for the rootless backend |
-        | packages/sandbox/features/builder.feature                      | names the refusal for an unsolicited container delta on the VM path |
+        | packages/sandbox/features/builder.feature                      | checks refusal of hard links in the private worktree with DOCKER_WORKTREE_ENTRY |
         | packages/sandbox/features/checkout-pass.feature                | names the Build panel in the journal and corrective pass examples |
         | packages/sandbox/features/codex-client.feature                 | names the two engines whose pinned client must serve the admitted models |
         | packages/sandbox/docker/portable.py                            | transfers the private volume and relays Requests over stdio |

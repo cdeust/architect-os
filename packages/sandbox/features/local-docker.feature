@@ -120,3 +120,17 @@ Feature: A local OpenAI delivery is confined to the Docker host
 
   Scenario: A build reads only the committed rules
     Then Docker limits the build listing to CLAUDE.md and separates the host instructions
+
+  Scenario Outline: A Docker review cannot cover just the visible part of a change
+    Then Docker refuses a review before launch when a file under "<folder>" is <change>
+
+    Examples:
+      | folder                 | change   |
+      | .claude                | modified |
+      | .codex                 | added    |
+      | reflection             | deleted  |
+      | steps/earlier          | modified |
+      | node_modules           | added    |
+      | nested/node_modules    | deleted  |
+      | nested/Node_Modules    | modified |
+      | .CoDeX                 | deleted  |
