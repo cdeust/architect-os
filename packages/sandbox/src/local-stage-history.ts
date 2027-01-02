@@ -17,6 +17,7 @@ export type LocalReview = (
   page: string,
   commit: string,
   originalPage?: string,
+  requireExistingPull?: boolean,
 ) => Promise<void>;
 type Files = Readonly<Record<string, string>>;
 const artifacts: Record<LocalStage, string[]> = {
@@ -50,8 +51,17 @@ function checkStorage(directory: string) {
 
 type Git = (args: string[], input?: string) => string;
 
-function archive<T>(home: string, create: boolean, action: (git: Git) => T): T {
+function privateOperation<T>(action: () => T): T {
   try {
+    return action();
+  } catch {
+    // Neither private paths nor diagnostics containing rejected text may cross the command boundary.
+    throw Error(refusal);
+  }
+}
+
+function archive<T>(home: string, create: boolean, action: (git: Git) => T): T {
+  return privateOperation(() => {
     privateDirectory(home);
     const root = join(home, '.stages.git');
     if (create) mkdirSync(root, { mode: 0o700 });
@@ -73,10 +83,7 @@ function archive<T>(home: string, create: boolean, action: (git: Git) => T): T {
     if (create) git(['init', '--bare', '--template=', '--initial-branch=stages', '--object-format=sha1']);
     else git(['fsck', '--strict', '--no-dangling']);
     return action(git);
-  } catch {
-    // Neither private paths nor diagnostics containing rejected text may cross the command boundary.
-    throw Error(refusal);
-  }
+  });
 }
 
 interface Revision {
@@ -138,11 +145,14 @@ function checkedFiles(stage: LocalStage, files: Files) {
 }
 
 export function recordLocalStage(home: string, stage: LocalStage, files: Files, parent: string | null) {
+  // Reject invalid input before creating a repository that would block the corrected proposal.
+  const pages = privateOperation(() => checkedFiles(stage, files));
+  if (stage === 'intent') check(parent === null);
   return archive(home, stage === 'intent', (git) => {
     const past = stage === 'intent' ? [] : history(git);
     const prior = past.at(-1);
     check(stage === stages[past.length] && (prior?.commit ?? null) === parent && (!prior || prior.accepted));
-    const entries = checkedFiles(stage, files).map(({ name, text }) => {
+    const entries = pages.map(({ name, text }) => {
       const blob = git(['hash-object', '-w', '--no-filters', '--stdin'], text).trim();
       return `100644 blob ${blob}\t${name}`;
     });
@@ -188,6 +198,20 @@ export function verifyLocalStage(
 
 export function localStageCommit(home: string, stage: LocalStage): string {
   return archive(home, false, (git) => revision(git, stage)).commit;
+}
+
+/** Under the planning lease, reopen only the original Intent before Define started.
+ * The caller must recheck the same pull even if its approval reached Git before interruption. */
+export function interruptedIntentCommit(home: string, page: string): string | undefined {
+  const stored = privateOperation(() => lstatSync(join(home, '.stages.git'), { throwIfNoEntry: false }));
+  if (!stored) return;
+  return archive(home, false, (git) => {
+    const past = history(git);
+    check(past.length === 1);
+    const commit = past[0]!.commit;
+    check(git(['cat-file', 'blob', commit + ':intent.md']) === page);
+    return commit;
+  });
 }
 
 /** Reopen review only for a proposed Plan with both parents accepted and no Plan decision. */

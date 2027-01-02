@@ -30,6 +30,12 @@ Feature: A local OpenAI delivery is confined to the Docker host
       | failed after exit     |
       | reserved case alias   |
       | null frame            |
+      | request over budget   |
+      | total over budget     |
+      | result over budget    |
+
+  Scenario: Only the portable relay transports the model request inside a JSON line
+    Then Docker bounds portable lines including LF and keeps the separate Linux frame limit
 
   Scenario: The production issuer rechecks the local host after a planning decision
     Given an approved Step folder for a clean linked worktree with measured specimens

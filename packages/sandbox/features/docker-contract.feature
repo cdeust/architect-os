@@ -42,6 +42,9 @@ Feature: Docker confines the native OpenAI client
       | review | network | NetworkSettings.Networks                   | {"host":{}}                                    |
       | build  | process | HostConfig.Init                            | true                                           |
       | review | process | HostConfig.SecurityOpt                     | ["no-new-privileges","apparmor=unconfined"]    |
+      | seed   | process | HostConfig.SecurityOpt                     | ["no-new-privileges","seccomp=unconfined"]     |
+      | build  | process | HostConfig.SecurityOpt                     | ["no-new-privileges","seccomp=unconfined"]     |
+      | review | process | HostConfig.SecurityOpt                     | ["no-new-privileges","seccomp=unconfined"]     |
       | seed   | process | HostConfig.Privileged                      | true                                           |
       | build  | process | Config.User                                | "0:0"                                          |
       | build  | process | HostConfig.CapAdd                          | ["SYS_ADMIN"]                                  |

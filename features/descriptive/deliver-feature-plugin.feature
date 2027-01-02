@@ -44,6 +44,21 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | step-refuse-2     | plan:grounded plan admit step                               |
       | step-wrong-commit | plan:grounded plan admit step                               |
 
+  Scenario Outline: A missing or relative runtime root stops the command before planning or Step
+    Given a stubbed delivery workspace with a "<root>" runtime root
+    When architect-os-deliver runs "<command>"
+    Then the deliver tool exits with code 2 and stderr containing "ARCHITECT_OS_RUNTIME_ROOT must be set to an absolute path."
+    And the delivery adapter called no launcher
+
+    Examples:
+      | command                           | root     |
+      | openai-delivery                   | missing  |
+      | openai-delivery                   | relative |
+      | openai-delivery --resume-reviewed | missing  |
+      | openai-delivery --resume-reviewed | relative |
+      | run-step                          | missing  |
+      | run-step                          | relative |
+
   Scenario Outline: An incomplete OpenAI handoff stops before the next host command
     Then the OpenAI handoff refuses "<fault>" after <calls> calls with exit <status> and "<reason>"
 

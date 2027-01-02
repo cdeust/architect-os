@@ -142,6 +142,7 @@ import { findWrittenCredential } from './credential-shapes.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
 import {
+  admittedRepository,
   freezeStepLauncher,
   parseStepAdmissionPayload,
   readStepAdmission,
@@ -193,8 +194,8 @@ export type StepCheck = (
 ) => Promise<CheckOutcome>;
 
 export interface StepDependencies {
-  /** True only after admission of this repository on the workstation Docker backend. */
-  readonly dockerTarget?: () => boolean;
+  /** Repository from the admitted receipt, only for a workstation Docker Build. */
+  readonly dockerTarget?: () => string | undefined;
   /** Les arguments après le nom du script. */
   readonly folderArguments: readonly string[];
   /** Le contenu d'un fichier, `undefined` s'il manque. */
@@ -476,11 +477,13 @@ export function parseScenarioSuites(text: string) {
     triggers: z.array(path).nonempty().refine(distinct),
     suites: z.array(path.refine(isFeature)).nonempty().refine(distinct),
   });
-  return z.array(rule).nonempty().parse(JSON.parse(text));
+  return z
+    .strictObject({ repository: admittedRepository, rules: z.array(rule).nonempty() })
+    .parse(JSON.parse(text));
 }
 
-type ScenarioSuites = ReturnType<typeof parseScenarioSuites>;
-type Supplement = { config: CheckConfig; rules: ScenarioSuites };
+type ScenarioSuites = ReturnType<typeof parseScenarioSuites>['rules'];
+type Supplement = { config: CheckConfig } & ReturnType<typeof parseScenarioSuites>;
 
 /** Match all relevant rules in file order. Do not play a shared suite twice. */
 export function selectedSuites(rules: ScenarioSuites, paths: readonly string[]) {
@@ -1241,7 +1244,7 @@ function readStepLauncher(readLauncher: StepDependencies['readLauncher'], step: 
     const path = 'scenario-suites.json';
     try {
       const text = readLauncher(path);
-      supplement = { config, rules: parseScenarioSuites(text) };
+      supplement = { config, ...parseScenarioSuites(text) };
       files.set(path, text);
     } catch {
       throw new Refusal('STEP_SCENARIO_SUITES_INVALID');
@@ -1411,7 +1414,8 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ]),
     );
     const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
-    const selected = deps.dockerTarget?.() ? supplement : undefined;
+    const dockerTarget = deps.dockerTarget?.();
+    const selected = supplement?.repository === dockerTarget ? supplement : undefined;
     const journal = selected ? plannedJournalPaths(brief, selected.rules) : [];
     const verification = selected
       ? await correctionChecks(deps, step, origin, tree.tree, selected)
@@ -1515,7 +1519,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
         ...change,
         pass: step.pass?.number,
         checked: step.checks.length > 0,
-        docker: deps.dockerTarget?.() === true && step.reviews.every(({ provider }) => provider === 'openai'),
+        docker: dockerTarget !== undefined && step.reviews.every(({ provider }) => provider === 'openai'),
       },
     );
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
@@ -2009,7 +2013,7 @@ export function stepDependencies(
   let target: AdmittedTarget | undefined;
   let nativeBackend: 'docker' | undefined;
   let nativePolicy: string | undefined;
-  let dockerCheckout = false;
+  let dockerCheckout: string | undefined;
   let policy: ReturnType<typeof parseStepAdmissionPayload>['manifest']['policy_skills'];
   function admittedRoot() {
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
@@ -2133,9 +2137,9 @@ export function stepDependencies(
       snapshot = freezeStepLauncher(subject.launcher, root());
       target = payload.target;
       dockerCheckout =
-        nativeBackend === 'docker' &&
-        subject.step.build.provider === 'openai' &&
-        target.repository === 'cdeust/architect-os';
+        nativeBackend === 'docker' && subject.step.build.provider === 'openai'
+          ? target.repository
+          : undefined;
       policy = payload.manifest.policy_skills;
       return digest;
     },

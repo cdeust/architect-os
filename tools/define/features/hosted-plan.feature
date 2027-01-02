@@ -107,3 +107,12 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
 
   Scenario: The host verifies the prior graph before opening a new Plan run
     Then hosted Plan requires independently verified Define grounding
+
+  Scenario Outline: An interrupted Intent pull must be checked again before the only Define start
+    Given a bound run for the runtime entry check
+    Then the grounded workstation handles "<change>" before publication
+
+    Examples:
+      | change                       |
+      | OpenAI pull Intent pending   |
+      | OpenAI pull Intent accepted  |

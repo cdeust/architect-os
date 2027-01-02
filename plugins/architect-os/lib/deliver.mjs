@@ -58,6 +58,13 @@ function requireAbsolutePath(value, label) {
   return value;
 }
 
+function requireRuntimeRoot() {
+  const root = process.env['ARCHITECT_OS_RUNTIME_ROOT'];
+  if (!root || !isAbsolute(root))
+    throw new Error('ARCHITECT_OS_RUNTIME_ROOT must be set to an absolute path.');
+  return root;
+}
+
 function requirePositiveInt(raw, label, fallback) {
   if (raw === undefined) return fallback;
   const parsed = Number(raw);
@@ -355,10 +362,7 @@ function handleRunStep(flags, passed) {
     ? requireAbsolutePath(flags.get('staging-dir'), 'Staging directory path')
     : dirname(initialFolder);
 
-  const runtimeRoot = process.env['ARCHITECT_OS_RUNTIME_ROOT'];
-  if (!runtimeRoot || !isAbsolute(runtimeRoot)) {
-    return fail('ARCHITECT_OS_RUNTIME_ROOT must be set to an absolute path.', 2);
-  }
+  const runtimeRoot = requireRuntimeRoot();
 
   const baseStep = basename(resolve(initialFolder));
   let currentFolder = initialFolder;
@@ -522,6 +526,8 @@ function handleOpenAIDelivery(flags) {
   const staging = absolute('staging-dir');
   const session = flags.get('session');
   if (!session || !RUN_ID_RE.test(session)) return fail('SPEC_SESSION_INVALID');
+  // A corrective pass needs the retained Step state. Check its root before any planning or review.
+  requireRuntimeRoot();
   const planning = runAos(
     launcher,
     worktree,

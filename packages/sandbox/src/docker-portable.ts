@@ -49,7 +49,10 @@ const daemonInfo = z.object({
   Architecture: z.enum(['aarch64', 'arm64']),
   CgroupVersion: z.literal('2'),
   CgroupDriver: z.enum(['systemd', 'cgroupfs']),
-  SecurityOptions: z.array(z.string()).refine((list) => list.some((s) => /^name=seccomp(?:,|$)/.test(s))),
+  SecurityOptions: z.array(z.string()).refine((list) => {
+    const profiles = list.filter((entry) => entry.startsWith('name=seccomp'));
+    return profiles.length === 1 && profiles[0] === 'name=seccomp,profile=builtin';
+  }),
   MemoryLimit: z.literal(true),
   SwapLimit: z.literal(true),
   CpuCfsQuota: z.literal(true),

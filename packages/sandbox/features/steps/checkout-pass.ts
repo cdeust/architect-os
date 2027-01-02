@@ -98,7 +98,7 @@ When('the checkout host runs a Claude Build that writes the journal', async func
   const { state, run } = checkoutPass(this, 'checkout');
   writeFileSync(join(state.folder, 'step.json'), JSON.stringify({ build: claude, checks, reviews: [] }));
   writeFileSync(join(state.folder, 'brief.md'), brief);
-  state.fixtureDocker = () => true;
+  state.fixtureDocker = () => 'cdeust/architect-os';
   state.behaviours['code.json'] = { fixture: 'session.jsonl' };
   state.onBuild.push(() => {
     state.change.files = [added(journal)];
@@ -126,8 +126,11 @@ Then(
     const suites = ['features/other.feature'];
     writeFileSync(join(state.folder, 'step.json'), JSON.stringify({ build, checks, reviews: [] }));
     writeFileSync(join(state.folder, 'brief.md'), brief.replace(feature, trigger));
-    state.replaced.set('scenario-suites.json', JSON.stringify([{ triggers: [trigger], suites }]));
-    state.fixtureDocker = () => true;
+    state.replaced.set(
+      'scenario-suites.json',
+      JSON.stringify({ repository: 'another/project', rules: [{ triggers: [trigger], suites }] }),
+    );
+    state.fixtureDocker = () => 'another/project';
     state.fixtureBuilder = {
       build: async (request) => {
         assert.match(request.brief, /Do not create or edit any journal file/);
@@ -154,7 +157,7 @@ Then('the checkout host stops before Build when the supplemental suites are inva
   writeFileSync(join(state.folder, 'step.json'), JSON.stringify({ build, checks, reviews: [] }));
   writeFileSync(join(state.folder, 'brief.md'), brief);
   state.replaced.set('scenario-suites.json', '[]');
-  state.fixtureDocker = () => true;
+  state.fixtureDocker = () => 'cdeust/architect-os';
   state.fixtureBuilder = { build: async () => assert.fail('invalid rules reached Build') };
   await run();
   assert.equal(state.code, 2);
@@ -169,7 +172,7 @@ async function firstPass(world: SandboxWorld, earlyJournal: boolean) {
   const { builds } = retain(world, fixture);
   writeFileSync(join(state.folder, 'step.json'), JSON.stringify({ build, checks, reviews: [] }));
   writeFileSync(join(state.folder, 'brief.md'), brief);
-  state.fixtureDocker = () => true;
+  state.fixtureDocker = () => 'cdeust/architect-os';
   state.fixtureBuilder = {
     build: async (request) => {
       builds.push(request.brief);
@@ -237,7 +240,8 @@ When('the checkout host runs a correction with {string}', async function (kind: 
     JSON.stringify({ build, checks: commands, reviews: panel, pass }),
   );
   writeFileSync(join(state.folder, 'brief.md'), brief);
-  state.fixtureDocker = () => kind !== 'another target';
+  if (kind !== 'no admitted Docker target')
+    state.fixtureDocker = () => (kind === 'another target' ? 'other/architect-os' : 'cdeust/architect-os');
   const deferred = kind === 'a failing check before the Build';
   const current: ChangedFile[] = [];
   state.fixtureChange = (start) => {
@@ -254,7 +258,7 @@ When('the checkout host runs a correction with {string}', async function (kind: 
   };
   if (kind === 'a change during verification')
     state.change.onCheck = () => state.repository.files.set(feature, 'Feature: changed');
-  if (kind !== 'another target' && kind !== 'no scenarios check') {
+  if (!['another target', 'no scenarios check', 'no admitted Docker target'].includes(kind)) {
     state.checks.behaviours.set(1, {
       output: 'Selected on ' + before + '\nVerified prior to Build',
       exitCode: deferred || kind === 'a premature journal after a bad check' ? 1 : 0,
@@ -307,12 +311,12 @@ Then(
     assert.equal(reviews.length, 1);
     const text = builds[0]!;
     assert.equal(readFileSync(join(state.outputs.retained, 'build.brief.md'), 'utf8'), text);
-    if (proof === 'ordinary') {
+    if (proof === 'ordinary' || proof === 'compile only') {
       assert.doesNotMatch(text, /Host instructions|Host verification/);
       assert.equal(state.change.reads.length, 1);
       assert.deepEqual(
         state.checkCalls.map((c) => c.command[2]),
-        panel === 'Docker' ? ['compile'] : ['compile', 'scenarios'],
+        proof === 'compile only' ? ['compile'] : ['compile', 'scenarios'],
       );
     } else {
       assert.deepEqual(
@@ -355,7 +359,7 @@ Then(
     assert.ok(review.includes('This is pass 2 of the step.'));
     assert.ok(review.includes('The list and the checks cover'));
     assert.equal(review.includes('omits installed dependencies'), panel === 'Docker');
-    assert.equal(review.includes('with the packages installed'), panel === 'mixed');
+    assert.equal(review.includes('with the packages installed'), panel === 'mixed' || panel === 'default');
     assert.equal(review.includes('Project files across all passes:'), panel === 'Docker');
     assert.doesNotMatch(review, /Verified prior to Build/);
     const record = state.published.get('correction')!['record.json']!;

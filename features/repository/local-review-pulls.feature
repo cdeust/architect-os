@@ -1,6 +1,9 @@
 Feature: Only the owner's review of the proposed workstation page advances OpenAI
   The test uses an in-memory forge and a test account. Nothing is published or merged.
 
+  Scenario: Resuming a reviewed Plan requires the pull request channel
+    Then the grounded planning command refuses a standalone resume and shows the review options in order
+
   Scenario: The host passes one review session from the two planning decisions to the Plan issuer
     Then the noninteractive launcher binds the reviewed planning sources to the same review session
 
@@ -79,3 +82,5 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
       | wrong document       |
       | missing file         |
       | approval after green |
+      | missing Intent pull  |
+      | refused Intent pull  |

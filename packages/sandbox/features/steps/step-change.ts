@@ -53,7 +53,7 @@ const changeOf = (...files: ChangedFile[]): TreeChange => ({
 
 const selectionChange = changeOf({ path: 'features/steps/launcher-checkout.ts', status: 'M' });
 const suiteFile = 'scenario-suites.json';
-const rules = () => parseScenarioSuites(read(suiteFile));
+const rules = () => parseScenarioSuites(read(suiteFile)).rules;
 const checkoutJournalPaths = (brief: string) => plannedJournalPaths(brief, rules());
 const admissionSelection = (change: TreeChange) =>
   selectedSuites(
@@ -71,9 +71,11 @@ Then(
   'every scenario rule names real files and the launcher freezes the rules for the checks that need them',
   function () {
     const contents = read(suiteFile);
-    const parsed = rules();
+    const parsed = parseScenarioSuites(contents);
     assert.deepEqual(parsed, JSON.parse(contents));
-    for (const { triggers, suites } of parsed) {
+    const target = JSON.parse(readFileSync(join(ROOT, 'tools/deliver/targets/architect-os.json'), 'utf8'));
+    assert.equal(parsed.repository, target.repository);
+    for (const { triggers, suites } of parsed.rules) {
       for (const path of [...triggers, ...suites]) {
         const file = join(ROOT, path);
         assert.equal(realpathSync(file), file);
@@ -97,11 +99,14 @@ Then('a changed set of rules selects overlapping suites once and defers only its
     'features/b.feature',
     'features/common.feature',
   ] as const;
-  const changed = parseScenarioSuites(
-    JSON.stringify([
-      { triggers: ['src/a.ts', 'src/alias.ts'], suites: [first, shared] },
-      { triggers: ['src/b.ts'], suites: [shared, second] },
-    ]),
+  const { rules: changed } = parseScenarioSuites(
+    JSON.stringify({
+      repository: 'another/project',
+      rules: [
+        { triggers: ['src/a.ts', 'src/alias.ts'], suites: [first, shared] },
+        { triggers: ['src/b.ts'], suites: [shared, second] },
+      ],
+    }),
   );
   assert.deepEqual(selectedSuites(changed, ['src/b.ts', 'src/alias.ts']), [first, shared, second]);
   assert.deepEqual(selectedSuites(changed, ['src/b.ts']), [shared, second]);
@@ -129,6 +134,20 @@ Then('the host refuses missing or malformed scenario rules before issuing launch
   refuse('{');
   refuse('[]');
   const good = rules()[0]!;
+  const repository = 'owner/project';
+  refuse(JSON.stringify({ rules: [good] }));
+  refuse(JSON.stringify({ repository }));
+  refuse(JSON.stringify({ repository, rules: [] }));
+  refuse(JSON.stringify({ repository, rules: [good], command: 'npm test' }));
+  for (const invalid of [
+    'owner',
+    'owner/project/path',
+    'owner/',
+    '/project',
+    ' owner/project',
+    'owner/project ',
+  ])
+    refuse(JSON.stringify({ repository: invalid, rules: [good] }));
   for (const broken of [
     { ...good, command: 'npm test' },
     { suites: good.suites },
@@ -148,7 +167,7 @@ Then('the host refuses missing or malformed scenario rules before issuing launch
     { ...good, suites: ['features/*.feature'] },
     { ...good, suites: ['features/../a.feature'] },
   ])
-    refuse(JSON.stringify([good, broken]));
+    refuse(JSON.stringify({ repository, rules: [good, broken] }));
 });
 
 Then('the checkout evidence preserves elapsed time and every source of truncation', async function () {

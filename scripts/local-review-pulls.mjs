@@ -318,10 +318,12 @@ export function reviewPulls(
 
   let next = 0;
   let previous;
-  return async (stage, page, commit, originalPage) => {
+  return async (stage, page, commit, originalPage, requireExistingPull) => {
     try {
       requireReview(stage === ['intent', 'spec', 'plan'][next] && sha(commit));
       const saved = prior(commit);
+      // A retry can only recheck the recorded pull. Never replace a refused or missing review.
+      if (requireExistingPull) requireReview(saved);
       if (resumeReviewed) requireReview(saved?.state === (stage === 'plan' ? 'proposed' : 'approved'));
       const viewer = await api('/graphql', { query: 'query { viewer { login } }' });
       requireReview(!viewer.errors && viewer.data.viewer.login === app + '[bot]');

@@ -29,12 +29,13 @@ Feature: the checkout journal uses verification of the tree that a corrective Bu
     And the checkout host kept "<proof>" and sent the review instructions for "<review>"
 
     Examples:
-      | case                             | proof      | review |
-      | verified journal                 | verified   | Docker |
-      | a mixed panel                    | verified   | mixed  |
-      | another target                   | ordinary   | mixed  |
-      | no scenarios check               | ordinary   | Docker |
-      | a failing check before the Build | deferred   | Docker |
+      | case                             | proof        | review  |
+      | verified journal                 | verified     | Docker  |
+      | a mixed panel                    | verified     | mixed   |
+      | another target                   | ordinary     | Docker  |
+      | no scenarios check               | compile only | Docker  |
+      | a failing check before the Build | deferred     | Docker  |
+      | no admitted Docker target        | ordinary     | default |
 
   Scenario Outline: <case> stops the correction
     Given a refused checkout pass with the regression but no journal

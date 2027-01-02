@@ -480,6 +480,9 @@ Then<PlanningWorld>(
       };
       let displayed = '';
       const pulls = change.startsWith('OpenAI pull');
+      const retryIntent = change.startsWith('OpenAI pull Intent ');
+      let interrupt = retryIntent;
+      let originalIntent: string | undefined;
       const input = Object.assign(new PassThrough(), { isTTY: !pulls && change !== 'OpenAI noninteractive' });
       const reviewed: string[] = [];
       const commits: string[] = [];
@@ -536,11 +539,19 @@ Then<PlanningWorld>(
             ...(change === 'OpenAI pull recovery' ? {} : { resumeReviewed }),
             pages: change === 'OpenAI missing pages' ? undefined : pages,
             ...(pulls && {
-              async reviewPull(stage, page, commit) {
+              async reviewPull(stage, page, commit, _originalPage, requireExistingPull): Promise<void> {
                 assert.equal(commit, localStageCommit(directory, stage));
                 assert.equal(stage, reviewed.length % 2 ? 'spec' : 'intent');
-                if (stage === 'intent') assert.equal(page, feature);
-                else assert.ok(page.includes('Reviewed specification'));
+                if (stage === 'intent') {
+                  assert.equal(page, feature);
+                  assert.equal(requireExistingPull, !!originalIntent);
+                  if (originalIntent) assert.equal(commit, originalIntent);
+                  originalIntent = commit;
+                  if (interrupt && change === 'OpenAI pull Intent pending')
+                    throw Error('SPEC_REVIEW_PULL_REFUSED');
+                  if (retryIntent && !interrupt)
+                    await assert.rejects(start(), { message: 'SPEC_JOURNAL_IN_USE' });
+                } else assert.ok(page.includes('Reviewed specification'));
                 assert.deepEqual(
                   turns,
                   resumeReviewed ? ['author', 'author', 'reviewer'] : reviewed.length === 0 ? [] : ['author'],
@@ -555,6 +566,7 @@ Then<PlanningWorld>(
             check,
             async observe(canonical) {
               assert.equal(canonical, feature);
+              if (interrupt) throw Error('SPEC_GROUNDING_CHANGED');
               if (change === 'intent edit') writeFileSync(path, intent + ' ');
               return change === 'empty graph' ? { ...grounding, matched_symbols: [] } : grounding;
             },
@@ -565,6 +577,22 @@ Then<PlanningWorld>(
       if (change === 'OpenAI decline intent')
         mkdirSync(join(directory, 'plan'), { recursive: true, mode: 0o700 });
       let before: string | undefined;
+      if (retryIntent) {
+        const pending = change === 'OpenAI pull Intent pending';
+        await assert.rejects(start(), {
+          message: pending ? 'SPEC_REVIEW_PULL_REFUSED' : 'SPEC_GROUNDING_CHANGED',
+        });
+        const commit = localStageCommit(directory, 'intent');
+        assert.equal(commit, originalIntent);
+        if (pending)
+          assert.throws(() => requireLocalAcceptance(directory, 'intent', commit), /LOCAL_STAGE_INVALID/);
+        else requireLocalAcceptance(directory, 'intent', commit);
+        assert.equal(existsSync(join(directory, '.host.json')), false);
+        assert.equal(existsSync(join(directory, 'spec-started')), false);
+        assert.deepEqual(turns, []);
+        interrupt = false;
+        reviewed.length = commits.length = checks = 0;
+      }
       if (recovery) {
         await assert.rejects(start(), { message: 'SPEC_REVIEW_PULL_REFUSED' });
         before = read('.host.json');
@@ -615,6 +643,7 @@ Then<PlanningWorld>(
         checks = 0;
       }
       if (
+        retryIntent ||
         reopen ||
         ['success', 'OpenAI success', 'OpenAI pull reviews', 'OpenAI pull recovery'].includes(change)
       ) {
@@ -648,7 +677,8 @@ Then<PlanningWorld>(
           define_handoff_v1: source.define,
           define_review_v1: json(review),
         });
-        assert.equal(checks, openai ? 5 : 4);
+        // A concurrent retry checks the workstation once before the held lease stops it.
+        assert.equal(checks, retryIntent ? 6 : openai ? 5 : 4);
         if (openai) {
           assert.equal(readLocalIntent(directory), feature);
           assert.ok(!displayed.includes('<!-- note -->'));
@@ -707,6 +737,11 @@ Then<PlanningWorld>(
       } else {
         if (errors[change]) await assert.rejects(start(), { message: errors[change] });
         else assert.equal((await start()).status, 'failed');
+        if (change === 'OpenAI decline intent') {
+          const prompts = displayed;
+          await assert.rejects(start(), { message: 'LOCAL_STAGE_INVALID' });
+          assert.equal(displayed, prompts);
+        }
         if (change === 'OpenAI decline spec') {
           // A terminal decision cannot reopen Define through the pull-request recovery path.
           const previous = read('.host.json');

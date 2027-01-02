@@ -94,6 +94,7 @@ const admittedTarget = z.strictObject({
   repository: z.string().regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/),
   destination: z.string().min(1),
 });
+export const admittedRepository = admittedTarget.shape.repository;
 const relaunch = z.strictObject({
   pass: z.number().int().min(2).max(3),
   after: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),

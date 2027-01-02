@@ -1,6 +1,7 @@
 import { unseenCharacters, type SpecPlanningConfig } from '@architect-os/contracts';
 import {
   acceptLocalStage,
+  interruptedIntentCommit,
   type LocalReview,
   localStageCommit,
   readApprovalLine,
@@ -58,8 +59,9 @@ export function localDecisions(
         return checkIntent();
       }
       const { source_sha256 } = verifyIntent(config);
-      intent = recordLocalStage(home, 'intent', intentFiles, null);
-      if (reviewPull) await reviewPull('intent', config.feature_description, intent);
+      const previous = reviewPull && interruptedIntentCommit(home, config.feature_description);
+      intent = previous ?? recordLocalStage(home, 'intent', intentFiles, null);
+      if (reviewPull) await reviewPull('intent', config.feature_description, intent, undefined, !!previous);
       else
         await decide(
           terminal,
@@ -87,7 +89,7 @@ export function localDecisions(
       if (reviewPull) {
         if (resume) {
           check();
-          await reviewPull('intent', config.feature_description, intent);
+          await reviewPull('intent', config.feature_description, intent, undefined, true);
           check();
         }
         await reviewPull('spec', page, spec);

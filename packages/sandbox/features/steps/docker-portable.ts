@@ -76,7 +76,7 @@ const daemon = {
   OSType: 'linux',
   CgroupVersion: '2',
   CgroupDriver: 'cgroupfs',
-  SecurityOptions: ['name=other', 'name=seccomp'],
+  SecurityOptions: ['name=other', 'name=seccomp,profile=builtin'],
   MemoryLimit: true,
   SwapLimit: true,
   CpuCfsQuota: true,
@@ -196,6 +196,11 @@ Then(
       { PidsLimit: false },
       { SecurityOptions: ['othername=seccomp'] },
       { SecurityOptions: ['name=seccompX'] },
+      { SecurityOptions: ['name=seccomp'] },
+      { SecurityOptions: ['name=seccomp,profile=unconfined'] },
+      { SecurityOptions: ['name=seccomp,profile=builtin,profile=unconfined'] },
+      { SecurityOptions: ['name=seccomp,profile=builtin', 'name=seccomp,profile=unconfined'] },
+      { SecurityOptions: ['name=seccomp,profile=unconfined', 'name=seccomp,profile=builtin'] },
     ]) {
       await assert.rejects(
         inspectPortableHost(image, { ...host, exec: async () => ok({ ...daemon, ...bad }) }),

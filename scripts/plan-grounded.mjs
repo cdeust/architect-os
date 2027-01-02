@@ -150,7 +150,7 @@ if (import.meta.main) {
     !process.env.INIT_CWD
   ) {
     console.error(
-      'usage: plan:grounded <session> <spec-root> <request.json> <codebase-binary> <policy.json>',
+      'usage: plan:grounded <session> <spec-root> <request.json> <codebase-binary> <policy.json> [--review-pulls [--resume-reviewed]]',
     );
     process.exitCode = 2;
   } else {

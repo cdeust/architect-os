@@ -16,6 +16,7 @@ import { basename, dirname, join } from 'node:path';
 import { mock } from 'node:test';
 import {
   acceptLocalStage,
+  interruptedIntentCommit,
   localStageCommit,
   pendingPlanCommit,
   readLocalIntent,
@@ -106,16 +107,22 @@ Then('the next local revision needs the approved Intent and the exact parent', f
   // Reject before writing any tree or advancing the tip, even if later verification would fail.
   const objects = () => gitInFixture(repository(home), ['cat-file', '--batch-all-objects', '--batch-check']);
   const before = objects();
+  assert.equal(interruptedIntentCommit(home, intent['intent.md']), first);
+  refused(() => interruptedIntentCommit(home, intent['intent.md'] + ' '));
+  refused(() => requireLocalAcceptance(home, 'intent', first));
   refused(() => recordLocalStage(home, 'spec', spec, first));
   assert.equal(objects(), before);
   refused(() => recordLocalStage(home, 'intent', intent, null));
   refused(() => localStageCommit(home, 'spec'));
   acceptLocalStage(home, 'intent', first);
+  assert.equal(interruptedIntentCommit(home, intent['intent.md']), first);
+  assert.equal(objects(), before);
   refused(() => recordLocalStage(home, 'spec', spec, null));
   refused(() => recordLocalStage(home, 'spec', spec, '0'.repeat(40)));
   refused(() => recordLocalStage(home, 'plan', plan, first));
   refused(() => recordLocalStage(home, 'spec', { 'spec.md': spec['spec.md'] }, first));
   const second = recordLocalStage(home, 'spec', spec, first);
+  refused(() => interruptedIntentCommit(home, intent['intent.md']));
   acceptLocalStage(home, 'spec', second);
 });
 
@@ -211,6 +218,11 @@ Then('the local Intent refuses an extra file, wrong name, lossy text or credenti
     { ...intent, extra: 'unexpected' },
     Object.assign(Object.create(intent), { other: 'not an own intent' }),
     { 'intent.md': object as unknown as string },
+    {
+      get 'intent.md'(): string {
+        throw Error(secretShape);
+      },
+    },
     { '../intent.md': 'other' },
     { 'intent.md': '\ud800' },
     { 'intent.md': secretShape },
@@ -218,20 +230,28 @@ Then('the local Intent refuses an extra file, wrong name, lossy text or credenti
   for (const files of invalid) {
     const home = fresh(this);
     refused(() => recordLocalStage(home, 'intent', files, null));
+    assert.equal(existsSync(repository(home)), false);
     refused(() => localStageCommit(home, 'intent'));
     assert.equal(converted, false, 'a page must be a primitive string before conversion');
   }
+  const home = session(this);
+  refused(() => recordLocalStage(home, 'intent', intent, '0'.repeat(40)));
+  assert.equal(interruptedIntentCommit(home, intent['intent.md']), undefined);
+  const commit = recordLocalStage(home, 'intent', intent, null);
+  assert.equal(interruptedIntentCommit(home, intent['intent.md']), commit);
 });
 
 Then('a shared session or a link cannot hold local revisions', function () {
   const home = session(this);
   const root = repository(home);
+  refused(() => interruptedIntentCommit(home + '\0', intent['intent.md']));
   chmodSync(home, 0o750);
   refused(() => recordLocalStage(home, 'intent', intent, null));
   assert.equal(existsSync(root), false);
   chmodSync(home, 0o700);
   const real = fresh(this);
   symlinkSync(real, root);
+  refused(() => interruptedIntentCommit(home, intent['intent.md']));
   refused(() => recordLocalStage(home, 'intent', intent, null));
   rmSync(root);
   const first = recordLocalStage(home, 'intent', intent, null);

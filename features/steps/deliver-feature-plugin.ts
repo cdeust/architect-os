@@ -57,7 +57,7 @@ interface DeliverWorkspace {
   readonly launcher: string;
   readonly symlinkLauncher: string;
   readonly worktree: string;
-  readonly runtimeRoot: string;
+  readonly runtimeRoot: string | undefined;
   readonly specRoot: string;
   readonly staging: string;
   readonly target: string;
@@ -363,9 +363,10 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
   };
 }
 
-function runDeliverBin(args: readonly string[], runtimeRoot: string): DeliverRunResult {
+function runDeliverBin(args: readonly string[], runtimeRoot: string | undefined): DeliverRunResult {
   const previous = process.env['ARCHITECT_OS_RUNTIME_ROOT'];
-  process.env['ARCHITECT_OS_RUNTIME_ROOT'] = runtimeRoot;
+  if (runtimeRoot === undefined) delete process.env['ARCHITECT_OS_RUNTIME_ROOT'];
+  else process.env['ARCHITECT_OS_RUNTIME_ROOT'] = runtimeRoot;
   let stdout = '';
   let stderr = '';
   let timestamp = 1500;
@@ -438,6 +439,10 @@ Then(
 
 Given('a stubbed Architect OS deliver workspace', function () {
   this.state['deliverWs'] = createWorkspace('default');
+});
+
+Given('a stubbed delivery workspace with a {string} runtime root', function (root: string) {
+  this.state['deliverWs'] = { ...createWorkspace(), runtimeRoot: root === 'missing' ? undefined : 'runtime' };
 });
 
 Then('the delivery adapter includes plan-grounded in its usage', function () {
@@ -1025,6 +1030,13 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
 
 When('architect-os-deliver runs {string}', function (subcommand: string) {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  if (subcommand === 'openai-delivery' || subcommand === 'openai-delivery --resume-reviewed') {
+    this.state['deliverResult'] = runOpenAICycle(
+      ws,
+      subcommand === 'openai-delivery' ? 'default' : 'resume-reviewed',
+    );
+    return;
+  }
   if (subcommand === 'admit') {
     this.state['deliverResult'] = runDeliverBin(
       [

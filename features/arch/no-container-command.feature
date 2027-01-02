@@ -93,14 +93,14 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/docker/isolation.json                         | immutable image reference for the rootless backend |
         | packages/sandbox/features/builder.feature                      | checks refusal of hard links in the private worktree with DOCKER_WORKTREE_ENTRY |
         | packages/sandbox/features/checkout-pass.feature                | names the Build panel in the journal and corrective pass examples |
-        | packages/sandbox/features/codex-client.feature                 | names the two engines whose pinned client must serve the admitted models |
+        | packages/sandbox/features/codex-client.feature                 | checks that the pinned Docker client serves each admitted model |
         | packages/sandbox/docker/portable.py                            | transfers the private volume and relays Requests over stdio |
         | packages/sandbox/features/docker-contract.feature              | exercises the confined Linux backend and its refusal cases |
         | packages/sandbox/features/docker-runtime.feature               | exercises guest inspection, relay and cleanup without starting a daemon |
         | packages/sandbox/features/docker-worktree.feature              | exercises staging and verification of guest worktree changes |
         | packages/sandbox/features/local-docker.feature                 | specifies workstation platform and policy refusals |
         | packages/sandbox/features/native-backends.feature              | tests the admitted backend and the native guest result protocol |
-        | packages/sandbox/features/native-replay-series.feature         | names the engine of each series of observations, and the other one it must not count |
+        | packages/sandbox/features/native-replay-series.feature         | checks when an operator can start or resume observations on Docker |
         | packages/sandbox/features/native-specimen-evidence.feature     | names the backend in prompt qualification examples |
         | packages/sandbox/features/pass-commit.feature                  | names the change collector used on the private copy |
         | packages/sandbox/features/step-change.feature                  | specifies which host results a corrective Build can cite |
@@ -118,7 +118,7 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/features/steps/local-docker.ts                | checks the host guard without opening a daemon |
         | packages/sandbox/features/steps/native-backends.ts             | exercises the host with a simulated container and real local relay |
         | packages/sandbox/features/steps/native-controller.ts           | checks a simulated ARM64 controller without a daemon or account |
-        | packages/sandbox/features/steps/native-replay-series.ts        | plays a series of observations on each engine with a host that starts nothing |
+        | packages/sandbox/features/steps/native-replay-series.ts        | plays Docker observations with a host that starts nothing |
         | packages/sandbox/features/steps/native-specimen-evidence.ts    | tests backend, client and prompt bindings of native replays |
         | packages/sandbox/features/steps/openai-account.ts              | tests refusal of a selected backend different from the one admitted |
         | packages/sandbox/features/steps/openai-builder.ts              | checks refused links and builder configuration |

@@ -1,11 +1,41 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { hash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { LocalReview } from '@architect-os/sandbox';
 import { ROOT, Then } from './helpers.js';
+
+Then(
+  'the grounded planning command refuses a standalone resume and shows the review options in order',
+  function () {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        'scripts/plan-grounded.mjs',
+        'session',
+        '/spec',
+        '/request.json',
+        '/codebase',
+        '/policy.json',
+        '--resume-reviewed',
+      ],
+      { cwd: ROOT, env: { ...process.env, INIT_CWD: ROOT }, encoding: 'utf8' },
+    );
+    assert.ifError(result.error);
+    assert.equal(result.status, 2, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.ok(
+      result.stderr.includes(
+        'usage: plan:grounded <session> <spec-root> <request.json> <codebase-binary> <policy.json> [--review-pulls [--resume-reviewed]]',
+      ),
+      result.stderr,
+    );
+  },
+);
 
 Then(
   'the noninteractive launcher binds the reviewed planning sources to the same review session',
@@ -172,7 +202,8 @@ Then('the delivery repository handles {string} without interactive input', async
     'second revision',
     'undeclared revision',
   ].includes(kind);
-  const recovery = revision || ['existing page', 'moved page', 'changed page', 'wrong parent'].includes(kind);
+  const existingPage = kind === 'existing page' || kind === 'refused Intent pull';
+  const recovery = revision || existingPage || ['moved page', 'changed page', 'wrong parent'].includes(kind);
   const stages = ['intent', 'spec', 'plan'];
   const target = { repository: repo.full_name, destination: 'main', operators: [user.id] };
   const page = (stage: string) =>
@@ -217,7 +248,7 @@ Then('the delivery repository handles {string} without interactive input', async
       document: current,
     };
     const file = 'reviews/' + commit + '/' + stage + '.txt';
-    if (kind === 'existing page') return { ...entry, path: 'docs/' + file, head };
+    if (existingPage) return { ...entry, path: 'docs/' + file, head };
     if (!revision) return entry;
     if (stage !== 'plan')
       return { ...entry, state: 'approved', head, relocatedFrom: original, path: 'tasks/' + file };
@@ -311,8 +342,7 @@ Then('the delivery repository handles {string} without interactive input', async
         parents: [
           {
             sha:
-              ['existing page', 'wrong parent'].includes(kind) ||
-              (kind === 'wrong predecessor' && pages.length === 3)
+              existingPage || kind === 'wrong parent' || (kind === 'wrong predecessor' && pages.length === 3)
                 ? base
                 : original,
           },
@@ -480,7 +510,8 @@ Then('the delivery repository handles {string} without interactive input', async
     if (kind === 'stale approval') return reply([{ ...approvals, commit_id: original }]);
     if (kind === 'bot') return reply([{ ...approvals, user: { ...user, type: 'Bot' } }]);
     if (kind === 'dismissed') return reply([approvals, { ...approvals, state: 'DISMISSED' }]);
-    if (kind === 'changes requested') return reply([approvals, { ...approvals, state: 'CHANGES_REQUESTED' }]);
+    if (kind === 'changes requested' || kind === 'refused Intent pull')
+      return reply([approvals, { ...approvals, state: 'CHANGES_REQUESTED' }]);
     return reply([approvals]);
   };
   const flow = async () => {
@@ -518,7 +549,14 @@ Then('the delivery repository handles {string} without interactive input', async
             ? 'not the original'
             : initial
           : undefined;
-      await review(stage, kind === 'credential in page' ? credential : page(stage), commit, originalPage);
+      const requireExisting = stage === 'intent' && (existingPage || kind === 'missing Intent pull');
+      await review(
+        stage,
+        kind === 'credential in page' ? credential : page(stage),
+        commit,
+        originalPage,
+        requireExisting,
+      );
       assert.ok(pages[index]!.includes(commit));
       assert.ok(pages[index]!.includes('Page ' + stage + '\\u{202e}'));
       assert.equal(announced[index], 'https://github.com/owner/code/pull/' + (index + 1));
@@ -561,6 +599,12 @@ Then('the delivery repository handles {string} without interactive input', async
     assert.ok(pages[2]!.includes('draft pull request only'));
   } else {
     await assert.rejects(flow(), { message: 'SPEC_REVIEW_PULL_REFUSED' });
+    if (kind === 'missing Intent pull' || kind === 'refused Intent pull') {
+      assert.equal(publications, 0);
+      assert.equal(reads, kind === 'missing Intent pull' ? 0 : 1);
+      assert.equal(pages.length, reads);
+      assert.deepEqual(announced, []);
+    }
     const stopped = new Map([
       ['old run green', { conclusion: 'failure', run: 25, reads: 1 }],
       ['gate cancelled', { conclusion: 'cancelled', run: 25, reads: 1 }],

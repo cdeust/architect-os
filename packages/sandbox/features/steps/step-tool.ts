@@ -1750,7 +1750,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       limits(2);
       const nativeHost = stepDependencies(proc);
       try {
-        assert.equal(nativeHost.dockerTarget!(), false);
+        assert.equal(nativeHost.dockerTarget!(), undefined);
         const refuses = () => assert.throws(() => nativeHost.admit(nativeSubject), stale);
         // An obsolete host setting stops admission before opening the private chain of decisions.
         const chain = engine + '-qualifications';
@@ -1807,14 +1807,14 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         );
         assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
         assert.doesNotThrow(() => assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256));
-        assert.equal(nativeHost.dockerTarget!(), true);
+        assert.equal(nativeHost.dockerTarget!(), 'cdeust/architect-os');
         const otherHost = stepDependencies(proc);
         const repository = native.payload.target.repository;
         try {
           native.payload.target.repository = 'other/architect-os';
           write();
           assert.equal(otherHost.admit(nativeSubject), native.approved_sha256);
-          assert.equal(otherHost.dockerTarget!(), false);
+          assert.equal(otherHost.dockerTarget!(), 'other/architect-os');
         } finally {
           native.payload.target.repository = repository;
           write();
@@ -1837,7 +1837,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
             .digest('hex');
           writeFileSync(receipt, JSON.stringify(proof), { mode: 0o600 });
           assert.equal(reviewerOnly.admit(mixedSubject), proof.approved_sha256);
-          assert.equal(reviewerOnly.dockerTarget!(), false);
+          assert.equal(reviewerOnly.dockerTarget!(), undefined);
         } finally {
           write();
           reviewerOnly.dispose!();
@@ -1897,7 +1897,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         Object.assign(proof, { native_client_sha256: direct.client.sha256 });
       write();
       assert.equal(api.admit(nativeSubject), native.approved_sha256);
-      assert.equal(api.dockerTarget!(), false);
+      assert.equal(api.dockerTarget!(), undefined);
       assert.equal(await api.reviewNativeReady!(input.config), true);
       assert.throws(() => api.builder.build({ ...input, worktree: home }), wrongBackend);
       assert.throws(() => api.reviewNative!({ ...review, worktree: home }), wrongBackend);
@@ -1927,7 +1927,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     writeFileSync(receipt, JSON.stringify(witness), { mode: 0o600 });
     const original = new Set(readdirSync(tmpdir()));
     assert.equal(deps.admit(subject), witness.approved_sha256);
-    assert.equal(deps.dockerTarget!(), false);
+    assert.equal(deps.dockerTarget!(), undefined);
     let frozen: string | undefined;
     try {
       await assert.rejects(request, (error: NodeJS.ErrnoException) => {
@@ -2427,7 +2427,7 @@ Given('the checkout uses a scripted Docker Build', function () {
   const config = JSON.parse(readFileSync(path, 'utf8'));
   config.build = { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds: 90 };
   writeFileSync(path, JSON.stringify(config));
-  s.fixtureDocker = () => true;
+  s.fixtureDocker = () => 'cdeust/architect-os';
   s.fixtureBuilder = subscriptionBuild();
 });
 

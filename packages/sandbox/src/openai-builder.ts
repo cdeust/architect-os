@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { relative, sep } from 'node:path';
 import { z } from 'zod';
 import type { Builder, BuildRequest, BuildOutcome, ResponsesIdentity } from './builder.js';
-import { frames } from './frames.js';
+import { sizedFrames } from './frames.js';
 import { measureSession, type SessionMeasure } from './measure.js';
 import {
   withDockerContainer,
@@ -72,6 +72,13 @@ export type OpenAIReviewOutcome = {
 type NativeRequest = BuildRequest | OpenAIReviewRequest;
 type Role = 'build' | 'review';
 
+/** portable.py counts the LF in app-server.py's WIRE_LIMIT. Its request envelopes contain
+ * base64, a capability and optional turn state. ResponsesProxy meters the decoded bodies. */
+export function dockerFrameLimit(portable: boolean, budgetBytes: number) {
+  const wireBytes = 64 * 1024 * 1024;
+  return portable ? wireBytes - 1 : Math.min(wireBytes, budgetBytes);
+}
+
 async function nativeTurn(
   container: DockerContainer,
   proxy: ResponsesProxy,
@@ -81,7 +88,7 @@ async function nativeTurn(
   budgetBytes: number,
 ) {
   const review = role === 'review';
-  const wireLimit = Math.min(64 * 1024 * 1024, budgetBytes);
+  const wireLimit = dockerFrameLimit(Boolean(container.baseSha256), budgetBytes);
   const child = container.pipes();
   const exit = once(child, 'close').then(([code]) => code);
   void exit.catch(() => {});
@@ -106,7 +113,7 @@ async function nativeTurn(
       ...(container.baseSha256 && { baseSha256: container.baseSha256 }),
     });
     let guest: NativeGuest | undefined;
-    for await (const frame of frames(child.stdout, wireLimit)) {
+    for await (const { value: frame, bytes } of sizedFrames(child.stdout, wireLimit)) {
       if (guest) throw Error('OPENAI_EXTRA_FRAME');
       if (container.baseSha256 && frame?.kind === 'request') {
         const request = requestFrame.safeParse(frame);
@@ -128,6 +135,7 @@ async function nativeTurn(
         await send({ kind: 'end' });
         continue;
       }
+      if (bytes > budgetBytes) throw Error('OPENAI_FRAME_LIMIT');
       const parsed = (review ? reviewResultSchema : resultSchema).safeParse(frame);
       if (!parsed.success || parsed.data.guest.uid !== container.uid) throw Error('OPENAI_RESULT_INVALID');
       guest = parsed.data.guest;

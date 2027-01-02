@@ -121,7 +121,8 @@ import { portableAssets, imageFiles } from '../../src/docker-portable.js';
 import { macImage } from '../../src/local-docker.js';
 import { withDockerContainer, type DockerHost } from '../../src/docker-runtime.js';
 import type { PortableLaunch } from '../../src/docker-contract.js';
-import { OpenAIBuilder, OpenAIReviewer } from '../../src/openai-builder.js';
+import { dockerFrameLimit, OpenAIBuilder, OpenAIReviewer } from '../../src/openai-builder.js';
+import type { ResponseFailure, ResponseReceipt } from '../../src/responses-proxy.js';
 import { portableInspect, imageId } from './docker-contract.js';
 import { simulatedRun } from './docker-portable.js';
 import { buildOpenAIStep, nativeHostPolicy } from '../../src/openai-step.js';
@@ -640,6 +641,14 @@ Then(
   },
 );
 
+Then('Docker bounds portable lines including LF and keeps the separate Linux frame limit', function () {
+  const wireBytes = 64 * 1024 * 1024;
+  assert.equal(dockerFrameLimit(true, 4096), wireBytes - 1);
+  assert.equal(dockerFrameLimit(true, wireBytes + 1), wireBytes - 1);
+  assert.equal(dockerFrameLimit(false, 4096), 4096);
+  assert.equal(dockerFrameLimit(false, wireBytes + 1), wireBytes);
+});
+
 Then(
   'the Mac ARM64 guest and the host proxy handle {string} without any Mac mount',
   async function (kind: string) {
@@ -657,6 +666,29 @@ Then(
     const base = digest(JSON.stringify([['sample', 'file', digest('old'), false]]));
     const review = kind === 'review';
     const model = codexModels[0];
+    const response = { object: 'response', id: 'resp_review', model };
+    const events = [
+      ...(review ? [{ type: 'response.created', response: { ...response, status: 'in_progress' } }] : []),
+      {
+        type: 'response.completed',
+        response: {
+          ...(review ? response : { model }),
+          status: 'completed',
+          usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
+        },
+      },
+    ];
+    const answer = Buffer.from(events.map((e) => 'data: ' + JSON.stringify(e) + '\n\n').join(''));
+    // Both successful roles use the exact combined body budget. The base64 alone is larger.
+    const budgetBytes = 4096;
+    const requestBytes =
+      kind === 'request over budget'
+        ? budgetBytes + 1
+        : budgetBytes - answer.length + Number(kind === 'total over budget');
+    const body = Buffer.alloc(requestBytes, ' ');
+    body.write(JSON.stringify({ model, stream: true, store: false, input: ['é'] }));
+    assert(body.toString('base64').length > budgetBytes);
+    const recorded: [ResponseReceipt['terminal'], ResponseFailure['stage'] | undefined][] = [];
     const replies: string[] = [];
     const permissions: AbortSignal[] = [];
     const id = 'a'.repeat(64),
@@ -807,9 +839,7 @@ Then(
               ...(review && { state: 'review-turn' }),
               ...(kind === 'extra relay target' && { url: 'https://example.invalid' }),
               token: kind === 'wrong token' ? 'bad' : value.token,
-              body: Buffer.from(JSON.stringify({ model, stream: true, store: false, input: [] })).toString(
-                'base64',
-              ),
+              body: body.toString('base64'),
             });
           } else if (value.kind === 'end') {
             replies.push(value.kind);
@@ -825,7 +855,7 @@ Then(
                 },
               ],
             };
-            send({
+            const result = JSON.stringify({
               kind: 'result',
               guest: {
                 uid: 10001,
@@ -836,6 +866,8 @@ Then(
                 ...(review ? { threadId: 'thread' } : { delta }),
               },
             });
+            // Count the original line, including JSON whitespace that parsing discards.
+            stdout.write(result.padEnd(budgetBytes + Number(kind === 'result over budget')) + '\n');
             close();
           } else {
             replies.push(value.kind);
@@ -858,44 +890,23 @@ Then(
     };
     const settings = {
       docker: assets,
-      budget: { requests: 1, bytes: 4096, tokens: 7 },
+      budget: { requests: 1, bytes: budgetBytes, tokens: 7 },
       access: async (signal: AbortSignal) => {
         permissions.push(signal);
         requests++;
         return 'account-secret';
       },
-      record: () => {},
+      record: (receipt: ResponseReceipt, failure?: ResponseFailure) => {
+        recorded.push([receipt.terminal, failure?.stage]);
+      },
       upstream: async (_url: string, call: ModelRequest) => {
+        assert.deepEqual(call.body, new Uint8Array(body));
         assert.equal(Object.hasOwn(call.headers, 'x-codex-turn-state'), review);
         assert.equal(call.headers['x-codex-turn-state'], review ? 'review-turn' : undefined);
-        if (review) {
-          // A subscription turn can arrive without a Content-Type. It must still be verified before forwarding.
-          const response = { object: 'response', id: 'resp_review', model };
-          const events = [
-            { type: 'response.created', response: { ...response, status: 'in_progress' } },
-            {
-              type: 'response.completed',
-              response: {
-                ...response,
-                status: 'completed',
-                usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
-              },
-            },
-          ];
-          return new Response(Buffer.from(events.map((e) => 'data: ' + JSON.stringify(e) + '\n\n').join('')));
-        }
+        // A subscription review can arrive without a Content-Type. Verify it before forwarding.
         return new Response(
-          'data: ' +
-            JSON.stringify({
-              type: 'response.completed',
-              response: {
-                model,
-                status: 'completed',
-                usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
-              },
-            }) +
-            '\n\n',
-          { headers: { 'content-type': 'text/event-stream' } },
+          answer,
+          review ? undefined : { headers: { 'content-type': 'text/event-stream' } },
         );
       },
     };
@@ -918,9 +929,22 @@ Then(
       assert.deepEqual(replies, ['head', 'chunk', 'end']);
       assert.equal(permissions[0]?.aborted, true);
       assert(result.measure.completed);
+      assert.deepEqual(recorded, [['completed', undefined]]);
       assert.deepEqual(started, ['seed', kind]);
       assert(result.provider === 'openai');
       assert.equal(result.client.sha256, portable.policy.clientSha256);
+    } else if (kind === 'request over budget') {
+      await assert.rejects(turn, { message: 'RESPONSES_BUDGET' });
+      assert.deepEqual(recorded, []);
+      assert.deepEqual(replies, []);
+    } else if (kind === 'total over budget') {
+      const result = await turn;
+      assert(result.stopped && !result.measure.completed);
+      assert.deepEqual(recorded, [['interrupted', 'bytes']]);
+      assert.deepEqual(replies, ['head']);
+    } else if (kind === 'result over budget') {
+      await assert.rejects(turn, { message: 'OPENAI_FRAME_LIMIT' });
+      assert.deepEqual(recorded, [['completed', undefined]]);
     } else if (kind === 'null frame' || kind === 'extra relay target') {
       await assert.rejects(turn, { message: 'OPENAI_RESULT_INVALID' });
     } else if (kind === 'missing Lima socket') {
@@ -929,7 +953,16 @@ Then(
     } else await assert.rejects(turn);
     assert.equal(
       requests,
-      ['build', 'review', 'failed after exit', 'reserved case alias'].includes(kind) ? 1 : 0,
+      [
+        'build',
+        'review',
+        'failed after exit',
+        'reserved case alias',
+        'total over budget',
+        'result over budget',
+      ].includes(kind)
+        ? 1
+        : 0,
     );
     assert(!launch);
     assert.equal(volumes.size, 0);
