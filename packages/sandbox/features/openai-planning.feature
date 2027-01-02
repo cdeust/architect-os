@@ -13,6 +13,23 @@ Feature: Only the host's private OpenAI planning policy can select subscription 
   Scenario: A native planning turn uses the registered host account and the bounded private policy
     Then the OpenAI planning host uses the admitted account and a private usage journal
 
+  Scenario Outline: The local planning prompt cannot silently lose its acceptance rules
+    Then the subscription planner refuses a prompt copy with "<damage>"
+
+    Examples:
+      | damage                   |
+      | no base                  |
+      | blank base               |
+      | no supplement            |
+      | invalid UTF-8            |
+      | malformed JSON           |
+      | missing heading          |
+      | missing API rule         |
+      | missing publication rule |
+      | blank rule               |
+      | non-text rule            |
+      | unknown field            |
+
   Scenario Outline: Unavailable subscription planning routes are refused before any inference
     Then the OpenAI planning host refuses "<case>" without inference
 

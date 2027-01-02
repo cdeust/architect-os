@@ -10,12 +10,21 @@ import { privateStateDirectory } from './state-journal.js';
 import { responsesText } from './responses-text.js';
 import { usageJournal } from './tool.js';
 
-const planningChecks = `
-## Executable acceptance
+const promptText = z.string().trim().min(1);
+const planningChecksSchema = z.strictObject({
+  heading: promptText,
+  apiResults: promptText,
+  beforePublication: promptText,
+});
 
-- For both drafting and independent review, check what each API returns. Distinguish the bytes stored in fixtures from the decoded value returned by a JSON reader. Test identical input bytes and deep equality of the returned value separately. Do not invent a return type when the evidence is missing.
-- Every Build acceptance criterion must be verifiable from the checkout, the patch and local checks before publication. For a draft-only delivery, require local evidence that the draft-only path and human approval requirements remain intact. Reserve observation of the actual pull request, its head and draft state for the host after publication. Never ask an offline reviewer to certify a future event.
-`;
+/** Both parts belong to the trusted launcher. Claude and hosted planning use the base prompt alone. */
+export function planningInstructions(launcher: string): string {
+  const decoder = new TextDecoder(undefined, { fatal: true });
+  const read = (file: string) => decoder.decode(readFileSync(join(launcher, file)));
+  const base = promptText.parse(read('prompts/spec.md'));
+  const checks = planningChecksSchema.parse(JSON.parse(read('prompts/spec-openai.json')));
+  return `${base}\n\n## ${checks.heading}\n\n- ${checks.apiResults}\n- ${checks.beforePublication}\n`;
+}
 
 const policySchema = z.strictObject({
   models: z
@@ -95,17 +104,14 @@ function subscriptionTextSession(
       const session = open(host, model, dir);
       try {
         const journal = usageJournal(tool, runtime);
-        const instructions = readFileSync(
-          join(
-            dirname(findPackageJSON(import.meta.url)!),
-            tool === 'spec.json' ? 'prompts/spec.md' : 'prompts/ci-openai.md',
-          ),
-          'utf8',
-        );
+        const launcher = dirname(findPackageJSON(import.meta.url)!);
         return await call(
           {
             model,
-            instructions: purpose === 'planning' ? instructions + planningChecks : instructions,
+            instructions:
+              tool === 'spec.json'
+                ? planningInstructions(launcher)
+                : readFileSync(join(launcher, 'prompts/ci-openai.md'), 'utf8'),
             // The subscription service can omit Content-Type. Verify the complete event stream
             // before reading text. Other callers keep their declared-type policy.
             ...(purpose === 'planning' && { streamType: 'verify-events' as const }),

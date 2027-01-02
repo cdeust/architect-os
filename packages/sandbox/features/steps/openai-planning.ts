@@ -1,12 +1,70 @@
 import assert from 'node:assert/strict';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Then } from '@cucumber/cucumber';
-import { subscriptionPlanningSession, subscriptionReviewSession } from '../../src/openai-planning.js';
+import { ZodError } from 'zod';
+import {
+  planningInstructions,
+  subscriptionPlanningSession,
+  subscriptionReviewSession,
+} from '../../src/openai-planning.js';
 import { usageJournal } from '../../src/tool.js';
 import { responsesText } from '../../src/responses-text.js';
 import { storedAccount } from '../../src/openai-keychain.js';
+import { PKG } from './helpers.js';
+
+const promptFile = (name: string) => readFileSync(join(PKG, 'prompts', name), 'utf8');
+
+Then('the subscription planner refuses a prompt copy with {string}', (damage: string) => {
+  const root = mkdtempSync(join(tmpdir(), 'aos-prompt-'));
+  try {
+    const dir = join(root, 'prompts');
+    mkdirSync(dir);
+    if (damage !== 'no base')
+      writeFileSync(join(dir, 'spec.md'), damage === 'blank base' ? '   ' : promptFile('spec.md'));
+    const checks = JSON.parse(promptFile('spec-openai.json'));
+    switch (damage) {
+      case 'missing heading':
+        delete checks.heading;
+        break;
+      case 'missing API rule':
+        delete checks.apiResults;
+        break;
+      case 'missing publication rule':
+        delete checks.beforePublication;
+        break;
+      case 'blank rule':
+        checks.apiResults = '   ';
+        break;
+      case 'non-text rule':
+        checks.beforePublication = false;
+        break;
+      case 'unknown field':
+        checks.extra = 'another rule';
+        break;
+    }
+    const bytes = Buffer.from(damage === 'malformed JSON' ? '{' : JSON.stringify(checks));
+    if (damage === 'invalid UTF-8') bytes[bytes.indexOf(checks.heading)] = 0xff;
+    if (damage !== 'no supplement') writeFileSync(join(dir, 'spec-openai.json'), bytes);
+    const load = () => planningInstructions(root);
+    if (damage === 'no base' || damage === 'no supplement') assert.throws(load, { code: 'ENOENT' });
+    else if (damage === 'invalid UTF-8') assert.throws(load, { code: 'ERR_ENCODING_INVALID_ENCODED_DATA' });
+    else if (damage === 'malformed JSON') assert.throws(load, SyntaxError);
+    else assert.throws(load, ZodError);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
 
 function fixture(kind: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'aos-openai-planning-')));
@@ -85,9 +143,20 @@ function fixture(kind: string) {
                 review ? '# Native independent PR review' : '# Spec planning session',
               ),
             );
+            const checks = JSON.parse(promptFile('spec-openai.json'));
+            const instructions = review
+              ? promptFile('ci-openai.md')
+              : [
+                  promptFile('spec.md'),
+                  '## ' + checks.heading,
+                  '',
+                  '- ' + checks.apiResults,
+                  '- ' + checks.beforePublication,
+                  '',
+                ].join('\n');
             assert.deepEqual(body, {
               model,
-              instructions: body.instructions,
+              instructions,
               input: [{ role: 'user', content: [{ type: 'input_text', text: 'Spec request' }] }],
               store: false,
               stream: true,

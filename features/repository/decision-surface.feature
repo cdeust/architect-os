@@ -381,6 +381,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | package.json                                          | another  |
       | .github/workflows/loop-stage.yml                      | another  |
       | packages/sandbox/change-check.mjs                     | another  |
+      | packages/sandbox/prompts/spec-openai.json             | another  |
       | packages/sandbox/src/change-check.ts                  | another  |
       | packages/sandbox/src/pass-end.ts                      | another  |
       | packages/sandbox/src/step-tool.ts                     | another  |

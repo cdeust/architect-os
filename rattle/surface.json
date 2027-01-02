@@ -66,6 +66,7 @@
   "packages/sandbox/profiles/checker.json",
   "packages/sandbox/prompts/ci-openai.md",
   "packages/sandbox/prompts/fresh-inputs.schema.json",
+  "packages/sandbox/prompts/spec-openai.json",
   "packages/sandbox/prompts/spec.md",
   "packages/sandbox/require-run.mjs",
   "packages/sandbox/review.json",
