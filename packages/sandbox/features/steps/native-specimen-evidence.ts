@@ -473,6 +473,7 @@ Then('a native specimen binds every host and guest asset to the subscription cli
       'src/docker-context.ts',
       'src/step-change.ts',
       'src/change-check.ts',
+      'scenario-suites.json',
       'src/committed-tree.ts',
       'src/tree-fingerprint.ts',
       'src/git-closed.ts',

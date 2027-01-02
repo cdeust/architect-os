@@ -38,7 +38,7 @@ ARCHITECT_OS_RUNTIME_ROOT="$(cd "$HOME/.architect-os-runtime" && pwd -P)" \
 ## Choose your path
 
 - **Claude Code:** [install the plugin](docs/install-claude-code.md), ask for a feature in plain words, and approve its Plan in your terminal.
-- **Codex:** [install the companion](docs/install-codex.md) and prepare an Intent with it. [Local OpenAI delivery](docs/grounded-delivery.md#openai-subscription) uses a prebuilt Linux ARM64 image on a Mac with Apple silicon or rootless Docker on Linux x64. The operator approves the Intent, Spec, Plan and Build commits separately. Live qualification is pending. Claude continues to use SRT.
+- **Codex:** [install the companion](docs/install-codex.md) and prepare an Intent with it. [Local OpenAI delivery](docs/grounded-delivery.md#openai-subscription) uses a prebuilt Linux ARM64 image on a Mac with Apple silicon or rootless Docker on Linux x64. The operator reviews the Intent, Spec and Plan in separate GitHub pull requests. After Build and independent Review pass, the host checks the evidence and opens the draft pull request for the fourth review. The [Mac run](docs/design/journal/525.md) used a locally built image. Each installation needs its own qualification. Claude continues to use SRT.
 - **GitHub:** the path of the run above. For now, only the owner of this repository can start it: [how each stage goes](docs/loop-in-detail.md#from-an-intent-to-a-spec-pull-request-on-github).
 
 Two of its parts also work alone: [Codebase](https://github.com/cdeust/ai-architect-mcp-codebase) reads the code before the Spec is written, and [Spec](https://github.com/cdeust/ai-architect-mcp-spec) writes and checks the Spec and the Plan.

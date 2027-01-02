@@ -1796,8 +1796,8 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
 
   Rule: Admissions
 
-    Scenario: A local publication needs a local OpenAI Build and an independent local OpenAI review
-      Then every incomplete or mixed set of sealed OpenAI proofs stays off the workstation route
+    Scenario: Only the sealed Build selects the OpenAI delivery requirements
+      Then the admission needs one Build and a reviewer alone cannot select OpenAI delivery
 
     Scenario Outline: The host selects local publication from the sealed OpenAI proofs
       Given a delivery admissions authority of the file adapter

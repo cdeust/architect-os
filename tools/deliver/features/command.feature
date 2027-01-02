@@ -65,6 +65,16 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And every new pull request the delivery command asked for is asked as no draft
       And the delivery command asked for a pull request from "deliver/step" to "main" titled "Deliver the step step", with the body of the record
 
+    Scenario: a Claude Build with an OpenAI correctness review delivers through the ordinary Gate and CI
+      Given the delivery command has a sealed Claude Build with an OpenAI correctness review
+      When I run the delivery command with "step"
+      Then the delivery command exited 0
+      And the log of the delivery command holds, in order, the intents "push sentinel/gate-1a-step, push deliver/step, pull request deliver/step, delete sentinel/gate-1a-step"
+      And the remote of the delivery command holds "deliver/step" at the commit "h1"
+      And the remote of the delivery command holds "main" at the commit "p0"
+      And the scripted forge of the delivery command was asked for 1 new pull request
+      And every new pull request the delivery command asked for is asked as no draft
+
     Scenario: the OpenAI delivery command reads the private Build proof of this revision
       Given the delivery command has local OpenAI proofs for both roles and the committed record
       And the scripted forge of the delivery command expects a local draft

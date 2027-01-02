@@ -1,0 +1,12 @@
+[
+  {
+    "triggers": ["features/steps/launcher-checkout.ts", "features/repository/launcher-checkout.feature"],
+    "suites": [
+      "features/repository/launcher-checkout.feature",
+      "packages/sandbox/features/authority-floor.feature",
+      "packages/sandbox/features/step-admission.feature",
+      "packages/sandbox/features/step-admission-next.feature",
+      "packages/sandbox/features/step-admission-issuer.feature"
+    ]
+  }
+]

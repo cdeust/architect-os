@@ -161,6 +161,8 @@ Then('the delivery repository handles {string} without interactive input', async
   const revision = [
     'revised plan',
     'resumed revision',
+    'destination advanced',
+    'destination moved',
     'approved plan',
     'missing proposal',
     'old plan approval',
@@ -221,7 +223,7 @@ Then('the delivery repository handles {string} without interactive input', async
       return { ...entry, state: 'approved', head, relocatedFrom: original, path: 'tasks/' + file };
     if (kind === 'missing proposal') return;
     const document = hash('sha256', initialText);
-    if (kind === 'resumed revision' || kind === 'second revision')
+    if (['resumed revision', 'destination advanced', 'destination moved', 'second revision'].includes(kind))
       return {
         ...entry,
         path: 'docs/' + file,
@@ -238,6 +240,9 @@ Then('the delivery repository handles {string} without interactive input', async
   let pull: Record<string, unknown> = {};
   const pages: string[] = [];
   const announced: string[] = [];
+  const diagnostics: string[] = [];
+  const pendingGate = kind === 'gate absent' || kind === 'gate still running';
+  const pendingOwner = ['three approvals', 'moved page', 'approval after green'].includes(kind);
   const history: {
     state: string;
     commit: string;
@@ -271,11 +276,17 @@ Then('the delivery repository handles {string} without interactive input', async
         ...(kind === 'transferred name' && { id: 43 }),
       });
     }
-    if (path === '/git/ref/heads/main')
+    if (path === '/git/ref/heads/main') {
+      // Only the delivery destination moves. Both private refs and the saved review remain intact.
+      const advanced =
+        kind === 'destination advanced' ||
+        (kind === 'destination moved' && pages.length === 3 && gateReads >= 2) ||
+        (kind === 'between stages' && history.some((event) => event.state === 'approved'));
       return reply({
         ref: kind === 'wrong ref' ? 'refs/heads/other' : 'refs/heads/main',
-        object: { type: 'commit', sha: base },
+        object: { type: 'commit', sha: advanced ? '9'.repeat(40) : base },
       });
+    }
     if (path === '/git/commits/' + base) return reply({ sha: base, tree: { sha: original } });
     if (path === '/git/commits/' + original)
       return reply({ sha: original, tree: { sha: oldTree }, parents: [{ sha: base }] });
@@ -365,8 +376,13 @@ Then('the delivery repository handles {string} without interactive input', async
       '/actions/workflows/gate.yml/runs?event=pull_request&head_sha=' + head + '&per_page=100&page=1'
     ) {
       gateReads++;
+      if (kind === 'gate absent' && gateReads === 1) return reply({ total_count: 0, workflow_runs: [] });
+      const running = kind === 'gate still running' && gateReads === 1;
+      const replaced =
+        (kind === 'red on recheck' && gateReads === 2) || (kind === 'red after green' && gateReads === 3);
       const run = {
-        id: 25,
+        id: replaced ? 26 : 25,
+        html_url: 'https://other.invalid/private',
         name: 'gate',
         path: kind === 'other workflow' ? '.github/workflows/other.yml' : '.github/workflows/gate.yml',
         run_attempt: kind === 'changed attempt' && gateReads > 1 ? 3 : 2,
@@ -375,8 +391,8 @@ Then('the delivery repository handles {string} without interactive input', async
         event: 'pull_request',
         repository: repo,
         head_repository: repo,
-        status: kind === 'gate still running' && gateReads === 1 ? 'in_progress' : 'completed',
-        conclusion: kind === 'old run green' ? 'failure' : 'success',
+        status: running ? 'in_progress' : 'completed',
+        conclusion: running ? null : 'success',
         pull_requests: [
           {
             number: kind === 'other pull' ? 100 : pages.length,
@@ -385,6 +401,9 @@ Then('the delivery repository handles {string} without interactive input', async
           },
         ],
       };
+      if (kind === 'old run green' || replaced) run.conclusion = 'failure';
+      if (kind === 'gate cancelled') run.conclusion = 'cancelled';
+      if (kind === 'unknown conclusion') run.conclusion = 'private upstream text\nhttps://other.invalid';
       const runs = kind === 'old run green' ? [{ ...run, id: 24, conclusion: 'success' }, run] : [run];
       return reply({ total_count: runs.length, workflow_runs: runs });
     }
@@ -449,6 +468,7 @@ Then('the delivery repository handles {string} without interactive input', async
     if (kind === 'approval on page two' && reads === 1)
       return reply(Array(30).fill({ ...approvals, state: 'COMMENTED' }));
     if (kind === 'three approvals' && reads === 1) return reply([]);
+    if (kind === 'red after green') return reply([]);
     if (kind === 'approval after green' && announced.length < pages.length) return reply([]);
     if (kind === 'moved page' && reads === 1) return reply([{ ...approvals, commit_id: original }]);
     if (kind === 'old plan approval' && pages.length === 3)
@@ -475,6 +495,7 @@ Then('the delivery repository handles {string} without interactive input', async
         prior,
         resumeReviewed: revision,
         record: (entry: (typeof history)[number]) => history.push(entry),
+        diagnose: (message: string) => diagnostics.push(message),
         announce: (url: string) => {
           assert.ok(gateReads >= 2);
           assert.ok(gateJobs >= pages.length);
@@ -484,12 +505,9 @@ Then('the delivery repository handles {string} without interactive input', async
       send,
       async () => {
         waits++;
-        if (kind === 'gate still running') assert.equal(announced.length, pages.length - 1);
-        if (
-          !['three approvals', 'gate still running', 'moved page', 'approval after green'].includes(kind) ||
-          waits > 3
-        )
-          throw Error('end of fixture');
+        if (kind === 'red after green' && waits === 1) return;
+        if (pendingGate) assert.equal(announced.length, pages.length - 1);
+        if ((!pendingGate && !pendingOwner) || waits > 3) throw Error('end of fixture');
       },
     );
     for (const [index, stage] of (kind === 'unexpected order' ? ['plan'] : stages).entries()) {
@@ -512,6 +530,7 @@ Then('the delivery repository handles {string} without interactive input', async
       'three approvals',
       'approval on page two',
       'private repository',
+      'gate absent',
       'gate still running',
       'moved page',
       'existing page',
@@ -522,6 +541,7 @@ Then('the delivery repository handles {string} without interactive input', async
     ].includes(kind)
   ) {
     await flow();
+    assert.deepEqual(diagnostics, []);
     assert.deepEqual(
       history.map((entry) => entry.state),
       revision
@@ -534,23 +554,40 @@ Then('the delivery repository handles {string} without interactive input', async
         document: hash('sha256', initialText),
       });
     if (kind === 'script in prose') for (const text of pages) assert.match(text, /Quote change-check\.mjs/);
-    assert.equal(
-      waits,
-      ['three approvals', 'gate still running', 'moved page', 'approval after green'].includes(kind) ? 3 : 0,
-    );
-    assert.equal(gateJobs, ['three approvals', 'moved page', 'approval after green'].includes(kind) ? 6 : 3);
+    assert.equal(waits, pendingGate || pendingOwner ? 3 : 0);
+    assert.equal(gateJobs, pendingOwner ? 6 : 3);
     for (const entry of history.filter((x) => x.state === 'approved'))
       assert.deepEqual(entry.gate, { run: 25, attempt: 2 });
     assert.ok(pages[2]!.includes('draft pull request only'));
   } else {
     await assert.rejects(flow(), { message: 'SPEC_REVIEW_PULL_REFUSED' });
+    const stopped = new Map([
+      ['old run green', { conclusion: 'failure', run: 25, reads: 1 }],
+      ['gate cancelled', { conclusion: 'cancelled', run: 25, reads: 1 }],
+      ['unknown conclusion', { conclusion: 'unknown', run: 25, reads: 1 }],
+      ['red on recheck', { conclusion: 'failure', run: 26, reads: 2 }],
+      ['red after green', { conclusion: 'failure', run: 26, reads: 3 }],
+    ]).get(kind);
+    if (stopped) {
+      const afterNotice = kind === 'red after green';
+      assert.deepEqual(diagnostics, [
+        `Review of PR #1 stopped. Gate result ${stopped.conclusion}. https://github.com/owner/code/actions/runs/${stopped.run}`,
+      ]);
+      assert.deepEqual(announced, afterNotice ? ['https://github.com/owner/code/pull/1'] : []);
+      assert.deepEqual(
+        history.map((entry) => entry.state),
+        ['proposed'],
+      );
+      assert.equal(waits, afterNotice ? 1 : 0);
+      assert.equal(gateReads, stopped.reads);
+      assert.equal(gateJobs, stopped.reads > 1 ? 1 : 0);
+    }
     if (['truncated tree', 'extra file', 'wrong document', 'missing file'].includes(kind)) {
       assert.equal(pages.length, 1);
       assert.equal(publications, 0);
     }
     if (
       [
-        'old run green',
         'failed Linux',
         'skipped macOS',
         'missing macOS',
@@ -563,7 +600,21 @@ Then('the delivery repository handles {string} without interactive input', async
       ].includes(kind)
     )
       assert.deepEqual(announced, []);
-    if (revision) {
+    if (['destination advanced', 'destination moved', 'between stages'].includes(kind)) {
+      assert.deepEqual(diagnostics, [
+        'SPEC_REVIEW_TARGET_CHANGED — revalidate the delivery inputs on the current destination before Build.',
+      ]);
+      const before = kind === 'destination advanced';
+      const between = kind === 'between stages';
+      assert.equal(pages.length, before ? 0 : between ? 1 : 3);
+      assert.equal(announced.length, pages.length);
+      assert.equal(waits, 0);
+      if (!between) assert.equal(publications, 0);
+      assert.deepEqual(
+        history.map((entry) => entry.state),
+        before ? [] : between ? ['proposed', 'approved'] : ['approved', 'approved', 'proposed'],
+      );
+    } else if (revision) {
       assert.deepEqual(
         history.map((entry) => entry.state),
         ['approved', 'approved'],
@@ -595,6 +646,7 @@ Then('the delivery repository handles {string} without interactive input', async
     )
       assert.deepEqual(pages, []);
     if (['comment', 'undeclared reviewer'].includes(kind)) assert.equal(waits, 1);
+    if (['base changed', 'head changed'].includes(kind)) assert.deepEqual(diagnostics, []);
   }
   assert.doesNotMatch(JSON.stringify(history), /Page |test-host-only|private upstream/);
 });

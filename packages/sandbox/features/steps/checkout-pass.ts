@@ -118,6 +118,51 @@ Then(
   },
 );
 
+Then(
+  'the host uses the same scenario rules for the Build instructions and the completed change',
+  async function () {
+    const { state, builder, run } = checkoutPass(this, 'checkout');
+    const trigger = 'features/steps/other.ts';
+    const suites = ['features/other.feature'];
+    writeFileSync(join(state.folder, 'step.json'), JSON.stringify({ build, checks, reviews: [] }));
+    writeFileSync(join(state.folder, 'brief.md'), brief.replace(feature, trigger));
+    state.replaced.set('scenario-suites.json', JSON.stringify([{ triggers: [trigger], suites }]));
+    state.fixtureDocker = () => true;
+    state.fixtureBuilder = {
+      build: async (request) => {
+        assert.match(request.brief, /Do not create or edit any journal file/);
+        state.replaced.set('scenario-suites.json', '[]');
+        state.change.files = [added(trigger)];
+        state.repository.files.set(trigger, 'changed');
+        return builder.build(request);
+      },
+    };
+    state.checks.behaviours.set(3, { exitCode: 1 });
+    await run();
+    assert.equal(state.code, 1, state.stderr);
+    const [ordinary, scenarios, selected] = state.change.given;
+    assert.ok(ordinary);
+    assert.deepEqual(scenarios, ordinary);
+    assert.deepEqual(selected, { ...ordinary, selectedFeatures: suites });
+    const record = JSON.parse(state.published.get('checkout')!['record.json']!);
+    assert.equal(record.outcome, 'refused');
+  },
+);
+
+Then('the checkout host stops before Build when the supplemental suites are invalid', async function () {
+  const { state, run } = checkoutPass(this, 'checkout');
+  writeFileSync(join(state.folder, 'step.json'), JSON.stringify({ build, checks, reviews: [] }));
+  writeFileSync(join(state.folder, 'brief.md'), brief);
+  state.replaced.set('scenario-suites.json', '[]');
+  state.fixtureDocker = () => true;
+  state.fixtureBuilder = { build: async () => assert.fail('invalid rules reached Build') };
+  await run();
+  assert.equal(state.code, 2);
+  assert.equal(state.stderr, 'architect-os step: STEP_SCENARIO_SUITES_INVALID\n');
+  assert.deepEqual(state.checkCalls, []);
+  assert.equal(state.published.size, 0);
+});
+
 async function firstPass(world: SandboxWorld, earlyJournal: boolean) {
   const fixture = checkoutPass(world, 'checkout');
   const { state, builder, run } = fixture;

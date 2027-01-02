@@ -69,6 +69,7 @@
   "packages/sandbox/prompts/spec.md",
   "packages/sandbox/require-run.mjs",
   "packages/sandbox/review.json",
+  "packages/sandbox/scenario-suites.json",
   "packages/sandbox/scout.json",
   "packages/sandbox/spec.json",
   "packages/sandbox/specimens/specimens.json",

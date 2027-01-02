@@ -97,7 +97,7 @@ export function parsePlanProposal(raw: unknown) {
     .parse(raw);
 }
 
-/** Private host corrections cannot select files, criteria, requirements, commands or settings. */
+/** A clarification may split verification of one draft PR criterion across publication. It cannot change the approved scope. */
 export function parsePlanClarification(text: string) {
   return z
     .strictObject({

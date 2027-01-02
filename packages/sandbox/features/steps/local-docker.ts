@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import { localOpenAICommand, requireLocalDocker } from '../../src/local-docker.js';
 import {
   issueStepAdmission,
@@ -349,7 +350,80 @@ Then('Docker checks the exact UTF-8 session budget and preserves committed bytes
   });
 });
 
-const digest = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
+const digest = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+// One grayscale pixel. PNG chunks carry their length and a CRC over type and contents (PNG, §5.3).
+function pixel(gray: number) {
+  const word = (value: number) => {
+    const bytes = Buffer.alloc(4);
+    bytes.writeUInt32BE(value);
+    return bytes;
+  };
+  const chunk = (name: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(name), data]);
+    return Buffer.concat([word(data.length), body, word(crc32(body))]);
+  };
+  return Buffer.concat([
+    Buffer.from('89504e470d0a1a0a', 'hex'),
+    chunk('IHDR', Buffer.from('00000001000000010800000000', 'hex')),
+    chunk('IDAT', deflateSync(Buffer.from([0, gray]))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+Then('Docker gives the original binary sizes and digests while preserving the committed text', function () {
+  const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md']);
+  const changed = pixel(0);
+  const deleted = pixel(255);
+  const nul = Buffer.from([0, 1]);
+  const opaque = Buffer.from([0xff]);
+  const text = '\ufeffRésumé\r\n';
+  writeFileSync(join(root, 'changed.png'), changed);
+  writeFileSync(join(root, 'deleted.png'), deleted);
+  writeFileSync(join(root, 'nul'), nul);
+  writeFileSync(join(root, 'opaque'), opaque);
+  writeFileSync(join(root, 'text.md'), text);
+  commitAllInFixture(root, 'record binary and text originals');
+  writeFileSync(join(root, 'changed.png'), pixel(127));
+  for (const name of ['deleted.png', 'nul', 'opaque', 'text.md']) rmSync(join(root, name));
+  const request = sessionRequest(root, 'review');
+  const input = dockerSessionInput(request, 'review');
+  const binary = (blob: Buffer) => ({ kind: 'binary', bytes: blob.length, sha256: digest(blob) });
+  assert.deepEqual(JSON.parse(input.brief.split('## Host repository context (JSON)\n\n')[1]!), {
+    committedRules: 'first\n',
+    changes: [
+      { status: 'M', path: 'changed.png', before: binary(changed) },
+      { status: 'D', path: 'deleted.png', before: binary(deleted) },
+      { status: 'D', path: 'nul', before: binary(nul) },
+      { status: 'D', path: 'opaque', before: binary(opaque) },
+      { status: 'D', path: 'text.md', before: text },
+    ],
+  });
+  assert.match(input.systemPrompt, /binary before.*SHA-256.*not_checked/);
+  writeFileSync(join(root, 'CLAUDE.md'), changed);
+  commitAllInFixture(root, 'binary rules are invalid');
+  writeFileSync(join(root, 'CLAUDE.md'), 'readable replacement');
+  assert.throws(() => dockerSessionInput(request, 'review'), { name: 'TypeError' });
+});
+
+Then('Docker counts all binary originals against the limit before reading any blob', function () {
+  const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md']);
+  const request = sessionRequest(root, 'review');
+  const paths = ['a.bin', 'b.bin'].map((name) => join(root, name));
+  for (const path of paths) writeFileSync(path, Buffer.alloc(request.maxBytes / paths.length));
+  commitAllInFixture(root, 'the two originals together use the entire byte budget');
+  for (const path of paths) rmSync(path);
+  const commands = mock.method(childProcess, 'spawnSync');
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => dockerSessionInput(request, 'review'), { message: 'OPENAI_DOCKER_CONTEXT_LIMIT' });
+    assert.ok(!commands.mock.calls.some((call) => call.arguments[1]?.includes('cat-file')));
+  } finally {
+    commands.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
 const receipt = () => ({
   source: 'b'.repeat(40),
   imageId,

@@ -91,6 +91,8 @@ export const commandOf = (world: DeliverWorld): Command => world.state['command'
 
 const sha256Text = (text: string): string => createHash('sha256').update(text).digest('hex');
 
+type OpenAIRoles = 'none' | 'review' | 'both';
+
 /** Builds and writes a sealed Step admission receipt in `authority` and returns its `approved_sha256`. */
 function writeAdmissionReceipt(
   authority: string,
@@ -98,7 +100,7 @@ function writeAdmissionReceipt(
   commit: string,
   tree: string,
   target: { path: string; sha256: string; repository: string; destination: string },
-  local: boolean,
+  openAI: OpenAIRoles,
 ): string {
   const step = 'step';
   const review = {
@@ -135,9 +137,9 @@ function writeAdmissionReceipt(
       raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
       review,
     },
-    specimens: (local ? ['build', 'review:correctness'] : ['build']).map((role) => ({
+    specimens: (openAI === 'none' ? ['build'] : ['build', 'review:correctness']).map((role) => ({
       role,
-      ...(local
+      ...(openAI === 'both' || role === 'review:correctness'
         ? {
             model: { provider: 'openai', model: 'fixture-' + role.split(':')[0] },
             native_backend: nativeSpecimenRouteSchema.shape.backend.value,
@@ -193,7 +195,7 @@ export function rebindReceiptTarget(
   targetPath: string,
   targetBytes: Buffer,
   repo = REPO,
-  local = false,
+  openAI: OpenAIRoles = 'none',
 ): void {
   const { git } = command;
   const parentHash = git.hashOf('p0');
@@ -210,7 +212,7 @@ export function rebindReceiptTarget(
       repository: repo,
       destination: 'main',
     },
-    local,
+    openAI,
   );
   command.admittedTargetSha = targetSha;
   const record = {
@@ -218,7 +220,7 @@ export function rebindReceiptTarget(
     checks: requiredNames().map((name) => ({ name, passed: true, stopped: false, durationSeconds: 1 })),
     tree: { commit: parentHash, tree: parentTree, clean: true },
     admission_sha256: digest,
-    ...(local && {
+    ...(openAI === 'both' && {
       kept: {
         run: 'rBuild1',
         files: Object.fromEntries(
@@ -1277,10 +1279,16 @@ Then(
   },
 );
 
+Given('the delivery command has a sealed Claude Build with an OpenAI correctness review', function () {
+  const c = commandOf(this);
+  const target = realpathSync(join(c.launcher, TARGET));
+  rebindReceiptTarget(c, target, readFileSync(target), REPO, 'review');
+});
+
 Given('the delivery command has local OpenAI proofs for both roles and the committed record', function () {
   const c = commandOf(this);
   const target = realpathSync(join(c.launcher, TARGET));
-  rebindReceiptTarget(c, target, readFileSync(target), REPO, true);
+  rebindReceiptTarget(c, target, readFileSync(target), REPO, 'both');
   const dir = join(c.runtimeRoot, 'state', 'steps', 'rBuild1', 'step');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const proof = {

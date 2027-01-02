@@ -6,6 +6,15 @@ Feature: the change of a pass, read once by the host and given to what judges it
 
   Rule: a corrective local Docker Build can cite the exact suite its host ran on the starting tree
 
+    Scenario: The host admits only the launcher's declared supplemental suites
+      Then every scenario rule names real files and the launcher freezes the rules for the checks that need them
+
+    Scenario: The same declared triggers control the journal and the additional scenarios
+      Then a changed set of rules selects overlapping suites once and defers only its own journal
+
+    Scenario: A broken copy of the scenario rules cannot disable or redirect checks
+      Then the host refuses missing or malformed scenario rules before issuing launcher files
+
     Scenario: a check of the checkout covers its readers, its authority and its working tree
       Then the launcher supplies the five admission features only to the relevant scenarios check
 

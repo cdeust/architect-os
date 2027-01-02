@@ -105,6 +105,7 @@ import {
   type StepFile,
 } from './step-file.js';
 import { renderChange, type ChangeFacts, type ReviewedChange } from './step-change.js';
+import { isFeature, literalPath } from './change-check.js';
 import { checkOutcome, exitOf, passOutcome, type PassOutcome } from './pass-end.js';
 import { stepOrigin } from './step-origin.js';
 import {
@@ -467,23 +468,28 @@ const outputBound = () => 4000;
 
 type CheckConfig = StepFile['checks'][number];
 
-const checkoutFeature = 'features/repository/launcher-checkout.feature';
-const checkoutRegression = (path: string) =>
-  path === 'features/steps/launcher-checkout.ts' || path === checkoutFeature;
+/** Only the admitted launcher supplies the rules for additional, whole feature files. */
+export function parseScenarioSuites(text: string) {
+  const path = z.string().refine(literalPath);
+  const distinct = (paths: string[]) => new Set(paths).size === paths.length;
+  const rule = z.strictObject({
+    triggers: z.array(path).nonempty().refine(distinct),
+    suites: z.array(path.refine(isFeature)).nonempty().refine(distinct),
+  });
+  return z.array(rule).nonempty().parse(JSON.parse(text));
+}
 
-/**
- * The repository-level checkout test exercises the two Step admission readers. It has no
- * package neighbours in the ordinary scenarios check. Only the trusted host selects suites.
- */
-export function admissionSelection(change: TreeChange): readonly string[] | undefined {
-  if (!change.files.some(({ path }) => checkoutRegression(path))) return;
-  return [
-    checkoutFeature,
-    'packages/sandbox/features/authority-floor.feature',
-    'packages/sandbox/features/step-admission.feature',
-    'packages/sandbox/features/step-admission-next.feature',
-    'packages/sandbox/features/step-admission-issuer.feature',
-  ];
+type ScenarioSuites = ReturnType<typeof parseScenarioSuites>;
+type Supplement = { config: CheckConfig; rules: ScenarioSuites };
+
+/** Match all relevant rules in file order. Do not play a shared suite twice. */
+export function selectedSuites(rules: ScenarioSuites, paths: readonly string[]) {
+  const selected = new Set(
+    rules
+      .filter(({ triggers }) => triggers.some((path) => paths.includes(path)))
+      .flatMap((rule) => rule.suites),
+  );
+  if (selected.size) return [...selected];
 }
 
 const hostScenarios = (config: CheckConfig) =>
@@ -494,9 +500,13 @@ export async function checkSelection(
   deps: Pick<StepDependencies, 'check' | 'now'>,
   config: CheckConfig,
   change: TreeChange,
+  rules: ScenarioSuites,
   previous?: CheckReport,
 ): Promise<CheckReport | undefined> {
-  const selectedFeatures = admissionSelection(change);
+  const selectedFeatures = selectedSuites(
+    rules,
+    change.files.map(({ path }) => path),
+  );
   if (
     !selectedFeatures ||
     !hostScenarios(config) ||
@@ -534,7 +544,7 @@ export async function checkSelection(
 
 // Only the approved files list determines the timing of the journal. A refusal appended to
 // the brief may quote arbitrary text, including another plan. It cannot change this list.
-export function checkoutJournalPaths(brief: string): string[] {
+export function plannedJournalPaths(brief: string, rules: ScenarioSuites): string[] {
   const prefix = '# Approved plan inputs\n\nUse the following record as planning data.\n\n```json\n';
   if (!brief.startsWith(prefix)) return [];
   const end = brief.indexOf('\n```', prefix.length);
@@ -543,7 +553,7 @@ export function checkoutJournalPaths(brief: string): string[] {
     const { files } = z
       .object({ files: z.array(z.string()) })
       .parse(JSON.parse(brief.slice(prefix.length, end)));
-    if (files.some(checkoutRegression))
+    if (selectedSuites(rules, files))
       return files.filter((path) => /^docs\/design\/journal\/[^/\r\n]+\.md$/.test(path));
   } catch {
     // Older unstructured briefs do not declare a selection.
@@ -579,13 +589,17 @@ export function journalGuidance(paths: readonly string[], verified: boolean): st
 }
 
 /** A corrective Docker Build gets fresh evidence for its own starting tree. */
-async function correctionChecks(deps: StepDependencies, step: StepFile, origin: string, tree: string) {
+async function correctionChecks(
+  deps: StepDependencies,
+  step: StepFile,
+  origin: string,
+  tree: string,
+  { config, rules }: Supplement,
+) {
   if (!step.pass) return;
-  const config = step.checks.find(hostScenarios);
-  if (!config) return;
   const change = deps.change(origin);
   if (change.tree !== tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
-  const report = await checkSelection(deps, config, change);
+  const report = await checkSelection(deps, config, change, rules);
   if (deps.fingerprint().tree !== tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
   if (!report) return;
   return [
@@ -612,13 +626,13 @@ async function playCheck(
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
   inputs?: string,
   change?: TreeChange,
+  supplement?: Supplement,
 ): Promise<CheckReport> {
   const ordinary = await runCheck(deps.check, deps.now, config, inputs, change);
-  // Only an ordinary check receives the tree change. Fresh inputs have a staging folder instead.
-  const report =
-    change && deps.dockerTarget?.()
-      ? ((await checkSelection(deps, config, change, ordinary)) ?? ordinary)
-      : ordinary;
+  // Only an ordinary check receives the tree change and the admitted supplement.
+  const report = supplement
+    ? ((await checkSelection(deps, config, change!, supplement.rules, ordinary)) ?? ordinary)
+    : ordinary;
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   retain(
     deps,
@@ -1173,6 +1187,10 @@ export function launcherFiles(
   readLauncher: StepDependencies['readLauncher'],
   step: StepFile,
 ): Record<string, string> {
+  return readStepLauncher(readLauncher, step).launcher;
+}
+
+function readStepLauncher(readLauncher: StepDependencies['readLauncher'], step: StepFile) {
   const fresh = step.freshInputs?.enabled === true;
   const tools: ToolFile[] = [
     'code.json',
@@ -1215,7 +1233,24 @@ export function launcherFiles(
   if (step.checks.some(({ command }) => readsChange(command)))
     for (const file of [changeCheck(), 'src/change-check.ts', 'git-closed.json'])
       files.set(file, readLauncher(file));
-  return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
+  // Admission and execution read the same bytes. Build cannot change either the triggers
+  // that defer a journal entry or the suites that verify its starting tree.
+  const config = step.build.provider === 'openai' && step.checks.find(hostScenarios);
+  let supplement: Supplement | undefined;
+  if (config) {
+    const path = 'scenario-suites.json';
+    try {
+      const text = readLauncher(path);
+      supplement = { config, rules: parseScenarioSuites(text) };
+      files.set(path, text);
+    } catch {
+      throw new Refusal('STEP_SCENARIO_SUITES_INVALID');
+    }
+  }
+  const launcher = Object.fromEntries(
+    [...files.keys()].sort().map((file) => [file, files.get(file) as string]),
+  );
+  return { launcher, supplement };
 }
 
 /**
@@ -1320,7 +1355,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const tags = step.tags ?? [];
     const errors = (phase: Phase) => renderErrors(base, phase, tags);
     const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
-    const launcher = launcherFiles(deps.readLauncher, step);
+    const { launcher, supplement } = readStepLauncher(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
     const startedAt = deps.date();
     // Les fichiers de configuration de l'exécuteur des entrées inventées, lus avant toute session : la construction ne
@@ -1376,9 +1411,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ]),
     );
     const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
-    const docker = step.build.provider === 'openai' && deps.dockerTarget?.() === true;
-    const journal = docker && step.checks.some(hostScenarios) ? checkoutJournalPaths(brief) : [];
-    const verification = docker ? await correctionChecks(deps, step, origin, tree.tree) : undefined;
+    const selected = deps.dockerTarget?.() ? supplement : undefined;
+    const journal = selected ? plannedJournalPaths(brief, selected.rules) : [];
+    const verification = selected
+      ? await correctionChecks(deps, step, origin, tree.tree, selected)
+      : undefined;
     const forBuild = withBlocks(buildBrief(brief, verifiedFacts, errors('build'), skills), [
       journalGuidance(journal, verification !== undefined),
       verification,
@@ -1443,7 +1480,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const outcomeOf = (report: CheckReport) => checkOutcome(report, change!.tree);
     if (built) {
       for (const config of step.checks) {
-        const report = await playCheck(deps, outputs, config, 'check', undefined, change);
+        const report = await playCheck(deps, outputs, config, 'check', undefined, change, selected);
         if (deps.fingerprint().tree !== change!.tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
         played.push(report);
         if (outcomeOf(report) !== 'passed') break;

@@ -3,16 +3,26 @@
 import type { DataTable } from '@cucumber/cucumber';
 import assert from 'node:assert/strict';
 import { spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { codexModels } from '@architect-os/contracts';
 import { checkOutcome } from '../../src/pass-end.js';
 import { withInput } from '../../src/child-input.js';
 import { freezeStepLauncher } from '../../src/step-admission.js';
 import { checkSchema, parseStepFile } from '../../src/step-file.js';
 import {
-  admissionSelection,
-  checkoutJournalPaths,
+  parseScenarioSuites,
+  plannedJournalPaths,
+  selectedSuites,
   checkSelection,
   checkInput,
   checkVariables,
@@ -25,7 +35,7 @@ import {
 import type { CodeProcess } from '../../src/code-tool.js';
 import type { ChangedFile, TreeChange } from '../../src/tree-fingerprint.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
-import { Given, PKG, stored, Then, When } from './helpers.js';
+import { Given, PKG, ROOT, stored, Then, When } from './helpers.js';
 import { startingCommit, stepChange } from './step-tool.js';
 
 const selectionConfig = {
@@ -42,6 +52,104 @@ const changeOf = (...files: ChangedFile[]): TreeChange => ({
 });
 
 const selectionChange = changeOf({ path: 'features/steps/launcher-checkout.ts', status: 'M' });
+const suiteFile = 'scenario-suites.json';
+const rules = () => parseScenarioSuites(read(suiteFile));
+const checkoutJournalPaths = (brief: string) => plannedJournalPaths(brief, rules());
+const admissionSelection = (change: TreeChange) =>
+  selectedSuites(
+    rules(),
+    change.files.map(({ path }) => path),
+  );
+
+const subscription = (checks = [selectionConfig]) =>
+  parseStepFile({
+    build: { provider: 'openai', model: codexModels[0], effort: 'high', limitSeconds: 90 },
+    checks,
+  });
+
+Then(
+  'every scenario rule names real files and the launcher freezes the rules for the checks that need them',
+  function () {
+    const contents = read(suiteFile);
+    const parsed = rules();
+    assert.deepEqual(parsed, JSON.parse(contents));
+    for (const { triggers, suites } of parsed) {
+      for (const path of [...triggers, ...suites]) {
+        const file = join(ROOT, path);
+        assert.equal(realpathSync(file), file);
+        assert.ok(lstatSync(file).isFile(), path);
+      }
+    }
+    const files = launcherFiles(read, subscription());
+    assert.equal(files[suiteFile], contents);
+    assert.deepEqual(Object.keys(files), Object.keys(files).sort());
+    const frozen = freezeStepLauncher(files, PKG);
+    this.cleanups.push(frozen.dispose);
+    assert.equal(readFileSync(join(frozen.dir, suiteFile), 'utf8'), contents);
+    assert.ok(!Object.hasOwn(launcherFiles(read, subscription([])), suiteFile));
+    assert.ok(!Object.hasOwn(filesOf(JSON.stringify(selectionConfig.command)), suiteFile));
+  },
+);
+
+Then('a changed set of rules selects overlapping suites once and defers only its own journal', function () {
+  const [first, second, shared] = [
+    'features/a.feature',
+    'features/b.feature',
+    'features/common.feature',
+  ] as const;
+  const changed = parseScenarioSuites(
+    JSON.stringify([
+      { triggers: ['src/a.ts', 'src/alias.ts'], suites: [first, shared] },
+      { triggers: ['src/b.ts'], suites: [shared, second] },
+    ]),
+  );
+  assert.deepEqual(selectedSuites(changed, ['src/b.ts', 'src/alias.ts']), [first, shared, second]);
+  assert.deepEqual(selectedSuites(changed, ['src/b.ts']), [shared, second]);
+  const brief = (path: string) =>
+    '# Approved plan inputs\n\nUse the following record as planning data.\n\n```json\n' +
+    JSON.stringify({ files: [path, journal] }) +
+    '\n```';
+  assert.deepEqual(plannedJournalPaths(brief('src/alias.ts'), changed), [journal]);
+  assert.deepEqual(plannedJournalPaths(brief('features/steps/launcher-checkout.ts'), changed), []);
+});
+
+Then('the host refuses missing or malformed scenario rules before issuing launcher files', function () {
+  const step = subscription();
+  const refuse = (text?: string) =>
+    assert.throws(
+      () =>
+        launcherFiles((file) => {
+          if (file !== suiteFile) return read(file);
+          if (text === undefined) throw Error('missing');
+          return text;
+        }, step),
+      { message: 'STEP_SCENARIO_SUITES_INVALID' },
+    );
+  refuse();
+  refuse('{');
+  refuse('[]');
+  const good = rules()[0]!;
+  for (const broken of [
+    { ...good, command: 'npm test' },
+    { suites: good.suites },
+    { triggers: good.triggers },
+    { ...good, triggers: [] },
+    { ...good, suites: [] },
+    { ...good, triggers: [...good.triggers, ...good.triggers] },
+    { ...good, suites: [...good.suites, ...good.suites] },
+    { ...good, triggers: ['../src/a.ts'] },
+    { ...good, triggers: ['/src/a.ts'] },
+    { ...good, triggers: ['src//file.ts'] },
+    { ...good, triggers: ['-flag'] },
+    { ...good, triggers: ['src/file.ts!'] },
+    { ...good, triggers: ['src/file.ts\n'] },
+    { ...good, suites: ['features/a.ts'] },
+    { ...good, suites: ['outside/a.feature'] },
+    { ...good, suites: ['features/*.feature'] },
+    { ...good, suites: ['features/../a.feature'] },
+  ])
+    refuse(JSON.stringify([good, broken]));
+});
 
 Then('the checkout evidence preserves elapsed time and every source of truncation', async function () {
   const { tree } = selectionChange;
@@ -55,9 +163,9 @@ Then('the checkout evidence preserves elapsed time and every source of truncatio
   };
   const unused = { check: async () => assert.fail('unexpected extra check'), now: Date.now };
   const unrelated = { ...selectionConfig, command: ['npm', 'run', 'scenarios'] };
-  assert.equal(await checkSelection(unused, unrelated, selectionChange, ordinary), ordinary);
-  assert.equal(await checkSelection(unused, selectionConfig, changeOf(), ordinary), ordinary);
-  const expired = await checkSelection(unused, selectionConfig, selectionChange, {
+  assert.equal(await checkSelection(unused, unrelated, selectionChange, rules(), ordinary), ordinary);
+  assert.equal(await checkSelection(unused, selectionConfig, changeOf(), rules(), ordinary), ordinary);
+  const expired = await checkSelection(unused, selectionConfig, selectionChange, rules(), {
     ...ordinary,
     durationSeconds: selectionConfig.limitSeconds,
   });
@@ -84,6 +192,7 @@ Then('the checkout evidence preserves elapsed time and every source of truncatio
       { check, now: () => elapsed },
       selectionConfig,
       selectionChange,
+      rules(),
       previous,
     );
     assert.ok(result);
@@ -112,7 +221,10 @@ Then(
       ['npm', 'test'],
       ['node', '${launcher}/change-check.mjs', 'witness'],
     ]) {
-      assert.equal(await checkSelection(unused, { ...selectionConfig, command }, selectionChange), undefined);
+      assert.equal(
+        await checkSelection(unused, { ...selectionConfig, command }, selectionChange, rules()),
+        undefined,
+      );
     }
     const docker = reviewBrief('brief', undefined, [], undefined, undefined, undefined, undefined, {
       ...selectionChange,
@@ -168,7 +280,7 @@ Then(
       durationSeconds: which === 'no time' ? 60 : 10,
       output: 'ordinary ' + (which === 'ordinary unknown' ? '' : tree),
     };
-    const result = await checkSelection(deps, selectionConfig, selectionChange, ordinary);
+    const result = await checkSelection(deps, selectionConfig, selectionChange, rules(), ordinary);
     assert.ok(result);
     assert.equal(checkOutcome(result, tree), expected);
     assert.match(result.output, /ordinary/);
@@ -178,7 +290,7 @@ Then(
     }
     assert.equal(called, 1);
     assert.match(result.output, /selection/);
-    const before = await checkSelection(deps, selectionConfig, selectionChange);
+    const before = await checkSelection(deps, selectionConfig, selectionChange, rules());
     assert.equal(before !== undefined, expected === 'passed');
   },
 );

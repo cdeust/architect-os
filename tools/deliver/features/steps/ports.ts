@@ -919,7 +919,7 @@ Then('the sealed OpenAI receipt binds its {word} route', function (openAI: strin
   assert.deepEqual(authority.admissions.receipt('step', digest), receipt);
 });
 
-Then('every incomplete or mixed set of sealed OpenAI proofs stays off the workstation route', function () {
+Then('the admission needs one Build and a reviewer alone cannot select OpenAI delivery', function () {
   const root = realpathSync(temporaryDirectory(this));
   const authority = join(root, 'authority');
   const worktree = join(root, 'worktree');
@@ -932,16 +932,7 @@ Then('every incomplete or mixed set of sealed OpenAI proofs stays off the workst
   const review = full.specimens[1]!;
   const remote = sealedPayload({ ...receipt, openAI: 'other' }).specimens[0]!;
   const other = sealedPayload(receipt).specimens[0]!;
-  for (const specimens of [
-    [build],
-    [review],
-    [build, { ...review, role: 'prereview:correctness' }],
-    [build, { ...review, role: 'review' }],
-    [remote, review],
-    [build, { ...remote, role: review.role }],
-    [build, { ...review, model: other.model }],
-    [{ ...build, model: other.model }, review],
-  ]) {
+  const read = (specimens: typeof full.specimens) => {
     const payload = { ...full, specimens };
     const digest = sha256Hex(JSON.stringify(payload));
     writeFileSync(
@@ -949,7 +940,24 @@ Then('every incomplete or mixed set of sealed OpenAI proofs stays off the workst
       JSON.stringify({ version: 1, approved_sha256: digest, payload }),
       { mode: 0o600 },
     );
-    assert.deepEqual(admissions.receipt('step', digest), { ...receipt, openAI: 'other' });
+    return admissions.receipt('step', digest);
+  };
+  assert.equal(read([review]), undefined);
+  assert.equal(read([build, build, review]), undefined);
+  assert.equal(read([other, build]), undefined);
+  assert.equal(read([build, other]), undefined);
+  assert.deepEqual(read([other, review]), receipt);
+  assert.deepEqual(read([review, other]), receipt);
+  assert.deepEqual(read([review, build]), { ...receipt, openAI: 'workstation' });
+  for (const specimens of [
+    [build],
+    [build, { ...review, role: 'prereview:correctness' }],
+    [build, { ...review, role: 'review' }],
+    [remote, review],
+    [build, { ...remote, role: review.role }],
+    [build, { ...review, model: other.model }],
+  ]) {
+    assert.deepEqual(read(specimens), { ...receipt, openAI: 'other' });
   }
 });
 

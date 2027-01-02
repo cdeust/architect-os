@@ -61,6 +61,12 @@ Feature: A local OpenAI delivery is confined to the Docker host
   Scenario: The host accounts for the complete encoded prompt and context
     Then Docker checks the exact UTF-8 session budget and preserves committed bytes
 
+  Scenario: A modified or deleted binary asset can be reviewed alongside text
+    Then Docker gives the original binary sizes and digests while preserving the committed text
+
+  Scenario: Binary metadata cannot evade the input budget
+    Then Docker counts all binary originals against the limit before reading any blob
+
   Scenario: The image receipt specifies the complete digests and the local engine
     Then Docker requires complete image pins and uses Colima only when the engine is omitted
 

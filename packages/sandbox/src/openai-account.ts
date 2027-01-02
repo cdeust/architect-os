@@ -190,7 +190,7 @@ const tokenSchema = z.object({
   scope: z.string().optional(),
   id_token: z.string().min(1).optional(),
 });
-// Confirmed session-ending codes returned by the SIWC operator (bench/openai/subscription-account.mjs).
+// Confirmed session-ending codes returned by the SIWC operator (subscription-account.mjs at cd6e85e76).
 const expiredCode = z.enum([
   'invalid_grant',
   'invalid_refresh_token',

@@ -687,7 +687,7 @@ const launcherFile =
     if (s.missing.has(file)) throw new Error(`missing launcher file ${file}`);
     const replaced = s.replaced.get(file);
     if (replaced !== undefined) return replaced;
-    return /^((code|review|scout|fresh)\.json|rubrics\/[a-z]+\.json|prompts\/fresh-inputs\.schema\.json)$/.test(
+    return /^((code|review|scout|fresh|scenario-suites)\.json|rubrics\/[a-z]+\.json|prompts\/fresh-inputs\.schema\.json)$/.test(
       file,
     )
       ? readFileSync(join(PKG, file), 'utf8')

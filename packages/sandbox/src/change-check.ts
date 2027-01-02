@@ -174,7 +174,7 @@ export const outcomeOf = (facts: ChangeFacts, verdicts: readonly Verdict[]) =>
 /** A path from the root of its component: `features/…` for a file of the tests. */
 const inside = (path: string) => path.slice((componentOf(path) ?? '').length).replace(/^\//, '');
 const isTest = (path: string) => inside(path).startsWith('features/');
-const isFeature = (path: string) => isTest(path) && path.endsWith('.feature');
+export const isFeature = (path: string) => isTest(path) && path.endsWith('.feature');
 /** The scenarios that start sandboxes: none starts inside another one. */
 const startsSandboxes = (path: string) => path.startsWith('features/sandbox/');
 const database = () => '@postgres';
@@ -1308,6 +1308,9 @@ function witness(facts: ChangeFacts, place: Place): Played {
   );
 }
 
+/** Both the launcher rules and the copy accept only literal, repository-relative paths. */
+export const literalPath = (path: string) => path.split('/').every((part) => /^[\w][\w.-]*$/.test(part));
+
 /** npm's literal selectors are narrower here than on the CLI. Keep whole feature files on the
  * physical tree and count the exact scenarios (including examples) and steps from the launcher's Gherkin. */
 function selection(facts: ChangeFacts, copy: Copy, paths: readonly string[]) {
@@ -1315,13 +1318,7 @@ function selection(facts: ChangeFacts, copy: Copy, paths: readonly string[]) {
   const cases: Scenario[] = [];
   let steps = 0;
   for (const path of paths) {
-    if (
-      typeof path !== 'string' ||
-      !isFeature(path) ||
-      !path.split('/').every((part) => /^[\w][\w.-]*$/.test(part)) ||
-      !copy.files.has(path)
-    )
-      return;
+    if (typeof path !== 'string' || !isFeature(path) || !literalPath(path) || !copy.files.has(path)) return;
     const file = join(copy.root, path);
     if (!lstatSync(file).isFile() || realpathSync.native(file) !== file) return;
     const feature = featureIn(facts, copy, path);

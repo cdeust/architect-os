@@ -101,6 +101,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/prompts/fresh-inputs.schema.json           |
       | packages/sandbox/require-run.mjs                            |
       | packages/sandbox/review.json                                |
+      | packages/sandbox/scenario-suites.json                       |
       | packages/sandbox/scout.json                                 |
       | packages/sandbox/specimens/specimens.json                   |
       | packages/sandbox/src/build-claims.ts                        |

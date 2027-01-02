@@ -224,7 +224,7 @@ export interface CiProgress {
 /** What a delivery reads from a sealed Step admission receipt. */
 export interface AdmissionReceiptView {
   readonly step: string;
-  /** Derived from the sealed role proofs, never from a CLI provider flag or the candidate. */
+  /** Present only for an OpenAI Build. The sealed role proofs determine its publication route. */
   readonly openAI?: 'workstation' | 'other';
   readonly worktree: { readonly commit: string; readonly tree: string };
   readonly target: {

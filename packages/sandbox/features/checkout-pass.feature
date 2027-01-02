@@ -10,6 +10,12 @@ Feature: the checkout journal uses verification of the tree that a corrective Bu
     Then the step exits with 0
     And the Claude session kept the approved brief without Docker instructions or a Docker receipt
 
+  Scenario: Only the admitted rules determine which suites run after Build
+    Then the host uses the same scenario rules for the Build instructions and the completed change
+
+  Scenario: Invalid host rules prevent a paid session
+    Then the checkout host stops before Build when the supplemental suites are invalid
+
   Scenario: the first Build attempts the journal before the host has verified the checkout
     When the checkout host runs a first Build that writes the journal
     Then the step exits with 2

@@ -32,14 +32,15 @@ export class FileAdmissions implements Admissions {
       return undefined;
     }
     const { worktree, target, specimens } = sealed.payload;
-    const openAI = specimens.some(({ model }) => model.provider === 'openai');
+    // A reviewer can use OpenAI on a Claude Build. Only the single sealed Build selects delivery.
+    const builds = specimens.filter(({ role }) => role === 'build');
+    if (builds.length !== 1) return undefined;
+    const openAI = builds[0]!.model.provider === 'openai';
     const workstation =
       specimens.every(
         ({ model, native_backend }) =>
           model.provider === 'openai' && native_backend === nativeSpecimenRouteSchema.shape.backend.value,
-      ) &&
-      specimens.some(({ role }) => role === 'build') &&
-      specimens.some(({ role }) => role.startsWith('review:'));
+      ) && specimens.some(({ role }) => role.startsWith('review:'));
     return {
       step: sealed.payload.step,
       ...(openAI && { openAI: workstation ? 'workstation' : 'other' }),

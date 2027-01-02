@@ -28,6 +28,9 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
       | wrong App            |
       | head changed         |
       | base changed         |
+      | destination advanced |
+      | destination moved    |
+      | between stages       |
       | fork                 |
       | foreign base         |
       | closed               |
@@ -40,6 +43,7 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
       | unavailable          |
       | unexpected order     |
       | approval on page two |
+      | gate absent          |
       | gate still running   |
       | failed Linux         |
       | skipped macOS        |
@@ -48,6 +52,10 @@ Feature: Only the owner's review of the proposed workstation page advances OpenA
       | other pull           |
       | other workflow       |
       | old run green        |
+      | gate cancelled       |
+      | unknown conclusion   |
+      | red on recheck       |
+      | red after green      |
       | red rerun            |
       | changed attempt      |
       | approval withdrawn   |
