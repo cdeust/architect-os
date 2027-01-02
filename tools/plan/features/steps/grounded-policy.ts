@@ -186,7 +186,11 @@ Then(
           },
           authority,
         );
+      shown = '';
       assert.equal(await pull(false), 2);
+      assert.equal(shown, 'architect-os plan: PLAN_REVIEW_NOT_APPROVED\n');
+      assert.equal(issued, 0);
+      assert.throws(() => requireLocalAcceptance(home, 'plan', third), /LOCAL_STAGE_INVALID/);
       const file = join(home, 'plan-clarification.json');
       const clarification = json({
         version: 1,
