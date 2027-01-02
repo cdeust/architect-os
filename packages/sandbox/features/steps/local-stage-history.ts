@@ -227,17 +227,18 @@ Then('the local Intent refuses an extra file, wrong name, lossy text or credenti
     { 'intent.md': '\ud800' },
     { 'intent.md': secretShape },
   ];
-  for (const files of invalid) {
-    const home = fresh(this);
-    refused(() => recordLocalStage(home, 'intent', files, null));
-    assert.equal(existsSync(repository(home)), false);
-    refused(() => localStageCommit(home, 'intent'));
-    assert.equal(converted, false, 'a page must be a primitive string before conversion');
-  }
   const home = session(this);
   const stage = mock.method(fs, 'mkdtempSync');
   syncBuiltinESMExports();
   try {
+    // A later Git read can also reject lossy text. Invalid bytes must never reach staging.
+    for (const files of invalid) {
+      refused(() => recordLocalStage(home, 'intent', files, null));
+      assert.equal(stage.mock.callCount(), 0);
+      assert.equal(existsSync(repository(home)), false);
+      refused(() => localStageCommit(home, 'intent'));
+      assert.equal(converted, false, 'a page must be a primitive string before conversion');
+    }
     refused(() => recordLocalStage(home, 'intent', intent, '0'.repeat(40)));
     assert.equal(stage.mock.callCount(), 0);
   } finally {
@@ -263,6 +264,13 @@ Then('a shared session or a link cannot hold local revisions', function () {
   refused(() => recordLocalStage(home, 'intent', intent, null));
   rmSync(root);
   const first = recordLocalStage(home, 'intent', intent, null);
+  // The archive remains private, but the enclosing session can become shared after publication.
+  chmodSync(home, 0o750);
+  refused(() => readLocalIntent(home));
+  refused(() => acceptLocalStage(home, 'intent', first));
+  chmodSync(home, 0o700);
+  assert.equal(interruptedIntentCommit(home, intent['intent.md']), first);
+  refused(() => requireLocalAcceptance(home, 'intent', first));
   chmodSync(root, 0o705);
   refused(() => acceptLocalStage(home, 'intent', first));
   chmodSync(root, 0o700);
