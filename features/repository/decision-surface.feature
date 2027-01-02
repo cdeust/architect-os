@@ -99,9 +99,9 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | packages/sandbox/git-closed.json                            |
       | packages/sandbox/profiles/checker.json                      |
       | packages/sandbox/prompts/fresh-inputs.schema.json           |
+      | packages/sandbox/require-run.mjs                            |
       | packages/sandbox/review.json                                |
-      | packages/sandbox/sbx/codex-guest.py                         |
-      | packages/sandbox/sbx/isolation.json                         |
+      | packages/sandbox/scenario-suites.json                       |
       | packages/sandbox/scout.json                                 |
       | packages/sandbox/specimens/specimens.json                   |
       | packages/sandbox/src/build-claims.ts                        |
@@ -146,17 +146,23 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | scripts/hosted-build-result.mjs                             |
       | scripts/hosted-grounding.mjs                                |
       | scripts/hosted-spec.mjs                                     |
+      | scripts/local-review-pulls.mjs                              |
       | scripts/prepare-intent.mjs                                  |
       | scripts/prepare-revert.mjs                                  |
       | scripts/prepare-spec.mjs                                    |
       | scripts/provision-spec.mjs                                  |
       | scripts/publish-hosted-build.mjs                            |
       | scripts/refused-build.mjs                                   |
+      | scripts/require-run.mjs                                     |
       | scripts/run-hosted-build.mjs                                |
       | scripts/spec-attempt.mjs                                    |
+      | scripts/test-files-plugin.mjs                               |
+      | scripts/test-files.mjs                                      |
       | stryker.config.mjs                                          |
+      | tools/deliver/deliver.json                                  |
       | tools/deliver/targets/architect-os.json                     |
       | tools/loop/src/cli.ts                                       |
+      | tools/loop/src/domain/chain.ts                              |
       | tools/runtime/account.sh                                    |
       | tools/runtime/gate-job.mjs                                  |
       | tools/runtime/gate-job.sh                                   |
@@ -264,7 +270,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | tools/workflow-programs/src/new.ts                 | const RUN = '.github/workflows/delivery-witness.yml';           | .github/workflows/delivery-witness.yml                         |
       | .github/workflows/claude-review.yml                | run: python3 -I .github/claude/mention.py                       | .github/claude/mention.py, .github/claude/proposal.schema.json |
       | .github/workflows/claude-review.yml                | run: python3 -I review-config/.github/claude/mention.py         | .github/claude/mention.py, .github/claude/proposal.schema.json |
-      | scripts/ci_review_budget.py                        | PLUGIN = Path(__file__).with_name('test-files-plugin.mjs')      | scripts/test-files-plugin.mjs                                  |
+      | scripts/ci_review_budget.py                        | MODULE = Path(__file__).with_name('stage-revision.mjs')         | scripts/stage-revision.mjs                                     |
       | .github/claude/admit.py                            | import mention                                                  | .github/claude/mention.py, .github/claude/proposal.schema.json |
       | .github/claude/admit.py                            | GUARD = HERE.parent / 'claude' / 'mention.py'                   | .github/claude/mention.py, .github/claude/proposal.schema.json |
       | scripts/ci_review_input.py                         | POLICY = 'CONTRIBUTING.md'                                      | CONTRIBUTING.md                                                |
@@ -288,12 +294,12 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
     Examples: a module of the list starts it, or reads it, by its file name
       | file                                      | line                                                                                                 | left out                                    |
       | tools/test-gate/src/infrastructure/new.ts | const helper = join(folder, 'fixtures/checkout-lease.py');                                           | tools/test-gate/fixtures/checkout-lease.py  |
-      | tools/watch/src/infrastructure/new.ts     | const command = ['node', 'scripts/test-files.mjs'];                                                  | scripts/test-files.mjs                      |
+      | tools/watch/src/infrastructure/new.ts     | const command = ['node', 'scripts/stage-revision.mjs'];                                              | scripts/stage-revision.mjs                  |
       | tools/test-gate/src/infrastructure/new.ts | export const BOUNDS = 'tools/test-gate/fixtures/gate.json';                                          | tools/test-gate/fixtures/gate.json          |
       | tools/test-gate/src/infrastructure/new.ts | export const JOBS = join(ROOT, 'fixtures/base/linux.json');                                          | tools/test-gate/fixtures/base/linux.json    |
       | tools/watch/src/infrastructure/new.ts     | import { decisionsOf } from './decision-table.js'; const text = files.read('topology/catalog.json'); | topology/catalog.json                       |
       | tools/test-gate/gate.json                 | \"canary\": { \"file\": \"tools/test-gate/fixtures/suite/src/math.mjs\" }                            | tools/test-gate/fixtures/suite/src/math.mjs |
-      | tools/test-gate/first-run.config.mjs      | import { profiles } from '../../scripts/test-files-plugin.mjs';                                      | scripts/test-files-plugin.mjs               |
+      | tools/test-gate/first-run.config.mjs      | import { address } from '../../scripts/stage-revision.mjs';                                          | scripts/stage-revision.mjs                  |
 
     Examples: it has none
       | file                                               | line                                                                                                                                                                                | left out |
@@ -302,8 +308,8 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | features/steps/new.ts                              | const TABLE = 'rattle/tables/new.tsv';                                                                                                                                              | nothing  |
       | .github/workflows/new.yml                          | uses: ./.github/workflows/preview-bundle.yml                                                                                                                                        | nothing  |
       | .github/workflows/new.yml                          | # The gate is gate.yml, which calls another                                                                                                                                         | nothing  |
-      | tools/test-gate/with-tree-lock.py                  | GUARD = 'scripts/require-run.mjs'                                                                                                                                                   | nothing  |
-      | tools/plan/src/new.ts                              | const command = ['node', 'scripts/test-files.mjs'];                                                                                                                                 | nothing  |
+      | tools/test-gate/with-tree-lock.py                  | SCRIPT = 'scripts/stage-revision.mjs'                                                                                                                                               | nothing  |
+      | tools/plan/src/new.ts                              | const command = ['node', 'scripts/stage-revision.mjs'];                                                                                                                             | nothing  |
       | tools/plan/src/new.ts                              | import { quoted } from '../../../packages/sandbox/src/quoted.js';                                                                                                                   | nothing  |
       | tools/test-gate/src/infrastructure/mutant-judge.ts | import { lookAnswer } from '../domain/finding.js'; import { said } from '../../../plan/src/draft.js'; export const next = () => lookAnswer({}); export const page = () => said(''); | nothing  |
       | .github/workflows/new.yml                          | run: python3 -I .github/claude/model.py bot                                                                                                                                         | nothing  |
@@ -311,7 +317,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | .github/workflows/new.yml                          | run: ./aos -- node --import tsx scripts/prepare-project.mjs                                                                                                                         | nothing  |
       | .github/workflows/gate-run.yml                     | # run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                        | nothing  |
       | .github/workflows/new.yml                          | run: python3 -I tools/test-gate/fixtures/checkout-lease.py                                                                                                                          | nothing  |
-      | tools/watch/scans.json                             | \"paths\": [\"scripts/test-files-plugin.mjs\"]                                                                                                                                      | nothing  |
+      | tools/watch/scans.json                             | \"paths\": [\"scripts/stage-revision.mjs\"]                                                                                                                                         | nothing  |
       | tools/runtime/gate-job.mjs                         | import { quoted } from '../../packages/sandbox/src/quoted.ts';                                                                                                                      | nothing  |
 
   Scenario: a rule of the settings of Claude Code that refuses an edit has no part in a decision
@@ -375,6 +381,7 @@ Feature: rattle/surface.json lists every file of the repository that has a part 
       | package.json                                          | another  |
       | .github/workflows/loop-stage.yml                      | another  |
       | packages/sandbox/change-check.mjs                     | another  |
+      | packages/sandbox/prompts/spec-openai.json             | another  |
       | packages/sandbox/src/change-check.ts                  | another  |
       | packages/sandbox/src/pass-end.ts                      | another  |
       | packages/sandbox/src/step-tool.ts                     | another  |

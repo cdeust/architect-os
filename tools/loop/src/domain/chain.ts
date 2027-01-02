@@ -143,9 +143,18 @@ async function approvalRefusal(
   number: number,
   head: string,
 ): Promise<string | undefined> {
+  return standingReviewRefusal(await forge.reviews(number), context.operators, head);
+}
+
+/** Both launchers use the same operator list and the same handling of stale and dismissed reviews. */
+export function standingReviewRefusal(
+  reviews: Awaited<ReturnType<ForgeReader['reviews']>>,
+  operators: readonly number[],
+  head: string,
+): string | undefined {
   const last = new Map<number, { state: string; commit: string }>();
-  for (const review of await forge.reviews(number))
-    if (context.operators.includes(review.reviewer) && DECISIVE.includes(review.state))
+  for (const review of reviews)
+    if (operators.includes(review.reviewer) && DECISIVE.includes(review.state))
       last.set(review.reviewer, review);
   const standing = [...last.values()];
   if (standing.some((review) => review.state === 'CHANGES_REQUESTED')) return 'CHANGES_REQUESTED';

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { nativeSpecimenRouteSchema } from '@architect-os/sandbox/step-admission';
 import { createHash } from 'node:crypto';
 import { chmodSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -819,16 +820,22 @@ function sealedPayload(receipt: AdmissionReceiptView) {
       raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
       review,
     },
-    specimens: [
-      {
-        role: 'build',
-        model: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+    specimens: (receipt.openAI === 'workstation' ? ['build', 'review:correctness'] : ['build']).map(
+      (role) => ({
+        role,
+        model: receipt.openAI
+          ? { provider: 'openai', model: role === 'build' ? 'fixture' : 'fixture-review' }
+          : { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+        ...(receipt.openAI === 'workstation' && {
+          native_backend: nativeSpecimenRouteSchema.shape.backend.value,
+          host_policy_sha256: sha256Hex('host'),
+        }),
         prompt_sha256: sha256Hex('prompt'),
         oracle_sha256: sha256Hex('oracle'),
         cases_sha256: sha256Hex(JSON.stringify([caseInput])),
         results: [{ ...caseInput, observed: expected }],
-      },
-    ],
+      }),
+    ),
     target: receipt.target,
   };
 }
@@ -902,6 +909,56 @@ Given('a delivery admissions authority of the {word} adapter', function (name: s
     { 'in-memory': inMemoryAdmissions, file: fileAdmissions },
     this,
   );
+});
+
+Then('the sealed OpenAI receipt binds its {word} route', function (openAI: string) {
+  assert.ok(openAI === 'workstation' || openAI === 'other');
+  const receipt = { ...sampleReceipt('step'), openAI } as const;
+  const authority = admissionsOf(this);
+  const digest = authority.addSealed(receipt);
+  assert.deepEqual(authority.admissions.receipt('step', digest), receipt);
+});
+
+Then('the admission needs one Build and a reviewer alone cannot select OpenAI delivery', function () {
+  const root = realpathSync(temporaryDirectory(this));
+  const authority = join(root, 'authority');
+  const worktree = join(root, 'worktree');
+  const launcher = join(root, 'launcher');
+  for (const dir of [authority, worktree, launcher]) mkdirSync(dir, { mode: 0o700 });
+  const admissions = new FileAdmissions(worktree, launcher, authority);
+  const receipt = sampleReceipt('step');
+  const full = sealedPayload({ ...receipt, openAI: 'workstation' });
+  const build = full.specimens[0]!;
+  const review = full.specimens[1]!;
+  const remote = sealedPayload({ ...receipt, openAI: 'other' }).specimens[0]!;
+  const other = sealedPayload(receipt).specimens[0]!;
+  const read = (specimens: typeof full.specimens) => {
+    const payload = { ...full, specimens };
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(authority, `step-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    return admissions.receipt('step', digest);
+  };
+  assert.equal(read([review]), undefined);
+  assert.equal(read([build, build, review]), undefined);
+  assert.equal(read([other, build]), undefined);
+  assert.equal(read([build, other]), undefined);
+  assert.deepEqual(read([other, review]), receipt);
+  assert.deepEqual(read([review, other]), receipt);
+  assert.deepEqual(read([review, build]), { ...receipt, openAI: 'workstation' });
+  for (const specimens of [
+    [build],
+    [build, { ...review, role: 'prereview:correctness' }],
+    [build, { ...review, role: 'review' }],
+    [remote, review],
+    [build, { ...remote, role: review.role }],
+    [build, { ...review, model: other.model }],
+  ]) {
+    assert.deepEqual(read(specimens), { ...receipt, openAI: 'other' });
+  }
 });
 
 When('a sealed admission receipt for {string} is stored', function (step: string) {

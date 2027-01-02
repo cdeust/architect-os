@@ -1224,6 +1224,39 @@ Then('the issuer refuses with {string} and writes no receipt', function (code: s
   }
 });
 
+Then('the issuer rechecks the local host settings each time it selects a backend', function () {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'admit-local-')));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const settings = join(root, 'state', 'openai');
+  mkdirSync(settings, { recursive: true, mode: 0o700 });
+  const previous = process.env.ARCHITECT_OS_RUNTIME_ROOT;
+  try {
+    process.env.ARCHITECT_OS_RUNTIME_ROOT = root;
+    const select = productionAdmissionHost().nativeBackend!;
+    const mac = process.platform === 'darwin' && process.arch === 'arm64';
+    const linux = process.platform === 'linux' && process.arch === 'x64';
+    if (!mac && !linux) return assert.throws(select, /ADMIT_LOCAL_DOCKER_PLATFORM_UNSUPPORTED/);
+    if (!process.getuid?.()) return assert.throws(select, /ADMIT_LOCAL_DOCKER_REQUIRED/);
+    if (mac) {
+      assert.throws(select, /ADMIT_LOCAL_DOCKER_IMAGE_REQUIRED/);
+      const digest = 'a'.repeat(64);
+      const receipt = {
+        source: 'b'.repeat(40),
+        imageId: 'sha256:' + digest,
+        kitSha256: digest,
+        archiveSha256: digest,
+      };
+      writeFileSync(join(settings, 'mac-image.json'), JSON.stringify(receipt), { mode: 0o600 });
+    }
+    assert.equal(select(), 'docker');
+    writeFileSync(join(settings, 'backend.json'), '{"backend":"responses"}', { mode: 0o600 });
+    assert.throws(select, /ADMIT_LOCAL_DOCKER_REQUIRED/);
+  } finally {
+    if (previous === undefined) delete process.env.ARCHITECT_OS_RUNTIME_ROOT;
+    else process.env.ARCHITECT_OS_RUNTIME_ROOT = previous;
+  }
+});
+
 Then(
   'the production admission host reads the launcher of this package and the Step authority directory',
   function () {
@@ -1538,42 +1571,33 @@ Then(
   function () {
     const item = issuance(this);
     const step = parseStepFile(JSON.parse(readFileSync(join(item.request.folder, 'step.json'), 'utf8')));
-    const previous = process.env.ARCHITECT_OS_RUNTIME_ROOT;
-    const state = join(item.root, 'state', 'sbx');
-    mkdirSync(state, { recursive: true, mode: 0o700 });
-    writeFileSync(join(state, 'backend.json'), JSON.stringify({ backend: 'docker' }), { mode: 0o600 });
-    try {
-      process.env.ARCHITECT_OS_RUNTIME_ROOT = item.root;
-      const backend = productionAdmissionHost().nativeBackend!();
-      assert.equal(backend, 'docker');
-      preflightStepPolicy(step, {
-        ...item.host,
-        nativeBackend: () => assert.fail('Claude-only policy read the native backend'),
+    preflightStepPolicy(step, {
+      ...item.host,
+      nativeBackend: () => assert.fail('Claude-only policy read the native backend'),
+    });
+    const id = 'build-anchor';
+    const native = { provider: 'openai', model: ASTRA, backend: 'docker' } as const;
+    for (const nativeBackend of [undefined, () => 'responses' as const]) {
+      assert.throws(() => issueSpecimenAdmission(id, { ...item.host, nativeBackend }, native), {
+        message: 'ADMIT_SPECIMENS_NOT_HELD',
       });
-      const id = 'build-anchor';
-      const native = { provider: 'openai' as const, model: ASTRA, backend };
-      const issued = issueSpecimenAdmission(id, item.host, native);
-      const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
-      const subject = specimenSubject(item, id);
-      const specimen = item.held.specimens().find((s) => s.id === id)!;
-      const { launcher } = nativeSpecimenBinding(
-        specimen,
-        subject,
-        item.host.readLauncher,
-        native.model,
-        backend,
-      );
-      assert.equal(
-        requireSpecimenAdmission(receipt, { ...subject, launcher, native }),
-        issued.approved_sha256,
-      );
-      assert.throws(() => requireSpecimenAdmission(receipt, { ...subject, native }), {
-        message: 'SPECIMEN_ADMISSION_MISMATCH',
-      });
-    } finally {
-      if (previous === undefined) delete process.env.ARCHITECT_OS_RUNTIME_ROOT;
-      else process.env.ARCHITECT_OS_RUNTIME_ROOT = previous;
     }
+    const host = { ...item.host, nativeBackend: () => 'docker' as const };
+    const issued = issueSpecimenAdmission(id, host, native);
+    const receipt = readStepAdmission(issued.path, join(PKG, '..', '..'), item.authority);
+    const subject = specimenSubject(item, id);
+    const specimen = item.held.specimens().find((s) => s.id === id)!;
+    const { launcher } = nativeSpecimenBinding(
+      specimen,
+      subject,
+      item.host.readLauncher,
+      native.model,
+      native.backend,
+    );
+    assert.equal(requireSpecimenAdmission(receipt, { ...subject, launcher, native }), issued.approved_sha256);
+    assert.throws(() => requireSpecimenAdmission(receipt, { ...subject, native }), {
+      message: 'SPECIMEN_ADMISSION_MISMATCH',
+    });
   },
 );
 

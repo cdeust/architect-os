@@ -18,13 +18,17 @@ import { once } from 'node:events';
 import { spawnSync } from 'node:child_process';
 import { Then, type DataTable } from '@cucumber/cucumber';
 import {
+  armPolicySchema,
   dockerPolicySchema,
   dockerMounts,
   dockerCreateArguments,
   requireDockerInspection,
   dockerRootless,
+  portableCreateArguments,
+  requirePortableInspection,
   type DockerLaunch,
   type DockerPolicy,
+  type PortableLaunch,
 } from '../../src/docker-contract.js';
 import { applyDockerDelta, removeDockerStage, stageDockerWorktree } from '../../src/docker-worktree.js';
 import { withDockerRelay } from '../../src/docker-runtime.js';
@@ -32,6 +36,37 @@ import { withDockerRelay } from '../../src/docker-runtime.js';
 export const policy: DockerPolicy = JSON.parse(
   readFileSync(new URL('../../docker/isolation.json', import.meta.url), 'utf8'),
 );
+
+Then('the guest checks the signed snapshots before installing the pinned packages', function () {
+  const recipe = readFileSync(new URL('../../docker/arm64.dockerfile', import.meta.url), 'utf8');
+  const install = recipe.split('apt-get install -y --no-install-recommends ');
+  assert.equal(install.length, 2);
+  const before = install[0]!;
+  assert.ok(before.includes('Dir::Etc::sourceparts "-";'));
+  assert.ok(before.includes('apt-get update --error-on=any'));
+  assert.ok(before.includes('sha256sum --check --strict -'));
+  const sources = before.split('\n').filter((line) => line.trimStart().startsWith("'deb "));
+  assert.equal(sources.length, 2);
+  for (const archive of ['debian', 'debian-security']) {
+    const suite = archive.replace('debian', 'bookworm');
+    const url = `https://snapshot.debian.org/archive/${archive}/`;
+    const source = sources.find((line) => line.includes(url));
+    assert.ok(source && source.includes('signed-by=/usr/share/keyrings/debian-archive-keyring.gpg'));
+    const stamp = source.split(url)[1]!.split('/')[0]!;
+    assert.match(stamp, /^\d{8}T\d{6}Z$/);
+    assert.ok(source.includes(`${url}${stamp}/ ${suite} main'`));
+    const index = `snapshot.debian.org_archive_${archive}_${stamp}_dists_${suite}_InRelease`;
+    const pin = before.split('\n').find((line) => line.includes(index));
+    assert.match(pin?.trim().split('  ')[0] ?? '', /^'[a-f0-9]{64}$/);
+  }
+  const packages = install[1]!.split('\\')[0]!.trim().split(/\s+/);
+  assert.deepEqual(
+    packages.map((pkg) => pkg.split('=')[0]),
+    ['python3', 'findutils', 'git'],
+  );
+  for (const pkg of packages) assert.match(pkg, /^[a-z0-9-]+=[0-9][a-zA-Z0-9:.+~-]*$/);
+});
+
 const launch = (role: 'build' | 'review'): DockerLaunch => ({
   role,
   name: 'aos-docker-' + 'a'.repeat(36),
@@ -122,6 +157,59 @@ export const inspect = (config: DockerLaunch) => {
     NetworkSettings: { Networks: { none: {} } },
   };
 };
+// A portable guest has one daemon-owned volume. It never inherits the Linux controller's bind list.
+export function portableInspect(config: PortableLaunch) {
+  const { role, imageId, volume, policy } = config;
+  const common = inspect(launch(role === 'seed' ? 'build' : role));
+  const masks: Record<string, string> = {};
+  if (role === 'build')
+    for (const part of ['.git', '.claude', '.codex', 'steps', 'reflection'])
+      masks['/workspace/' + part] = 'ro,nosuid,nodev,noexec';
+  return {
+    ...common,
+    Id: '',
+    Image: imageId,
+    Name: '/' + config.name,
+    State: { Running: false, ExitCode: 0 },
+    Config: {
+      ...common.Config,
+      Env: [] as string[],
+      Image: imageId,
+      User: '10001:10001',
+      Cmd: ['-I', '-B', '/opt/aos-builder/portable.py', role, '10001', '10001'],
+    },
+    HostConfig: {
+      ...common.HostConfig,
+      Init: false,
+      SecurityOpt: ['no-new-privileges'],
+      Memory: policy.memoryBytes,
+      MemorySwap: policy.memoryBytes,
+      NanoCpus: policy.nanoCpus,
+      PidsLimit: policy.pidsLimit,
+      Tmpfs: { '/tmp': `rw,nosuid,nodev,size=${policy.tmpBytes}`, ...masks },
+      Mounts: [
+        {
+          Type: 'volume',
+          Source: volume,
+          Target: '/workspace',
+          ReadOnly: role === 'review',
+          VolumeOptions: {},
+        },
+      ],
+    },
+    Mounts: [
+      {
+        Type: 'volume',
+        Name: volume,
+        Source: '/var/lib/docker/volumes/' + volume + '/_data',
+        Driver: 'local',
+        Destination: '/workspace',
+        RW: role !== 'review',
+        Propagation: '',
+      },
+    ],
+  };
+}
 Then('Docker requires complete asset identifiers and an explicit rootless capability', () => {
   assert.deepEqual(dockerPolicySchema.parse(policy), policy);
   for (const key of ['image', 'archive', 'archiveSha512', 'clientSha256'] as const) {
@@ -301,16 +389,147 @@ Then('Docker verifies both the requested binds and each effective mount', () => 
     );
 });
 
+function alterObservation(observed: Record<string, unknown>, field: string, value: string) {
+  const path = field.split('.');
+  const key = path.pop()!;
+  let target = observed;
+  for (const part of path) target = target[part] as Record<string, unknown>;
+  target[key] = JSON.parse(value);
+}
 Then('Docker refuses these individual changes and reports the failed fact', (table: DataTable) => {
   const cfg = launch('build');
   for (const row of table.hashes()) {
     const observed = inspect(cfg);
-    const path = row.field!.split('.');
-    const key = path.pop()!;
-    let target: Record<string, unknown> = observed;
-    for (const part of path) target = target[part] as Record<string, unknown>;
-    target[key] = JSON.parse(row.value!);
+    alterObservation(observed, row.field!, row.value!);
     assert.throws(() => requireDockerInspection(cfg, imageId, observed, true), refused(row.fact!), row.field);
+  }
+});
+
+function portableLaunch(role: PortableLaunch['role']): PortableLaunch {
+  const session = 'aos-docker-31679ec6-1fec-40e3-943c-e0028815bb06';
+  return {
+    name: session + (role === 'seed' ? '-seed' : ''),
+    volume: session + '-work',
+    role,
+    imageId,
+    policy: armPolicySchema.parse(
+      JSON.parse(readFileSync(new URL('../../docker/arm64.json', import.meta.url), 'utf8')),
+    ),
+  };
+}
+Then('portable Docker confines the {string} role without host mounts', (role: PortableLaunch['role']) => {
+  const cfg = portableLaunch(role);
+  const observed = portableInspect(cfg);
+  const host = observed.HostConfig;
+  assert.deepEqual(portableCreateArguments(cfg), [
+    'create',
+    '--name',
+    cfg.name,
+    '--platform',
+    'linux/arm64',
+    '--pull',
+    'never',
+    '--network',
+    'none',
+    '--read-only',
+    '--cap-drop',
+    'ALL',
+    '--security-opt',
+    'no-new-privileges',
+    '--ipc',
+    'none',
+    '--cgroupns',
+    'private',
+    '--user',
+    '10001:10001',
+    '--pids-limit',
+    String(host.PidsLimit),
+    '--memory',
+    String(host.Memory),
+    '--memory-swap',
+    String(host.MemorySwap),
+    '--cpus',
+    String(host.NanoCpus / 1e9),
+    '--init=false',
+    '--log-driver',
+    'none',
+    '--interactive',
+    ...Object.entries(host.Tmpfs).flatMap(([path, mode]) => ['--tmpfs', path + ':' + mode]),
+    '--workdir',
+    '/workspace',
+    '--mount',
+    'type=volume,source=' + cfg.volume + ',target=/workspace' + (role === 'review' ? ',readonly' : ''),
+    '--entrypoint',
+    '/usr/bin/python3',
+    imageId,
+    ...observed.Config.Cmd,
+  ]);
+  requirePortableInspection(cfg, observed);
+  // The daemon may reorder the tmpfs map and omit default options.
+  host.SecurityOpt[0] = 'no-new-privileges=true';
+  const mount = host.Mounts[0]!;
+  Reflect.deleteProperty(mount, 'VolumeOptions');
+  if (role !== 'review') Reflect.deleteProperty(mount, 'ReadOnly');
+  Object.assign(host, { Tmpfs: Object.fromEntries(Object.entries(host.Tmpfs).reverse()) });
+  requirePortableInspection(cfg, observed);
+  Object.assign(host, { VolumeDriver: 'local' });
+  Object.assign(observed.Config, { Volumes: { '/workspace': {} } });
+  requirePortableInspection(cfg, observed);
+  if (role === 'review') {
+    Reflect.deleteProperty(mount, 'ReadOnly');
+    assert.throws(() => requirePortableInspection(cfg, observed), refused('mounts'));
+  }
+  for (const declared of [true, false]) {
+    const changed = portableInspect(cfg);
+    const target = declared ? changed.HostConfig : changed;
+    Object.assign(target, { Mounts: { 0: target.Mounts[0], length: 1 } });
+    assert.throws(() => requirePortableInspection(cfg, changed), refused('mounts'));
+  }
+  for (const path of Object.keys(host.Tmpfs)) {
+    const changed = portableInspect(cfg);
+    Reflect.deleteProperty(changed.HostConfig.Tmpfs, path);
+    assert.throws(() => requirePortableInspection(cfg, changed), refused('mounts'), path);
+  }
+});
+
+Then('portable Docker refuses substituted launch identities and non-ARM64 assets', () => {
+  const cfg = portableLaunch('build');
+  assert.equal(armPolicySchema.safeParse(policy).success, false);
+  assert.equal(dockerPolicySchema.safeParse(cfg.policy).success, false);
+  assert.equal(armPolicySchema.safeParse({ ...cfg.policy, archive: policy.archive }).success, false);
+  for (const archive of ['x' + cfg.policy.archive, cfg.policy.archive + 'x'])
+    assert.equal(armPolicySchema.safeParse({ ...cfg.policy, archive }).success, false);
+  const bad: Partial<PortableLaunch>[] = [
+    { name: cfg.name + '-seed' },
+    { role: 'seed' },
+    { role: 'other' as PortableLaunch['role'] },
+    { volume: 'x' + cfg.volume },
+    { volume: [cfg.volume] as unknown as string },
+    { volume: 'aos-docker-' + 'b'.repeat(36) + '-work' },
+    { volume: cfg.volume + ',volume-opt=device=/' },
+    { imageId: 'guest:latest' },
+    { imageId: 'x' + imageId },
+    { imageId: [imageId] as unknown as string },
+    { imageId: cfg.policy.image },
+    { imageId: imageId + '0' },
+  ];
+  for (const change of bad) {
+    const invalid = { ...cfg, ...change };
+    const error = { message: 'DOCKER_LAUNCH_INVALID' };
+    assert.throws(() => portableCreateArguments(invalid), error, JSON.stringify(change));
+    assert.throws(
+      () => requirePortableInspection(invalid, portableInspect(invalid)),
+      error,
+      JSON.stringify(change),
+    );
+  }
+});
+Then('portable Docker refuses each of these altered observations', (table: DataTable) => {
+  for (const row of table.hashes()) {
+    const cfg = portableLaunch(row.role as PortableLaunch['role']);
+    const observed = portableInspect(cfg);
+    alterObservation(observed, row.field!, row.value!);
+    assert.throws(() => requirePortableInspection(cfg, observed), refused(row.fact!), row.field);
   }
 });
 

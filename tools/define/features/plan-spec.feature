@@ -24,6 +24,25 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
     Given a bound run for the runtime entry check
     Then the shared planning entry routes OpenAI only on the subscription and keeps the private cost ledger
 
+  Scenario: A new local review shows invisible characters before any approval
+    Then the first local decision prints the escaped Intent and waits for the proposed commit
+
+  Scenario: A missing local revision has a stable error at the planning entry
+    Given a bound run for the runtime entry check
+    Then a missing local revision refuses planning before observation or model access
+
+  Scenario: A resumed Spec is rechecked on both sides of each review
+    Then a changed Spec stops before any further pull request or local acceptance
+
+  Scenario Outline: Only a current and confirmed Intent can be used to propose a Spec
+    Then the local review stops at the last valid decision when the Intent has "<fault>"
+
+    Examples:
+      | fault                      |
+      | missing input              |
+      | edits during review        |
+      | edits after review         |
+
   Scenario: The operator corrects a material constraint and accepts only the resulting Define input
     Given a bound run for the runtime entry check
     Then the corrected private intent starts once, resumes unchanged and refuses a later edit
@@ -54,6 +73,7 @@ Feature: npm run plan:spec drives Spec planning through the dispatcher port
       | substituted reviewer   | SPEC_INTENT_PROVIDER_MISMATCH    |
       | substituted drafter    | SPEC_INTENT_PROVIDER_MISMATCH    |
       | substituted panel      | SPEC_INTENT_PROVIDER_MISMATCH    |
+      | implicit OpenAI role   | SPEC_INTENT_PROVIDER_MISMATCH    |
       | relative source        | SPEC_REQUEST_INVALID             |
       | missing source         | SPEC_INTENT_CHANGED              |
 

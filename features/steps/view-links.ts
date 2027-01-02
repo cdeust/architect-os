@@ -314,7 +314,7 @@ Then('the legibility of the views is refused, because {string}', function (reaso
 });
 
 Then(
-  'the linked technical reference puts the SBX builder with its proof, and no row of the roadmap names it',
+  'the linked technical reference puts the native OpenAI builder with its proof, and no row of the roadmap names it',
   function () {
     const page = stored<string>(this, 'sourceText');
     assert.match(page, /\(technical-reference\.md#what-is-proven-and-how-to-replay-it\)/);
@@ -329,12 +329,12 @@ Then(
       .filter((line) => line.startsWith('|'))
       .map((row) => row.split('|')[1]!.trim());
     assert.ok(
-      !labels.some((label) => /builder from another provider|production sbx builder/i.test(label)),
+      !labels.some((label) => /builder from another provider|production native OpenAI builder/i.test(label)),
       'the implemented builder still appears on the roadmap',
     );
     const nativeProof = proof
       .split('\n')
-      .filter((row) => row.startsWith('|') && row.includes('(../bench/sbx/native-builder.feature)'));
+      .filter((row) => row.startsWith('|') && row.includes('(../bench/docker/native-codex.mjs)'));
     assert.ok(nativeProof.length > 0, 'expected a proof row linking the native builder scenarios');
     for (const row of nativeProof)
       assert.ok(!row.split('|')[1]!.includes('`next`'), 'a native proof is marked next');
@@ -342,8 +342,24 @@ Then(
       nativeProof.some((row) => row.includes('Astra') && row.includes('Sol')),
       'the native proof names both models',
     );
-    const open = reference.slice(reference.indexOf('**Not yet shown.**'));
-    for (const text of ['real model chooses', 'Secret Service', 'monetary cost'])
-      assert.ok(open.slice(0, 700).includes(text), `the open items omit: ${text}`);
+    const mac = proof
+      .split('\n')
+      .find(
+        (row) => row.startsWith('|') && row.includes('(https://github.com/cdeust/architect-os/pull/470)'),
+      );
+    assert.ok(mac, 'expected a separate proof row for the live Mac delivery');
+    assert.ok(!nativeProof.includes(mac) && !mac.includes('`next`'), 'the Mac proof must stand on its own');
+    for (const text of [
+      'macOS ARM64',
+      'model chose the patch',
+      'af41c3832',
+      'eccfa4839',
+      '(design/journal/525.md)',
+    ])
+      assert.ok(mac.includes(text), `the Mac proof omits: ${text}`);
+    const open = reference.split('\n').find((line) => line.startsWith('**What remains open.**'));
+    assert.ok(open, 'expected the limits of the workstation trials');
+    for (const text of ['six new observations', 'fresh Mac installation', 'Secret Service', 'monetary cost'])
+      assert.ok(open.includes(text), `the open items omit: ${text}`);
   },
 );

@@ -97,6 +97,19 @@ export function parsePlanProposal(raw: unknown) {
     .parse(raw);
 }
 
+/** A clarification may split verification of one draft PR criterion across publication. It cannot change the approved scope. */
+export function parsePlanClarification(text: string) {
+  return z
+    .strictObject({
+      version: z.literal(1),
+      original_approval_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+      verification: readableText(z.string().trim().min(1)),
+      risks: planRisks,
+      draft_criterion: z.string().min(1).optional(),
+    })
+    .parse(JSON.parse(text));
+}
+
 /** A host policy may bind each approved criterion to one mandatory check.
  * Earlier checks in the Step are prerequisites. Spec never selects commands. */
 export interface AcceptanceCheck {

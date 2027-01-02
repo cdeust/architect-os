@@ -100,7 +100,7 @@ Then(
     truncateSync(file, readFileSync(file).length / 2);
     const damaged = readFileSync(file, 'utf8');
     // The later decision is whole, yet nothing proves any more that it succeeds this one.
-    const refused = { message: 'SBX_INVALID_SETTING' };
+    const refused = { message: 'OPENAI_INVALID_SETTING' };
     assert.throws(() => nativeSpecimenPorts().replayApproval(root), refused);
     await assert.rejects(approve('yes', first), refused);
     assert.equal(readFileSync(file, 'utf8'), damaged);

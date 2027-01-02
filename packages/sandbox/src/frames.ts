@@ -5,6 +5,11 @@
  * Node also runs this file as it is, for the tools of a session (tool-guest-main.mjs).
  */
 export async function* frames(stream: NodeJS.ReadableStream, limit = Infinity) {
+  for await (const frame of sizedFrames(stream, limit)) yield frame.value;
+}
+
+/** Keep the original line size, excluding LF. Serializing the parsed value loses padding and escapes. */
+export async function* sizedFrames(stream: NodeJS.ReadableStream, limit: number) {
   let parts: Buffer[] = [];
   let bytes = 0;
   for await (const raw of stream) {
@@ -14,18 +19,19 @@ export async function* frames(stream: NodeJS.ReadableStream, limit = Infinity) {
       const newline = chunk.indexOf(10, start);
       const end = newline === -1 ? chunk.length : newline;
       bytes += end - start;
-      if (bytes > limit) throw Error('SBX_FRAME_LIMIT');
+      if (bytes > limit) throw Error('OPENAI_FRAME_LIMIT');
       parts.push(chunk.subarray(start, end));
       if (newline === -1) break;
       try {
-        yield JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(parts)));
+        const value = JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(Buffer.concat(parts)));
+        yield { value, bytes };
       } catch {
-        throw Error('SBX_FRAME_INVALID');
+        throw Error('OPENAI_FRAME_INVALID');
       }
       parts = [];
       bytes = 0;
       start = end + 1;
     }
   }
-  if (bytes) throw Error('SBX_FRAME_INCOMPLETE');
+  if (bytes) throw Error('OPENAI_FRAME_INCOMPLETE');
 }

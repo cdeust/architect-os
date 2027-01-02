@@ -6,6 +6,7 @@ import { Then } from '@cucumber/cucumber';
 import { z } from 'zod';
 import { parseDefinePlanningReply } from '../../src/define.js';
 import {
+  parsePlanClarification,
   parsePlanPolicy,
   parsePlanProposal,
   parseReviewedPlan,
@@ -30,6 +31,24 @@ function proposal(extra: Proposal = {}): Proposal {
 
 /** SHA-256 of the fixture proposal above, as written (`JSON.stringify` and its LF), pinned before files and risks. */
 const PINNED_PROPOSAL_SHA256 = '277553179f2a795c95cd74ab382e7dd33bf6790ad3399511a9a79168b5addaf3';
+
+Then('a private Plan clarification requires an exact approval digest and trims verification only', () => {
+  const digest = createHash('sha256').update('reviewed plan').digest('hex');
+  const edit = {
+    version: 1,
+    original_approval_sha256: digest,
+    verification: '  Run the regression.  ',
+    risks: ['Loss of review context'],
+    draft_criterion: 'AC-1',
+  };
+  const parse = (patch: Partial<typeof edit>) =>
+    parsePlanClarification(JSON.stringify({ ...edit, ...patch }));
+  assert.deepEqual(parse({}), { ...edit, verification: 'Run the regression.' });
+  for (const original_approval_sha256 of ['0' + digest, digest + '0', digest.slice(1), 'g'.repeat(64)])
+    assert.throws(() => parse({ original_approval_sha256 }), z.ZodError);
+  assert.throws(() => parse({ verification: '  ' }), z.ZodError);
+  assert.throws(() => parse({ draft_criterion: '' }), z.ZodError);
+});
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 

@@ -1,10 +1,6 @@
-// The ephemeral Docker alternative. All daemon operations are host-only; the container never sees the daemon socket.
+// Ephemeral Docker execution. All daemon operations are host-only; the container never sees the daemon socket.
 // A host Unix socket forwards to the one existing ResponsesProxy loopback port. No container network or DNS is enabled.
-import {
-  spawn,
-  type ChildProcessWithoutNullStreams,
-  type SpawnOptionsWithoutStdio,
-} from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import {
   chmodSync,
@@ -30,6 +26,8 @@ import {
   shellWord,
   validMountPath,
   type DockerLaunch,
+  type DockerContainer,
+  type DockerHost,
   type DockerPolicy,
   type DockerRole,
 } from './docker-contract.js';
@@ -37,23 +35,26 @@ import { operatorEnd } from './operator-end.js';
 import { runInOwnGroup } from './own-group.js';
 import { publishPrivate } from './private-publication.js';
 import { removalProgram, requireAdmittedRun } from './runtime-context.js';
-import { checkSbxWorktree } from './sbx-vm.js';
 import { removeDockerStage, reservedDockerPaths, stageDockerWorktree } from './docker-worktree.js';
+import { withPortableContainer, type PortableAssets } from './docker-portable.js';
+import { macController } from './local-docker.js';
 
-/** Trusted host primitives. Admission, command construction and both inspections stay in the runtime. */
-export interface DockerHost {
-  readonly platform: NodeJS.Platform;
-  readonly arch: NodeJS.Architecture;
-  readonly getuid?: () => number;
-  readonly exists: (file: string) => boolean;
-  readonly exec: typeof runInOwnGroup;
-  readonly spawn: (
-    file: string,
-    args: string[],
-    options: SpawnOptionsWithoutStdio,
-  ) => ChildProcessWithoutNullStreams;
-  readonly removeStage: typeof removeDockerStage;
+// A host hard link can make an apparently local write modify a second pathname outside the mount.
+export function checkDockerWorktree(root: string) {
+  if (realpathSync(root) !== root) throw Error('DOCKER_WORKTREE');
+  function visit(dir: string) {
+    for (const name of readdirSync(dir)) {
+      const file = join(dir, name);
+      const stat = lstatSync(file);
+      if (stat.isDirectory()) visit(file);
+      else if (!stat.isSymbolicLink() && (!stat.isFile() || stat.nlink !== 1))
+        throw Error('DOCKER_WORKTREE_ENTRY');
+    }
+  }
+  visit(root);
 }
+
+export type { DockerHost, DockerContainer } from './docker-contract.js';
 export function productionDockerHost(): DockerHost {
   return {
     platform: process.platform,
@@ -101,22 +102,17 @@ export async function withDockerRelay<T>(path: string, port: number, use: () => 
     await server[Symbol.asyncDispose]();
   }
 }
-export interface DockerAssets {
+export interface RootlessAssets {
+  readonly image?: never;
   readonly policy: DockerPolicy;
   readonly archive: string;
+}
+export type DockerAssets = (RootlessAssets | (PortableAssets & { readonly archive?: never })) & {
   readonly bootstrap: string;
   readonly guest: string;
   readonly install: string;
   readonly delta: string;
-}
-export interface DockerContainer {
-  name: string;
-  signal: AbortSignal;
-  /** Ends the container and its client: the session can no longer succeed. */
-  stop: () => void;
-  uid: number;
-  pipes: () => ChildProcessWithoutNullStreams;
-}
+};
 export class DockerInterrupted extends Error {
   constructor(readonly container: string) {
     super('DOCKER_INTERRUPTED');
@@ -206,7 +202,13 @@ export async function withDockerContainer<T>(
   host: DockerHost = productionDockerHost(),
 ) {
   requireAdmittedRun();
-  checkSbxWorktree(workspace);
+  checkDockerWorktree(workspace);
+  if (macController(host)) {
+    if (!assets.image) throw Error('DOCKER_ARM64_IMAGE_REQUIRED');
+    localOutside(workspace, process.env.ARCHITECT_OS_RUNTIME_ROOT!);
+    return withPortableContainer(host, workspace, role, assets, use, (name) => new DockerInterrupted(name));
+  }
+  if (assets.image) throw Error('DOCKER_PLATFORM_UNSUPPORTED');
   const hostUid = dockerHostUid(host);
   const uid = 10001,
     gid = 10001;
@@ -371,7 +373,7 @@ export async function withDockerContainer<T>(
       if (primary !== undefined) {
         const name =
           primary instanceof Error &&
-          /^(?:DOCKER|SBX)_[A-Z_]+(?::(?:image|network|process|mounts|limits|client)(?:,(?:image|network|process|mounts|limits|client))*)?$/.test(
+          /^(?:DOCKER|OPENAI)_[A-Z_]+(?::(?:image|network|process|mounts|limits|client)(?:,(?:image|network|process|mounts|limits|client))*)?$/.test(
             primary.message,
           )
             ? primary.message

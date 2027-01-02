@@ -114,7 +114,7 @@ export function admittedFixture(
         model,
       },
       ...(provider === 'openai'
-        ? { native_backend: 'sbx', host_policy_sha256: hash('fixture decision of the operator') }
+        ? { native_backend: 'docker', host_policy_sha256: hash('fixture decision of the operator') }
         : {}),
       prompt_sha256: hash(subject.launcher[prompt]!),
       ...('rubric' in slot ? { rubric_sha256: hash(subject.launcher[slot.rubric as string]!) } : {}),

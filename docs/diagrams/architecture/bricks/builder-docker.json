@@ -1,0 +1,17 @@
+{
+  "anchor": "build",
+  "slot": 2,
+  "title": "Builder: Codex in Docker",
+  "status": "ready",
+  "text": "The host checks the isolated client and its changes. Review gets a read-only copy. Each qualification binds one launcher and installation.",
+  "practice": {
+    "name": "Subagents",
+    "pages": "p. 27-29"
+  },
+  "evidence": [
+    "packages/sandbox/features/docker-runtime.feature",
+    "packages/sandbox/features/codex-client.feature",
+    "packages/sandbox/features/docker-worktree.feature",
+    "packages/sandbox/features/local-docker.feature"
+  ]
+}

@@ -54,7 +54,7 @@ const specimen = z.strictObject({
   expected: outcome,
   observed: outcome,
 });
-export const nativeBackendSchema = z.enum(['sbx', 'docker', 'responses']);
+export const nativeBackendSchema = z.enum(['docker', 'responses']);
 const promptProof = z
   .strictObject({
     role: z.string().min(1),
@@ -70,10 +70,7 @@ const promptProof = z
     cases_sha256: sha,
     results: z.array(specimen).min(1),
   })
-  .refine(
-    (proof) =>
-      ['sbx', 'docker'].includes(String(proof.native_backend)) === (proof.host_policy_sha256 !== undefined),
-  )
+  .refine((proof) => (proof.native_backend === 'docker') === (proof.host_policy_sha256 !== undefined))
   .refine((proof) => (proof.native_backend === 'responses') === (proof.native_client_sha256 !== undefined));
 // A direct Step has one host driver. Its Build and Review proofs must pin the same bytes,
 // including when the proof is re-read from the previous admission for a subsequent pass.
@@ -97,6 +94,7 @@ const admittedTarget = z.strictObject({
   repository: z.string().regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/),
   destination: z.string().min(1),
 });
+export const admittedRepository = admittedTarget.shape.repository;
 const relaunch = z.strictObject({
   pass: z.number().int().min(2).max(3),
   after: z.string().regex(/^[a-z][a-z0-9-]{0,31}$/),
@@ -128,10 +126,10 @@ const authority = z.strictObject({
 export const nativeSpecimenRouteSchema = z.strictObject({
   provider: z.literal('openai'),
   model: codexModelSchema,
-  backend: z.enum(['sbx', 'docker']),
+  backend: z.literal('docker'),
 });
 export type NativeSpecimenRoute = z.infer<typeof nativeSpecimenRouteSchema>;
-// The unprivileged workstation CLI still accepts exactly the two subscription backends.
+// The unprivileged workstation CLI accepts only Docker subscription sessions.
 // Only the hosted launcher issues and consumes a direct Responses qualification receipt.
 export const responsesSpecimenRouteSchema = nativeSpecimenRouteSchema.extend({
   backend: z.literal('responses'),

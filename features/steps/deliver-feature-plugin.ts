@@ -57,7 +57,7 @@ interface DeliverWorkspace {
   readonly launcher: string;
   readonly symlinkLauncher: string;
   readonly worktree: string;
-  readonly runtimeRoot: string;
+  readonly runtimeRoot: string | undefined;
   readonly specRoot: string;
   readonly staging: string;
   readonly target: string;
@@ -108,6 +108,13 @@ const subArgs = subDash >= 0 ? filtered.slice(subDash + 1) : [];
 
 if (scriptName === 'plan:spec') {
   process.stdout.write(JSON.stringify({ status: 'reviewed', define: '/tmp/d.json', reviewed_plan: '/tmp/p.json' }) + '\\n');
+  process.exit(0);
+}
+if (scriptName === 'plan:grounded' && subArgs[5] === '--review-pulls') {
+  process.stdout.write(JSON.stringify({
+    status: mode === 'missing-approval' ? 'reviewed' : 'approved',
+    step: 'add-widget', define: '/private/d.json', reviewed_plan: '/private/p.json', policy: '/private/grounded-policy.json'
+  }) + '\\n');
   process.exit(0);
 }
 if (scriptName === 'plan') {
@@ -356,9 +363,10 @@ function createWorkspace(mode = 'default'): DeliverWorkspace {
   };
 }
 
-function runDeliverBin(args: readonly string[], runtimeRoot: string): DeliverRunResult {
+function runDeliverBin(args: readonly string[], runtimeRoot: string | undefined): DeliverRunResult {
   const previous = process.env['ARCHITECT_OS_RUNTIME_ROOT'];
-  process.env['ARCHITECT_OS_RUNTIME_ROOT'] = runtimeRoot;
+  if (runtimeRoot === undefined) delete process.env['ARCHITECT_OS_RUNTIME_ROOT'];
+  else process.env['ARCHITECT_OS_RUNTIME_ROOT'] = runtimeRoot;
   let stdout = '';
   let stderr = '';
   let timestamp = 1500;
@@ -433,6 +441,10 @@ Given('a stubbed Architect OS deliver workspace', function () {
   this.state['deliverWs'] = createWorkspace('default');
 });
 
+Given('a stubbed delivery workspace with a {string} runtime root', function (root: string) {
+  this.state['deliverWs'] = { ...createWorkspace(), runtimeRoot: root === 'missing' ? undefined : 'runtime' };
+});
+
 Then('the delivery adapter includes plan-grounded in its usage', function () {
   const result = runDeliverBin([], tmpdir());
   assert.equal(result.status, 2);
@@ -496,6 +508,155 @@ Then('the host receives a single draft delivery for the selected step', function
   assert.equal(call.cwd, ws.worktree);
   assert.deepEqual(call.args.slice(6), ['deliver', '--', 'add-widget', '--draft']);
 });
+
+function runOpenAICycle(ws: DeliverWorkspace, mode: string) {
+  return runDeliverBin(
+    [
+      'openai-delivery',
+      '--launcher',
+      ws.launcher,
+      '--worktree',
+      ws.worktree,
+      ...(mode === 'absent session' ? [] : ['--session', mode === 'invalid session' ? '../run' : 'fixture']),
+      '--spec-root',
+      ws.specRoot,
+      '--request',
+      ws.requestOut,
+      '--codebase',
+      join(ws.launcher, 'codebase'),
+      '--policy',
+      ws.policyOut,
+      '--staging-dir',
+      ws.staging,
+      ...(mode === 'resume-reviewed' ? ['--resume-reviewed'] : []),
+    ],
+    ws.runtimeRoot,
+  );
+}
+
+Then('the OpenAI review cycle with {string} stops after {string}', function (mode: string, expected: string) {
+  const ws = createWorkspace(mode);
+  const result = runOpenAICycle(ws, mode);
+  const calls = readFileSync(ws.logFile, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line).args.slice(6));
+  assert.deepEqual(
+    calls.map((args) => args[0]),
+    expected.split(' '),
+  );
+  assert.deepEqual(
+    calls[0].slice(7),
+    mode === 'resume-reviewed' ? ['--review-pulls', '--resume-reviewed'] : ['--review-pulls'],
+  );
+  if (calls.length > 1)
+    assert.deepEqual(calls[1].slice(2), [
+      'materialize',
+      '/private/d.json',
+      '/private/p.json',
+      '/private/grounded-policy.json',
+      ws.stepFolder,
+    ]);
+  if (expected.endsWith('deliver')) {
+    assert.equal(result.status, 0);
+    assert.deepEqual(calls.at(-1), [
+      'deliver',
+      '--',
+      mode === 'relaunch-pass-2' ? 'add-widget-p2' : 'add-widget',
+      '--draft',
+    ]);
+    assert.equal(JSON.parse(result.stdout).status, 'delivered');
+  } else assert.notEqual(result.status, 0);
+});
+
+Then(
+  'the OpenAI handoff refuses {string} after {int} calls with exit {int} and {string}',
+  function (fault: string, count: number, status: number, reason: string) {
+    const ws = createWorkspace();
+    const sources = ['/private/define.json', '/private/plan.json', '/private/policy.json'];
+    const replies = [
+      {
+        status: 'approved',
+        step: 'add-widget',
+        define: sources[0],
+        reviewed_plan: sources[1],
+        policy: sources[2],
+      },
+      { status: 'materialized', folder: ws.stepFolder },
+      { status: 'issued', step: 'add-widget', path: '/private/receipt.json' },
+    ];
+    const edits: Record<string, object | null> = {
+      'null decision': null,
+      'no approval': { status: 'reviewed' },
+      'non-text step': { step: ['add-widget'] },
+      'invalid step': { step: '../widget' },
+      'relative define': { define: 'define.json' },
+      'relative plan': { reviewed_plan: 'plan.json' },
+      'relative policy': { policy: 'policy.json' },
+      'null materialization': null,
+      'unpublished inputs': { status: 'prepared' },
+      'another folder': { folder: ws.staging },
+      'null receipt': null,
+      'unissued receipt': { status: 'refused' },
+      'another step': { step: 'other' },
+      'non-text receipt': { path: null },
+      'relative receipt': { path: 'receipt.json' },
+    };
+    let calls = 0;
+    const launch = mock.method(childProcess, 'spawnSync', () => {
+      const index = calls++;
+      const edit = count === index + 1 ? edits[fault] : undefined;
+      const output = edit === null ? null : { ...replies[index], ...edit };
+      return {
+        status: index + 1 === count && fault.endsWith('failed') ? status : 0,
+        stderr: 'architect-os plan: PLAN_NOT_APPROVED\n',
+        stdout: JSON.stringify(output),
+      };
+    });
+    try {
+      syncBuiltinESMExports();
+      const result = runOpenAICycle(ws, fault);
+      assert.deepEqual(result, {
+        status,
+        stdout: '',
+        stderr: reason === '' ? '' : 'architect-os-deliver: ' + reason + '\n',
+      });
+      assert.equal(launch.mock.callCount(), count);
+      const expected = [
+        [
+          'plan:grounded',
+          '--',
+          'fixture',
+          ws.specRoot,
+          ws.requestOut,
+          join(ws.launcher, 'codebase'),
+          ws.policyOut,
+          '--review-pulls',
+        ],
+        ['plan', '--', 'materialize', ...sources, ws.stepFolder],
+        [
+          'admit',
+          '--',
+          'auto',
+          ...sources,
+          ws.stepFolder,
+          ws.worktree,
+          join(ws.launcher, 'tools/deliver/targets/architect-os.json'),
+        ],
+      ];
+      for (const [index, call] of launch.mock.calls.entries()) {
+        const args = call.arguments[1] as readonly string[];
+        const options = call.arguments[2] as SpawnSyncOptions;
+        assert.deepEqual(args.slice(6), expected[index]);
+        assert.equal(options.cwd, index === 0 ? ws.worktree : ws.launcher);
+        assert.deepEqual(options.stdio, ['ignore', 'pipe', index === 0 ? 'inherit' : 'pipe']);
+      }
+    } finally {
+      launch.mock.restore();
+      syncBuiltinESMExports();
+    }
+  },
+);
 
 When('the operator requests the OpenAI subscription with a private preset', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
@@ -869,6 +1030,13 @@ When('architect-os-deliver runs the planning and delivery wrappers', function ()
 
 When('architect-os-deliver runs {string}', function (subcommand: string) {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');
+  if (subcommand === 'openai-delivery' || subcommand === 'openai-delivery --resume-reviewed') {
+    this.state['deliverResult'] = runOpenAICycle(
+      ws,
+      subcommand === 'openai-delivery' ? 'default' : 'resume-reviewed',
+    );
+    return;
+  }
   if (subcommand === 'admit') {
     this.state['deliverResult'] = runDeliverBin(
       [

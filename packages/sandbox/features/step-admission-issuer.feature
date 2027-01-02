@@ -199,6 +199,9 @@ Feature: The production issuer writes a Step admission receipt only for what it 
   Scenario: The production host reads the launcher Step reads and writes where Step looks
     Then the production admission host reads the launcher of this package and the Step authority directory
 
+  Scenario: the local issuer selects a backend only for an admitted host
+    Then the issuer rechecks the local host settings each time it selects a backend
+
   Scenario Outline: A receipt issued for one subject is refused for another: <change>
     Given an approved Step folder for a clean linked worktree with measured specimens
     When the host issues the Step admission receipt

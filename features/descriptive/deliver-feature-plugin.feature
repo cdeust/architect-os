@@ -31,6 +31,60 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | grounded | pipe     | terminal | captured |
       | grounded | terminal | pipe     | captured |
 
+  Scenario Outline: One noninteractive OpenAI launch follows the approved Plan through the passed commit
+    Then the OpenAI review cycle with "<mode>" stops after "<calls>"
+
+    Examples:
+      | mode              | calls                                                        |
+      | default           | plan:grounded plan admit step deliver                       |
+      | resume-reviewed   | plan:grounded plan admit step deliver                       |
+      | relaunch-pass-2   | plan:grounded plan admit step step:next admit step deliver  |
+      | missing-approval  | plan:grounded                                                |
+      | admit-auto-refuse | plan:grounded plan admit                                    |
+      | step-refuse-2     | plan:grounded plan admit step                               |
+      | step-wrong-commit | plan:grounded plan admit step                               |
+
+  Scenario Outline: A missing or relative runtime root stops the command before planning or Step
+    Given a stubbed delivery workspace with a "<root>" runtime root
+    When architect-os-deliver runs "<command>"
+    Then the deliver tool exits with code 2 and stderr containing "ARCHITECT_OS_RUNTIME_ROOT must be set to an absolute path."
+    And the delivery adapter called no launcher
+
+    Examples:
+      | command                           | root     |
+      | openai-delivery                   | missing  |
+      | openai-delivery                   | relative |
+      | openai-delivery --resume-reviewed | missing  |
+      | openai-delivery --resume-reviewed | relative |
+      | run-step                          | missing  |
+      | run-step                          | relative |
+
+  Scenario Outline: An incomplete OpenAI handoff stops before the next host command
+    Then the OpenAI handoff refuses "<fault>" after <calls> calls with exit <status> and "<reason>"
+
+    Examples:
+      | fault                | calls | status | reason                            |
+      | absent session       | 0     | 2      | SPEC_SESSION_INVALID              |
+      | invalid session      | 0     | 2      | SPEC_SESSION_INVALID              |
+      | planning failed      | 1     | 7      |                                   |
+      | null decision        | 1     | 2      | PLAN_NOT_APPROVED                 |
+      | no approval          | 1     | 2      | PLAN_NOT_APPROVED                 |
+      | non-text step        | 1     | 2      | PLAN_NOT_APPROVED                 |
+      | invalid step         | 1     | 2      | PLAN_NOT_APPROVED                 |
+      | relative define      | 1     | 2      | Reviewed source must be absolute. |
+      | relative plan        | 1     | 2      | Reviewed source must be absolute. |
+      | relative policy      | 1     | 2      | Reviewed source must be absolute. |
+      | publication failed   | 2     | 7      | PLAN_NOT_APPROVED                 |
+      | null materialization | 2     | 2      | PLAN_PUBLISH_REFUSED              |
+      | unpublished inputs   | 2     | 2      | PLAN_PUBLISH_REFUSED              |
+      | another folder       | 2     | 2      | PLAN_PUBLISH_REFUSED              |
+      | admission failed     | 3     | 7      | PLAN_NOT_APPROVED                 |
+      | null receipt         | 3     | 2      | ADMIT_RECEIPT_MISSING             |
+      | unissued receipt     | 3     | 2      | ADMIT_RECEIPT_MISSING             |
+      | another step         | 3     | 2      | ADMIT_RECEIPT_MISSING             |
+      | non-text receipt     | 3     | 2      | ADMIT_RECEIPT_MISSING             |
+      | relative receipt     | 3     | 2      | ADMIT_RECEIPT_MISSING             |
+
   Scenario: the installed command advertises the grounded route
     Then the delivery adapter includes plan-grounded in its usage
 
@@ -65,6 +119,9 @@ Feature: Human-piloted deliver-feature plugin skill and unified architect-os-del
       | request       | --feature Widget --review-limit 1.5                                                   | --review-limit must be a positive integer.    |
       | plan-start    | --codebase /codebase                                                                  | unexpected option for plan-start: --codebase  |
       | plan-resume   | --provider openai                                                                     | unexpected option for plan-resume: --provider |
+      | plan-grounded | --resume-reviewed                                                                     | unexpected option for plan-grounded: --resume-reviewed |
+      | openai-delivery | --resume-reviewed --resume-reviewed                                                 | duplicate option: --resume-reviewed |
+      | openai-delivery | --resume-reviewed false                                                             | unexpected positional argument: false |
       | plan-grounded | --codebase /codebase --policy /policy --answer /answer                                | unexpected option for plan-grounded: --answer |
       | plan-grounded | --codebase relative                                                                   | Codebase binary path must be absolute.        |
       | plan-grounded | --codebase /one --codebase /two                                                       | duplicate option: --codebase                  |

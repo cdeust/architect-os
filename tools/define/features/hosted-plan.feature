@@ -17,6 +17,19 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
       | Define refusal |
       | Plan refusal   |
       | exhaustion     |
+      | OpenAI success |
+      | OpenAI pull reviews |
+      | OpenAI pull resume reviewed |
+      | OpenAI pull refusal |
+      | OpenAI pull recovery |
+      | OpenAI pull recovery exhaustion |
+      | OpenAI decline intent |
+      | OpenAI decline spec |
+      | OpenAI stale decision |
+      | OpenAI changed Spec |
+      | OpenAI edited Spec after Plan |
+      | OpenAI noninteractive |
+      | OpenAI missing pages |
 
   Scenario: Only Define can receive observations and they must match the selected commit and reservation
     Given a bound run for the runtime entry check
@@ -32,6 +45,15 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
 
   Scenario: Only the transport run changes on a fresh machine
     Then hosted Plan preserves the reviewed files and the original run through a lost projection
+
+  Scenario: A retained Plan has its own complete producer journal
+    Then a retained Plan rejects a fresh run, a Define reader and an unexpected action without another turn
+
+  Scenario: Only the original unapproved revision can be reopened
+    Then a retained Plan checks every proposed file before and after the renewed reviews
+
+  Scenario: A proposal has the exact producer framing and no more producer work
+    Then a retained Plan requires a completed journal and exactly the committed proposal bytes
 
   Scenario: A failed producer yields its reason and no Plan
     Then hosted Plan stops at the failure of its producer
@@ -85,3 +107,12 @@ Feature: A new Plan transport consumes the two exact files of the reviewed Defin
 
   Scenario: The host verifies the prior graph before opening a new Plan run
     Then hosted Plan requires independently verified Define grounding
+
+  Scenario Outline: An interrupted Intent pull must be checked again before the only Define start
+    Given a bound run for the runtime entry check
+    Then the grounded workstation handles "<change>" before publication
+
+    Examples:
+      | change                       |
+      | OpenAI pull Intent pending   |
+      | OpenAI pull Intent accepted  |

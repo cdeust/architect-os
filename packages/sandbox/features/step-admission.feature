@@ -195,6 +195,9 @@ Feature: The Step admission receipt binds the approved work and its launcher
   Scenario: A subscription Step binds each admitted provider and the selected private host policy
     Then the host checks the subscription builder and each separate reader provider against the receipt
 
+  Scenario: Local host policy and a hosted Responses grant are separate proofs
+    Then only the local backend can authorize a workstation specimen and carry a local policy digest
+
   Scenario: A review by dimension is admitted on a proof that attests the rubric it receives
     Then Step admission accepts a review by dimension whose proof attests its rubric
 

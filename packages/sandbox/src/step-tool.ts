@@ -31,8 +31,8 @@ import {
   type CodeProcess,
   type CodeToolDependencies,
 } from './code-tool.js';
-import { buildSbxStep, provenNativeHost, reviewSbxStep, sbxReviewReady } from './sbx-step.js';
-import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
+import { buildOpenAIStep, provenNativeHost, reviewOpenAIStep, openaiReviewReady } from './openai-step.js';
+import type { OpenAIReviewOutcome, OpenAIReviewRequest } from './openai-builder.js';
 import { sessionPlace, type ResponsesAgent } from './responses-agent.js';
 import { provedIn } from './proved-decisions.js';
 import {
@@ -105,6 +105,7 @@ import {
   type StepFile,
 } from './step-file.js';
 import { renderChange, type ChangeFacts, type ReviewedChange } from './step-change.js';
+import { isFeature, literalPath } from './change-check.js';
 import { checkOutcome, exitOf, passOutcome, type PassOutcome } from './pass-end.js';
 import { stepOrigin } from './step-origin.js';
 import {
@@ -126,9 +127,11 @@ import {
 } from './pass-commit.js';
 import { gitPassRepository } from './pass-repository.js';
 import { fileStepStore } from './step-store-file.js';
+import { readRetained, retainedOf } from './step-next-tool.js';
 import { diskName } from './step-outputs.js';
 import {
   artifactFile,
+  passCommitArtifactSchema,
   StepStoreError,
   type StepArtifactKind,
   type StepRecorder,
@@ -139,6 +142,7 @@ import { findWrittenCredential } from './credential-shapes.js';
 import { stepsFolder, type StepsFolder } from './steps-folder.js';
 import { parseTool } from './tool.js';
 import {
+  admittedRepository,
   freezeStepLauncher,
   parseStepAdmissionPayload,
   readStepAdmission,
@@ -164,6 +168,19 @@ import { admittedDemands } from './admitted-target.js';
 
 export type { StepSession, ToolFile } from './builder.js';
 
+/** Read the same write-once host proof as a new pass. Neither the worktree nor the client names a file. */
+export function retainedBuildProof(env: Readonly<NodeJS.ProcessEnv>, step: string, run: string) {
+  try {
+    if (!isStepName(step) || !/^[A-Za-z0-9_-]{1,64}$/.test(run)) return undefined;
+    const path = join(env.ARCHITECT_OS_RUNTIME_ROOT!, 'state', 'steps', run, step);
+    const retained = retainedOf(env)(path, step);
+    return passCommitArtifactSchema().parse(readRetained(retained, artifactFile('pass.commit', undefined)));
+  } catch {
+    // Missing, unreadable and malformed receipts establish no completion.
+  }
+  return undefined;
+}
+
 /**
  * Un contrôle : la commande jouée sous srt (profil `checker`), sa limite en secondes, et le dossier que le profil ouvre
  * en lecture par `${inputs}` (la pose des entrées inventées ; sans lui, le worktree) ; ce qu'elle a rendu. `change` est
@@ -177,6 +194,8 @@ export type StepCheck = (
 ) => Promise<CheckOutcome>;
 
 export interface StepDependencies {
+  /** Repository from the admitted receipt, only for a workstation Docker Build. */
+  readonly dockerTarget?: () => string | undefined;
   /** Les arguments après le nom du script. */
   readonly folderArguments: readonly string[];
   /** Le contenu d'un fichier, `undefined` s'il manque. */
@@ -206,8 +225,8 @@ export interface StepDependencies {
   readonly run: (name: string) => string;
   readonly session: StepSession;
   readonly builder: Builder;
-  readonly reviewNative?: (request: SbxReviewRequest) => Promise<SbxReviewOutcome>;
-  readonly reviewNativeReady?: (config: SbxReviewRequest['config']) => Promise<boolean>;
+  readonly reviewNative?: (request: OpenAIReviewRequest) => Promise<OpenAIReviewOutcome>;
+  readonly reviewNativeReady?: (config: OpenAIReviewRequest['config']) => Promise<boolean>;
   readonly check: StepCheck;
   /** L'heure, en millisecondes : la durée d'un contrôle est mesurée par l'étape. */
   readonly now: () => number;
@@ -450,6 +469,149 @@ const outputBound = () => 4000;
 
 type CheckConfig = StepFile['checks'][number];
 
+/** Only the admitted launcher supplies the rules for additional, whole feature files. */
+export function parseScenarioSuites(text: string) {
+  const path = z.string().refine(literalPath);
+  const distinct = (paths: string[]) => new Set(paths).size === paths.length;
+  const rule = z.strictObject({
+    triggers: z.array(path).nonempty().refine(distinct),
+    suites: z.array(path.refine(isFeature)).nonempty().refine(distinct),
+  });
+  return z
+    .strictObject({ repository: admittedRepository, rules: z.array(rule).nonempty() })
+    .parse(JSON.parse(text));
+}
+
+type ScenarioSuites = ReturnType<typeof parseScenarioSuites>['rules'];
+type Supplement = { config: CheckConfig } & ReturnType<typeof parseScenarioSuites>;
+
+/** Match all relevant rules in file order. Do not play a shared suite twice. */
+export function selectedSuites(rules: ScenarioSuites, paths: readonly string[]) {
+  const selected = new Set(
+    rules
+      .filter(({ triggers }) => triggers.some((path) => paths.includes(path)))
+      .flatMap((rule) => rule.suites),
+  );
+  if (selected.size) return [...selected];
+}
+
+const hostScenarios = (config: CheckConfig) =>
+  readsChange(config.command) && config.command[2] === 'scenarios';
+
+/** The ordinary check must pass first. A supplement may only make it stricter. */
+export async function checkSelection(
+  deps: Pick<StepDependencies, 'check' | 'now'>,
+  config: CheckConfig,
+  change: TreeChange,
+  rules: ScenarioSuites,
+  previous?: CheckReport,
+): Promise<CheckReport | undefined> {
+  const selectedFeatures = selectedSuites(
+    rules,
+    change.files.map(({ path }) => path),
+  );
+  if (
+    !selectedFeatures ||
+    !hostScenarios(config) ||
+    (previous && checkOutcome(previous, change.tree) !== 'passed')
+  )
+    return previous;
+  const selected = { ...change, selectedFeatures };
+  const remaining = config.limitSeconds - (previous?.durationSeconds ?? 0);
+  const report: CheckReport =
+    remaining > 0
+      ? await runCheck(deps.check, deps.now, { ...config, limitSeconds: remaining }, undefined, selected)
+      : {
+          name: config.name,
+          command: config.command,
+          durationSeconds: 0,
+          exitCode: null,
+          stopped: true,
+          cut: false,
+          output: 'No time remained for the selected feature files.',
+        };
+  const outcome = checkOutcome(report, change.tree);
+  if (!previous) return !report.cut && outcome === 'passed' ? report : undefined;
+  const tail = outputTail(outputBound());
+  tail.push(Buffer.from(previous.output + '\n' + report.output));
+  const result = tail.result();
+  return {
+    ...report,
+    durationSeconds: previous.durationSeconds + report.durationSeconds,
+    cut: previous.cut || report.cut || result.cut,
+    output: result.output,
+    // The earlier tree in the combined output cannot prove that the second program answered.
+    exitCode: report.cut || outcome === 'not_established' ? exitOf('not_established') : report.exitCode,
+  };
+}
+
+// Only the approved files list determines the timing of the journal. A refusal appended to
+// the brief may quote arbitrary text, including another plan. It cannot change this list.
+export function plannedJournalPaths(brief: string, rules: ScenarioSuites): string[] {
+  const prefix = '# Approved plan inputs\n\nUse the following record as planning data.\n\n```json\n';
+  if (!brief.startsWith(prefix)) return [];
+  const end = brief.indexOf('\n```', prefix.length);
+  if (end === -1) return [];
+  try {
+    const { files } = z
+      .object({ files: z.array(z.string()) })
+      .parse(JSON.parse(brief.slice(prefix.length, end)));
+    if (selectedSuites(rules, files))
+      return files.filter((path) => /^docs\/design\/journal\/[^/\r\n]+\.md$/.test(path));
+  } catch {
+    // Older unstructured briefs do not declare a selection.
+  }
+  return [];
+}
+
+/** Trial pushes judge the immediate parent (§499). A new file relative to main can already be sealed there. */
+export function requireJournalAddition(
+  paths: readonly string[],
+  verified: boolean,
+  change: TreeChange,
+): void {
+  if (!paths.length) return;
+  const entries = change.files.filter(({ path }) => path.startsWith('docs/design/journal/'));
+  if (!entries.length) return;
+  if (!verified) throw new Refusal('STEP_JOURNAL_VERIFICATION_REQUIRED');
+  if (entries.some(({ path, status }) => status !== 'A' || !paths.includes(path)))
+    throw new Refusal('STEP_JOURNAL_ADDITION_REQUIRED');
+  if (entries.length !== change.files.length) throw new Refusal('STEP_JOURNAL_TREE_CHANGED');
+}
+
+/** The Docker guest has no installed dependencies. Keep a sealed journal out of the first pass. */
+export function journalGuidance(paths: readonly string[], verified: boolean): string | undefined {
+  if (!paths.length) return;
+  return [
+    '## Host instructions for this Build pass',
+    'Gate rule 8 seals a journal entry at its first commit, including a refused pass. The approved plan still applies across the whole loop.',
+    verified
+      ? 'Create the planned journal entry once, using the host results below. Include the tested tree, both complete commands, exit codes, scenario and step counts and skips. Leave the verified tests unchanged. If other changes are necessary, make those first and defer the journal to the next verified pass. Never edit a sealed entry.'
+      : 'Implement the regression now. Do not create or edit any journal file in this pass, even a placeholder. Report the pending journal criterion as incomplete. The host will check the tests and provide results to the corrective Build, which can then create the entry.',
+  ].join('\n');
+}
+
+/** A corrective Docker Build gets fresh evidence for its own starting tree. */
+async function correctionChecks(
+  deps: StepDependencies,
+  step: StepFile,
+  origin: string,
+  tree: string,
+  { config, rules }: Supplement,
+) {
+  if (!step.pass) return;
+  const change = deps.change(origin);
+  if (change.tree !== tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
+  const report = await checkSelection(deps, config, change, rules);
+  if (deps.fingerprint().tree !== tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
+  if (!report) return;
+  return [
+    '## Host verification before this corrective Build',
+    'The host ran these commands on a verified copy of your starting tree. If the approved plan asks for a journal, record the observed commands and results there, identifying the host and the tested tree. These observations cover that tree only. The host checks the resulting files again before review. No installed dependencies are present in Docker.',
+    quoted(report.output),
+  ].join('\n\n');
+}
+
 /** Ce qu'un contrôle a dit du changement, tel que l'enregistrement et le résumé le gardent. */
 function saidBy(outcome: PassOutcome): Pick<RecordParts['checks'][number], 'passed' | 'established'> {
   return { passed: outcome === 'passed', ...(outcome === 'not_established' ? { established: false } : {}) };
@@ -467,8 +629,13 @@ async function playCheck(
   kind: 'check' | 'fresh' | 'fresh.validate' = 'check',
   inputs?: string,
   change?: TreeChange,
+  supplement?: Supplement,
 ): Promise<CheckReport> {
-  const report = await runCheck(deps.check, deps.now, config, inputs, change);
+  const ordinary = await runCheck(deps.check, deps.now, config, inputs, change);
+  // Only an ordinary check receives the tree change and the admitted supplement.
+  const report = supplement
+    ? ((await checkSelection(deps, config, change!, supplement.rules, ordinary)) ?? ordinary)
+    : ordinary;
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
   retain(
     deps,
@@ -504,7 +671,7 @@ type ScoutConfig = StepFile['scouts'][number];
 interface ReviewOutcome extends PlayedSession {
   config: ReviewConfig;
   verdict: Awaited<ReturnType<typeof verdictOf>>;
-  native?: SbxReviewOutcome;
+  native?: OpenAIReviewOutcome;
 }
 
 /**
@@ -532,7 +699,8 @@ async function playOpenAIReview(
   config: Extract<ReviewConfig, { provider: 'openai' }>,
   brief: string,
   launcher: Readonly<Record<string, string>>,
-): Promise<SbxReviewOutcome> {
+  reviewChange: TreeChange,
+): Promise<OpenAIReviewOutcome> {
   if (!deps.reviewNative) throw new Refusal('STEP_REVIEW_PROVIDER_UNAVAILABLE');
   const definition = parseTool(JSON.parse(launcher['review.json']!));
   const stream = join(outputs.streams, diskName(`review.${config.name}.stream.jsonl`));
@@ -544,6 +712,7 @@ async function playOpenAIReview(
     brief,
     maxBytes: definition.authProxy.policy.maxBodyBytes,
     reviewSchema: verdictJsonSchema(),
+    reviewChange,
     onOutput: (chunk) => deps.appendFile(stream, chunk),
   });
   if (
@@ -587,7 +756,9 @@ async function review(
   const brief = rubric === undefined ? common : `${common.trimEnd()}\n\n${renderRubric(rubric)}`;
   if (rubric !== undefined) retain(deps, outputs, 'review.dimension', config.name, brief);
   const native =
-    config.provider === 'openai' ? await playOpenAIReview(deps, outputs, config, brief, launcher) : undefined;
+    config.provider === 'openai'
+      ? await playOpenAIReview(deps, outputs, config, brief, launcher, context.change!)
+      : undefined;
   const session =
     native ??
     (await play(
@@ -1023,6 +1194,10 @@ export function launcherFiles(
   readLauncher: StepDependencies['readLauncher'],
   step: StepFile,
 ): Record<string, string> {
+  return readStepLauncher(readLauncher, step).launcher;
+}
+
+function readStepLauncher(readLauncher: StepDependencies['readLauncher'], step: StepFile) {
   const fresh = step.freshInputs?.enabled === true;
   const tools: ToolFile[] = [
     'code.json',
@@ -1041,13 +1216,14 @@ export function launcherFiles(
   }
   if (step.build.provider === 'openai' || step.reviews.some((reviewer) => reviewer.provider === 'openai')) {
     for (const asset of [
-      'sbx/isolation.json',
-      'sbx/codex-guest.py',
       'docker/isolation.json',
       'docker/app-server.py',
       'docker/codex-guest.py',
       'docker/install-kit.py',
       'docker/delta.py',
+      'docker/arm64.json',
+      'docker/arm64.dockerfile',
+      'docker/portable.py',
     ])
       files.set(asset, readLauncher(asset));
   }
@@ -1064,7 +1240,24 @@ export function launcherFiles(
   if (step.checks.some(({ command }) => readsChange(command)))
     for (const file of [changeCheck(), 'src/change-check.ts', 'git-closed.json'])
       files.set(file, readLauncher(file));
-  return Object.fromEntries([...files.keys()].sort().map((file) => [file, files.get(file) as string]));
+  // Admission and execution read the same bytes. Build cannot change either the triggers
+  // that defer a journal entry or the suites that verify its starting tree.
+  const config = step.build.provider === 'openai' && step.checks.find(hostScenarios);
+  let supplement: Supplement | undefined;
+  if (config) {
+    const path = 'scenario-suites.json';
+    try {
+      const text = readLauncher(path);
+      supplement = { config, ...parseScenarioSuites(text) };
+      files.set(path, text);
+    } catch {
+      throw new Refusal('STEP_SCENARIO_SUITES_INVALID');
+    }
+  }
+  const launcher = Object.fromEntries(
+    [...files.keys()].sort().map((file) => [file, files.get(file) as string]),
+  );
+  return { launcher, supplement };
 }
 
 /**
@@ -1169,7 +1362,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const tags = step.tags ?? [];
     const errors = (phase: Phase) => renderErrors(base, phase, tags);
     const shown = (phase: Phase) => selectEntries(base, phase, tags).shown.map(({ id }) => id);
-    const launcher = launcherFiles(deps.readLauncher, step);
+    const { launcher, supplement } = readStepLauncher(deps.readLauncher, step);
     const rubrics = readRubrics(launcher, step);
     const startedAt = deps.date();
     // Les fichiers de configuration de l'exécuteur des entrées inventées, lus avant toute session : la construction ne
@@ -1225,7 +1418,16 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       ]),
     );
     const verifiedFacts = scoutOutcomes.flatMap(({ verified }) => verified);
-    const forBuild = buildBrief(brief, verifiedFacts, errors('build'), skills);
+    const dockerTarget = deps.dockerTarget?.();
+    const selected = supplement?.repository === dockerTarget ? supplement : undefined;
+    const journal = selected ? plannedJournalPaths(brief, selected.rules) : [];
+    const verification = selected
+      ? await correctionChecks(deps, step, origin, tree.tree, selected)
+      : undefined;
+    const forBuild = withBlocks(buildBrief(brief, verifiedFacts, errors('build'), skills), [
+      journalGuidance(journal, verification !== undefined),
+      verification,
+    ]);
     retain(deps, outputs, 'build.brief', undefined, forBuild);
     const definition = parseTool(JSON.parse(launcher['code.json']!));
     const stream = join(outputs.streams, 'build.stream.jsonl');
@@ -1247,7 +1449,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       undefined,
       json({
         ...metrics,
-        // Une construction OpenAI ne lit aucun résultat Claude (`sbx-builder.ts`) : son coût est inconnu.
+        // Une construction OpenAI ne lit aucun résultat Claude (`openai-builder.ts`) : son coût est inconnu.
         costUsd: sessionCost(metrics),
         exitCode: build.exitCode,
         stopped: build.stopped,
@@ -1274,6 +1476,11 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     // Le changement que les contrôles jugent et que les revues reçoivent, depuis la première passe : ce qu'une passe
     // refusée a laissé est livré avec celle-ci. La passe ne commite que cet arbre-là.
     const change = built ? deps.change(origin) : undefined;
+    if (change && journal.length) {
+      const current = origin === tree.commit ? change : deps.change(tree.commit);
+      if (current.tree !== change.tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
+      requireJournalAddition(journal, verification !== undefined, current);
+    }
     // Un contrôle et une revue reçoivent ces chemins.
     for (const { path } of change?.files ?? []) refuseNamedCredential(path);
     const checkedTree = step.acceptanceChecks ? change?.tree : undefined;
@@ -1281,7 +1488,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
     const outcomeOf = (report: CheckReport) => checkOutcome(report, change!.tree);
     if (built) {
       for (const config of step.checks) {
-        const report = await playCheck(deps, outputs, config, 'check', undefined, change);
+        const report = await playCheck(deps, outputs, config, 'check', undefined, change, selected);
         if (deps.fingerprint().tree !== change!.tree) throw new PassRefusal('PASS_CHECKED_TREE_CHANGED');
         played.push(report);
         if (outcomeOf(report) !== 'passed') break;
@@ -1312,7 +1519,12 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       fresh?.played,
       errors('review'),
       policy,
-      change && { ...change, pass: step.pass?.number, checked: step.checks.length > 0 },
+      change && {
+        ...change,
+        pass: step.pass?.number,
+        checked: step.checks.length > 0,
+        docker: dockerTarget !== undefined && step.reviews.every(({ provider }) => provider === 'openai'),
+      },
     );
     if (verified) retain(deps, outputs, 'review.brief', undefined, forReviews);
     const context: VerdictContext = {
@@ -1394,7 +1606,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           provider: build.provider,
           ...(build.provider === 'openai'
             ? {
-                ...(build.backend ? { backend: build.backend } : {}),
+                backend: build.backend,
                 billing: build.billing,
                 sessionId: build.sessionId,
                 client: build.client,
@@ -1411,7 +1623,7 @@ export async function runStep(deps: StepDependencies): Promise<number> {
           ...recorded('review', review.config, review, review.config.name),
           ...(review.native && {
             provider: review.native.provider,
-            ...(review.native.backend ? { backend: review.native.backend } : {}),
+            backend: review.native.backend,
             billing: review.native.billing,
             client: review.native.client,
             sessionId: review.native.sessionId,
@@ -1511,10 +1723,10 @@ export async function runStep(deps: StepDependencies): Promise<number> {
       record: recordText,
       seconds: Math.floor(startedAt.getTime() / 1000),
       beforeAdvance(commit) {
-        // La preuve R2 : le commit dont l'arbre garde le dossier publié octet pour octet, `record.json` compris, ce que
-        // `commitPass` a relu dans l'objet Git avant cet appel, quelle que soit l'issue de la passe. Elle n'autorise ni
-        // une relance après succès (§163), ni une livraison à la place du journal de Deliver.
+        // A Docker draft must match the commit and public record that commitPass verified in Git.
+        // This proof grants neither another pass after success nor approval of a pull request.
         const keepProof =
+          (build.provider === 'openai' && build.backend === 'docker') ||
           checkedTree !== undefined ||
           record.outcome !== 'passed' ||
           record.reviews.some(({ criteria }) => criteria !== undefined);
@@ -1793,7 +2005,7 @@ export function checkInput(
 /** Les dépendances réelles : les fichiers du disque, les sessions sous srt, les flux du processus. */
 export function stepDependencies(
   proc: CodeProcess,
-  buildSubscription = buildSbxStep,
+  buildSubscription = buildOpenAIStep,
   launcherCredential?: CodeToolDependencies['credential'],
   direct?: ResponsesAgent,
 ): StepDependencies {
@@ -1803,8 +2015,9 @@ export function stepDependencies(
   const readLauncher = (file: string) => readFileSync(join(PKG, file), 'utf8');
   let snapshot: ReturnType<typeof freezeStepLauncher> | undefined;
   let target: AdmittedTarget | undefined;
-  let nativeBackend: 'sbx' | 'docker' | undefined;
+  let nativeBackend: 'docker' | undefined;
   let nativePolicy: string | undefined;
+  let dockerCheckout: string | undefined;
   let policy: ReturnType<typeof parseStepAdmissionPayload>['manifest']['policy_skills'];
   function admittedRoot() {
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
@@ -1815,7 +2028,7 @@ export function stepDependencies(
   );
   const playDirect =
     direct &&
-    ((request: BuildRequest | SbxReviewRequest) => {
+    ((request: BuildRequest | OpenAIReviewRequest) => {
       const launcher = admittedRoot();
       if (request.worktree !== root()) throw new Refusal('STEP_NATIVE_BACKEND_NOT_ADMITTED');
       return direct.play(request, sessionPlace(proc, launcher));
@@ -1864,7 +2077,7 @@ export function stepDependencies(
           return direct.ready(config);
         }
       : (config) =>
-          sbxReviewReady(
+          openaiReviewReady(
             config,
             admittedRoot(),
             proc.env.ARCHITECT_OS_RUNTIME_ROOT!,
@@ -1875,7 +2088,7 @@ export function stepDependencies(
     reviewNative:
       playDirect ??
       ((request) =>
-        reviewSbxStep(
+        reviewOpenAIStep(
           request,
           admittedRoot(),
           PKG,
@@ -1903,6 +2116,7 @@ export function stepDependencies(
       if (admitted === undefined) throw new Refusal('STEP_ADMISSION_REQUIRED');
       return admittedDemands(admitted);
     },
+    dockerTarget: () => dockerCheckout,
     admit: (subject) => {
       // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());
@@ -1926,6 +2140,10 @@ export function stepDependencies(
       // Commit host state only once every input of this admission holds.
       snapshot = freezeStepLauncher(subject.launcher, root());
       target = payload.target;
+      dockerCheckout =
+        nativeBackend === 'docker' && subject.step.build.provider === 'openai'
+          ? target.repository
+          : undefined;
       policy = payload.manifest.policy_skills;
       return digest;
     },

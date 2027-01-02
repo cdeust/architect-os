@@ -93,7 +93,7 @@ export function passedProducer(
     proof: PolicyProof;
     snapshot: PolicySnapshot;
   },
-  hostedProvider?: 'anthropic',
+  hostedProvider?: 'anthropic' | 'openai',
 ) {
   const run_id = target?.run_id ?? run;
   const define =

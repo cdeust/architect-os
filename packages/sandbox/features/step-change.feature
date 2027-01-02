@@ -4,6 +4,54 @@ Feature: the change of a pass, read once by the host and given to what judges it
   `${launcher}`, the host plays its own frozen copy and writes the change on its input. The reviews get the same list, as
   data. The program itself is proven in `change-check.feature`, in its real sandbox in `features/integration`.
 
+  Rule: a corrective local Docker Build can cite the exact suite its host ran on the starting tree
+
+    Scenario: The host admits only the launcher's declared supplemental suites
+      Then every scenario rule names real files and the launcher freezes the rules for the checks that need them
+
+    Scenario: The same declared triggers control the journal and the additional scenarios
+      Then a changed set of rules selects overlapping suites once and defers only its own journal
+
+    Scenario: A broken copy of the scenario rules cannot disable or redirect checks
+      Then the host refuses missing or malformed scenario rules before issuing launcher files
+
+    Scenario: a check of the checkout covers its readers, its authority and its working tree
+      Then the launcher supplies the five admission features only to the relevant scenarios check
+
+    Scenario: the selected suite shares the ordinary check's time and output limits
+      Then the checkout evidence preserves elapsed time and every source of truncation
+
+    Scenario Outline: a second result cannot borrow the first one's proof (<case>)
+      Then the Docker admission result is "<result>" after "<case>"
+
+      Examples:
+        | case              | result          |
+        | passed            | passed          |
+        | other tree        | not_established |
+        | truncated         | not_established |
+        | deadline          | not_established |
+        | no time           | not_established |
+        | test failed       | refused         |
+        | ordinary refused  | refused         |
+        | ordinary unknown  | not_established |
+
+  Rule: a sealed checkout journal is added once the host has verified the starting tree
+
+    Scenario: a refusal appended to the brief cannot change the approved journal paths
+      Then only the approved checkout plan files select the journal entries
+
+    Scenario: the approved file list must close and every journal entry must be admitted
+      Then the checkout host requires a closed file list and verifies every entry
+
+    Scenario: a directory called steps in the project is not the host's record directory
+      Then the checkout review counts only the reserved host directory as records
+
+    Scenario: the first pass can change the tests and the verified correction can add the journal alone
+      Then the checkout journal guard allows the tests before verification and the entry afterwards
+
+    Scenario: trial 53181233706 changed an entry already added by the preceding pass
+      Then the checkout journal guard refuses an edit against the parent even for an addition against main
+
   Rule: a check names the launcher only to judge the change, and only as the host plays it
 
     Scenario Outline: the check of a change is read: <mode>

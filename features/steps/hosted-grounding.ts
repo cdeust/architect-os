@@ -114,6 +114,7 @@ Then('the workstation refuses a different checkout, an exposed policy and an unp
     writeFileSync(codebase, 'fixture');
     writeFileSync(policy, '{}', { mode: 0o600 });
     const config = {
+      drafter: { route: { provider: 'anthropic' } },
       policy_source: { worktree },
       intent_source: { path },
       prd_context: 'feature',

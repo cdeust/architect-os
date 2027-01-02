@@ -4,14 +4,13 @@ import type { AddressInfo } from 'node:net';
 import type { ResponsesProxy } from './responses-proxy.js';
 
 /** One loopback port and one reader per Step. An idle local peer cannot accumulate request buffers. */
-export interface SbxNetwork {
+export interface OpenAINetwork {
   port: number;
-  deniedPort: number;
 }
 export async function withResponsesHttp<T>(
   proxy: Pick<ResponsesProxy<string>, 'authorize' | 'relay' | 'revoke'>,
   bytes: number,
-  use: (network: SbxNetwork) => Promise<T>,
+  use: (network: OpenAINetwork) => Promise<T>,
 ) {
   let reading = false,
     refused = false;
@@ -77,21 +76,13 @@ export async function withResponsesHttp<T>(
           .end();
     }
   });
-  const forbidden = createServer((_req, res) => res.writeHead(204).end());
   try {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    forbidden.listen(0, '127.0.0.1');
-    await once(forbidden, 'listening');
-    const result = await use({
-      port: (server.address() as AddressInfo).port,
-      deniedPort: (forbidden.address() as AddressInfo).port,
-    });
+    const result = await use({ port: (server.address() as AddressInfo).port });
     return { result, refused: refused || reading };
   } finally {
     proxy.revoke();
-    forbidden.closeAllConnections();
-    forbidden.close();
     server.closeAllConnections();
     await new Promise<void>((done) => server.close(() => done()));
   }

@@ -1,5 +1,5 @@
 """Native Codex 0.180.0 App Server externalSandbox for the expressly selected Docker route.
-The independently inspected rootless Docker boundary enforces worktree access and network.
+The independently inspected Docker boundary enforces worktree access and network.
 Never invoke outside the audited Docker outer wrapper.
 """
 import hashlib
@@ -30,8 +30,10 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
     with CLIENT.open('rb') as f:
         if hashlib.file_digest(f, 'sha256').hexdigest() != spec['digest']:
             raise ValueError('docker app-server client digest')
-    with tempfile.TemporaryDirectory(dir='/tmp') as home:
-        env = {'HOME': home, 'CODEX_HOME': home, 'TMPDIR': home, 'LANG': 'C.UTF-8', 'PATH': '/usr/local/bin:/usr/bin:/bin'}
+    # Codex refuses to install its command aliases below TMPDIR. Both directories
+    # are private siblings on the same per-container tmpfs and expire together.
+    with tempfile.TemporaryDirectory(dir='/tmp') as home, tempfile.TemporaryDirectory(dir='/tmp') as tmp:
+        env = {'HOME': home, 'CODEX_HOME': home, 'TMPDIR': tmp, 'LANG': 'C.UTF-8', 'PATH': '/usr/local/bin:/usr/bin:/bin'}
         version = subprocess.check_output([str(CLIENT), '--version'], env=env, stdin=subprocess.DEVNULL).decode().strip()
         if version != spec['version']:
             raise ValueError('docker app-server version')
@@ -47,10 +49,10 @@ def build(role, *, outer, expected_uid, expected_gid, received, snapshot_delta):
             'model_providers.step.supports_websockets=false', 'model_providers.step.request_max_retries=0',
             'model_providers.step.stream_max_retries=0',
             # The default of 300 s would end a call whose model still thinks. The host alone ends the session: this is
-            # LONGEST_TIMER_MS, the longest duration it can wait itself, as in sbx/codex-guest.py.
+            # LONGEST_TIMER_MS, the longest duration it can wait itself.
             'model_providers.step.stream_idle_timeout_ms=2147483647',
             'mcp_servers={}', 'approval_policy="never"',
-            # No sub-agent and no question to a user, as in sbx/codex-guest.py: --disable does not hold them back.
+            # No sub-agent and no question to a user: --disable does not hold them back.
             'agents.enabled=false', 'tools.experimental_request_user_input.enabled=false',
             'analytics.enabled=false', 'feedback.enabled=false', 'web_search="disabled"',
             'check_for_update_on_startup=false', 'model_reasoning_effort=' + json.dumps(spec['effort']),

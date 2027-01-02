@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { specPlanningConfig, type IntentForm } from '@architect-os/contracts';
-import { hostBilling, parseStepPolicy, readPlanningTarget } from '@architect-os/sandbox';
+import { hostBilling, parseStepPolicy, readPlanningTarget, requireLocalDocker } from '@architect-os/sandbox';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { preflightStepPolicy } from './infrastructure/admission.js';
 import { loadModelPreset } from './infrastructure/model-preset.js';
@@ -34,6 +34,19 @@ function publish(requestPath: string, policyPath: string, request: unknown, poli
   }
 }
 
+type FeatureStep = Parameters<typeof preflightStepPolicy>[0];
+
+/** Every local OpenAI role needs a usable Docker host before the launcher checks its evidence. */
+export function preflightFeature(
+  step: FeatureStep,
+  runtime: string,
+  verify: (step: FeatureStep) => void = preflightStepPolicy,
+  docker: (root: string) => void = requireLocalDocker,
+) {
+  if ([step.build, ...step.reviews].some((role) => role.provider === 'openai')) docker(runtime);
+  verify(step);
+}
+
 /**
  * Host-side preparation for the installed delivery client. No model session and no admission receipt. The feature is
  * either a description (`input.feature_description`) or an intent file (`intent`, absolute), never both: the host reads
@@ -43,7 +56,7 @@ function publish(requestPath: string, policyPath: string, request: unknown, poli
  */
 export function runFeatureRequest(
   proc: RequestProcess,
-  check = preflightStepPolicy,
+  check: (step: FeatureStep, runtime: string) => void = preflightFeature,
   readForm: () => IntentForm = loadIntentForm,
   launcherTarget?: Parameters<typeof readPlanningTarget>[2],
 ): number {
@@ -99,8 +112,9 @@ export function runFeatureRequest(
   const requested: unknown = parsed.provider;
   if (requested !== undefined && requested !== 'anthropic' && requested !== 'openai')
     return fail('FEATURE_PROVIDER_UNAVAILABLE');
-  if (requested === 'openai' && parsed.intent === undefined) return fail('OPENAI_INTENT_REQUIRED');
   const roles = [...Object.values(preset.planning), selected, preset.execution.review];
+  const usesOpenAI = requested === 'openai' || roles.some((role) => role.provider === 'openai');
+  if (usesOpenAI && parsed.intent === undefined) return fail('OPENAI_INTENT_REQUIRED');
   const matches = (provider: string) => roles.every((role) => role.provider === provider);
   if (requested !== undefined && !matches(requested)) return fail('FEATURE_INTENT_PROVIDER_MISMATCH');
   let described:
@@ -124,7 +138,7 @@ export function runFeatureRequest(
     try {
       const approved = parseIntent(form, text);
       const provider = intentProvider(approved);
-      const routeMatches = provider === undefined ? requested !== 'openai' : matches(provider);
+      const routeMatches = provider === undefined ? !usesOpenAI : matches(provider);
       if (
         provedIn('planning_route')('selection', { configured: true, billingMatches: true, routeMatches }) !==
         'selected'
@@ -194,7 +208,7 @@ export function runFeatureRequest(
     return fail('FEATURE_REQUEST_INVALID');
   }
   try {
-    check(step);
+    check(step, proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
   } catch (error) {
     if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message)) return fail(error.message);
     return fail('FEATURE_ROUTE_UNVERIFIED');

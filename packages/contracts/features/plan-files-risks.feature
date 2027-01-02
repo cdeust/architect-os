@@ -4,6 +4,9 @@ Feature: The files and the risks a plan proposal names, read as written and refu
   (`parsePlanProposal`), hold one rule, the producer's: what they accept they return byte for byte, in the
   producer's key order, and what they refuse they name.
 
+  Scenario: A clarification names exactly one original approval and keeps the selected draft criterion
+    Then a private Plan clarification requires an exact approval digest and trims verification only
+
   Scenario Outline: a proposal that names files and risks is read as written by the <reader>
     Then the "<reader>" returns the proposal with "<lists>" byte for byte
 

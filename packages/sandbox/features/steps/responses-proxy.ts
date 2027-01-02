@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { codexModels, LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { Then } from '@cucumber/cucumber';
 import { CutRequest } from '../../src/model-call.js';
-import { ResponsesProxy, type RelayRequest, type ResponseReceipt } from '../../src/responses-proxy.js';
+import {
+  eventTail,
+  ResponsesProxy,
+  type RelayRequest,
+  type ResponseFailure,
+  type ResponseReceipt,
+} from '../../src/responses-proxy.js';
 
 const [, SOL] = codexModels;
 const model = SOL;
@@ -22,6 +28,7 @@ const terminal = (status: string, which: string = model, total = 5) =>
 function fixture(kind = 'completed', other = 'other') {
   let sent = 0;
   const log: ResponseReceipt[] = [];
+  const failures: ResponseFailure[] = [];
   const requests: Uint8Array[] = [];
   const responses: Buffer[] = [];
   const observed: Buffer[] = [];
@@ -46,8 +53,20 @@ function fixture(kind = 'completed', other = 'other') {
       },
     );
     sent++;
+    if (kind === 'network failure') throw Error(account);
+    if (kind === 'bodyless refusal') return new Response(null, { status: 403 });
+    if (kind === 'invalid HTTP status')
+      return Object.defineProperty(new Response(null), 'status', { value: NaN });
     if (kind === 'cut before the answer') throw new CutRequest(7);
     requests.push(init!.body as Uint8Array);
+    if (kind === 'rate limit') return new Response(account, { status: 429 });
+    if (kind === 'named error' || kind === 'anonymous error')
+      return new Response(
+        kind === 'named error'
+          ? 'event: error\ndata: ' + account + '\n\n'
+          : wire({ type: 'error', message: account }),
+        { headers: { 'content-type': 'text/event-stream' } },
+      );
     const bytes = Buffer.from(
       message +
         (kind === 'cut'
@@ -87,8 +106,14 @@ function fixture(kind = 'completed', other = 'other') {
   const proxy = new ResponsesProxy(
     model,
     budget,
-    async () => account,
-    (r) => log.push(r),
+    async () => {
+      if (kind === 'account failure') throw Error(account);
+      return account;
+    },
+    (r, failure) => {
+      log.push(r);
+      if (failure) failures.push(failure);
+    },
     upstream,
   );
   const request: RelayRequest = {
@@ -100,14 +125,60 @@ function fixture(kind = 'completed', other = 'other') {
   };
   const downstream = {
     start: async (status: number, headers: Record<string, string>) => {
+      if (kind === 'client start') throw Error(account);
       starts.push({ status, headers });
     },
     write: async (bytes: Uint8Array) => {
+      if (kind === 'client write') throw Error(account);
       observed.push(Buffer.from(bytes));
     },
   };
-  return { requests, responses, observed, starts, proxy, request, downstream, log, sent: () => sent };
+  return {
+    requests,
+    responses,
+    observed,
+    starts,
+    proxy,
+    request,
+    downstream,
+    log,
+    failures,
+    sent: () => sent,
+  };
 }
+Then('the stream verifier keeps at most four trailing characters across every split', () => {
+  const record = 'data: example\r\n\r\n';
+  for (let split = 0; split <= record.length; split++) {
+    const first = eventTail(undefined, record.slice(0, split));
+    assert.equal(first, record.slice(0, split).slice(-4));
+    assert.equal(eventTail(first, record.slice(split)), '\r\n\r\n');
+  }
+});
+
+Then('the response log identifies a transport timeout without an HTTP status', async () => {
+  const timer = new AbortController();
+  const timeout = mock.method(AbortSignal, 'timeout', () => timer.signal);
+  const failures: ResponseFailure[] = [];
+  try {
+    const f = fixture();
+    f.proxy.revoke();
+    const proxy = new ResponsesProxy(
+      model,
+      { requests: 1, seconds: 1, bytes: f.request.body.length },
+      async () => 'fixture',
+      (_, failure) => failures.push(failure!),
+      async () => {
+        timer.abort();
+        throw new CutRequest();
+      },
+    );
+    await assert.rejects(proxy.relay({ ...f.request, token: proxy.token }, f.downstream), CutRequest);
+    assert.deepEqual(failures, [{ stage: 'transport', stop: 'timeout' }]);
+  } finally {
+    timeout.mock.restore();
+  }
+});
+
 Then('the host relays two native Responses requests byte for byte', async function () {
   const f = fixture();
   const r1 = await f.proxy.relay(f.request, f.downstream);
@@ -123,6 +194,7 @@ Then('the host relays two native Responses requests byte for byte', async functi
   assert.deepEqual(r1, expected);
   assert.deepEqual(r2, { ...expected, request: 2 });
   assert.deepEqual(f.log, [r1, r2]);
+  assert.deepEqual(f.failures, []);
   assert.deepEqual(
     f.requests.map((b) => Buffer.from(b)),
     [f.request.body, second],
@@ -139,6 +211,28 @@ Then('the host relays two native Responses requests byte for byte', async functi
   assert.equal(f.sent(), 2);
   f.proxy.revoke();
 });
+Then(
+  'only the host sees the failure at {string} with HTTP status {string} for {string}',
+  async (stage: string, status: string, kind: string) => {
+    const f = fixture(kind, 'private-model');
+    const run = () => f.proxy.relay(f.request, f.downstream);
+    await assert.rejects(run());
+    await assert.rejects(run(), { message: 'RESPONSES_TOKEN' });
+    assert.equal(f.sent(), kind === 'account failure' ? 0 : 1);
+    assert.deepEqual(f.failures, [
+      {
+        stage,
+        ...(status && { status: Number(status) }),
+        ...(kind === 'wrong type' && { envelope: 'json' }),
+      },
+    ]);
+    assert.deepEqual(f.log, [
+      kind === 'token excess'
+        ? { model, request: 1, terminal: 'completed', inputTokens: 3, outputTokens: 2 }
+        : { model, request: 1, terminal: 'interrupted', inputTokens: null, outputTokens: null },
+    ]);
+  },
+);
 Then('the Responses proxy rejects {string} before upstream access', async function (kind: string) {
   const f = fixture();
   const r = f.request;
@@ -299,6 +393,7 @@ Then('the proxy observes the {string} fixture as {string}', async function (kind
     'interrupted body': '',
     'orphan terminal bytes': ok.trimEnd(),
     'end in a character': Buffer.from([0x64, 0xc3]),
+    'unknown SSE field': 'vendor: future\n\n' + ok,
     'unknown extension':
       'event: vendor.future\ndata: opaque signature\n\ndata: [DONE]\n\ndata: null\n\n' + ok,
   };
@@ -352,6 +447,7 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
   const receipts: ResponseReceipt[] = [];
   let requests = 0,
     grants = 0;
+  const failures: ResponseFailure[] = [];
   let ready!: () => void, resume!: () => void;
   const staged = new Promise<void>((done) => {
     ready = done;
@@ -371,7 +467,10 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
       if (kind === 'revoke during access') proxy.revoke();
       return 'fixture';
     },
-    (r) => receipts.push(r),
+    (r, failure) => {
+      receipts.push(r);
+      if (failure) failures.push(failure);
+    },
     async (_url, init) => {
       requests++;
       assert.equal(init?.cache, 'no-store');
@@ -433,6 +532,11 @@ Then('the proxy enforces the {string} limit with an upstream witness', async fun
       assert.equal(grants, 1);
       assert.equal(requests, kind === 'revoke during access' ? 0 : 1);
       assert.equal(receipts[0]?.terminal, 'interrupted');
+      assert.deepEqual(failures, [
+        kind === 'revoke during access'
+          ? { stage: 'account', stop: 'revoked' }
+          : { stage: kind === 'revoke during fetch' ? 'envelope' : 'stream', status: 200, stop: 'revoked' },
+      ]);
       assert.equal(started, ['revoke during access', 'revoke during fetch'].includes(kind) ? 0 : 1);
       assert.equal(written, kind === 'revoke at EOF' ? 1 : 0);
     } else if (kind === 'concurrent') {
@@ -498,43 +602,239 @@ Then('the host refuses an invalid UTF-8 request before retrieving the account to
   assert.equal(f.sent(), 0);
   f.proxy.revoke();
 });
-Then('a response with {string} is refused and its source is disposed', async function (kind: string) {
-  let cancelled = 0;
+Then('a mixed-case Responses stream reaches the client unchanged', async () => {
   const f = fixture();
   f.proxy.revoke();
+  const raw = terminal('completed');
   const proxy = new ResponsesProxy(
     model,
     { requests: 1, bytes: 65536, tokens: 5, seconds: 5 },
     async () => 'fixture',
     () => {},
-    async () =>
-      new Response(
-        kind === 'empty body'
-          ? null
-          : new ReadableStream({
-              cancel() {
-                cancelled++;
-              },
-            }),
-        kind === 'empty body' ? { headers: { 'content-type': 'text/event-stream' } } : undefined,
-      ),
+    async () => new Response(raw, { headers: { 'content-type': 'Text/Event-Stream ; Charset=UTF-8' } }),
   );
-  await assert.rejects(proxy.relay({ ...f.request, token: proxy.token }, f.downstream), {
-    message: 'RESPONSES_STREAM',
-  });
-  assert.deepEqual(f.starts, []);
-  assert.equal(cancelled, kind === 'empty body' ? 0 : 1);
+  const result = await proxy.relay({ ...f.request, token: proxy.token }, f.downstream);
+  assert.equal(result.terminal, 'completed');
+  assert.deepEqual(Buffer.concat(f.observed), Buffer.from(raw));
+  assert.deepEqual(f.starts, [
+    { status: 200, headers: { 'content-type': 'text/event-stream; Charset=UTF-8' } },
+  ]);
+  proxy.revoke();
 });
+Then(
+  'a response with {string} is disposed with only {string} in the private diagnostic',
+  async function (kind: string, reason: string) {
+    let cancelled = 0;
+    const failures: ResponseFailure[] = [];
+    const receipts: ResponseReceipt[] = [];
+    const f = fixture();
+    f.proxy.revoke();
+    const proxy = new ResponsesProxy(
+      model,
+      { requests: 1, bytes: 65536, tokens: 5, seconds: 5 },
+      async () => 'fixture',
+      (receipt, failure) => {
+        receipts.push(receipt);
+        if (failure) failures.push(failure);
+      },
+      async () =>
+        new Response(
+          kind === 'empty body'
+            ? null
+            : new ReadableStream({
+                cancel() {
+                  cancelled++;
+                },
+              }),
+          kind === 'missing content type'
+            ? undefined
+            : {
+                headers: {
+                  'content-type':
+                    kind === 'empty body' ? 'text/event-stream' : kind + '; private-marker=secret',
+                },
+              },
+        ),
+    );
+    await assert.rejects(proxy.relay({ ...f.request, token: proxy.token }, f.downstream), {
+      message: 'RESPONSES_STREAM',
+    });
+    assert.deepEqual(f.starts, []);
+    assert.equal(cancelled, kind === 'empty body' ? 0 : 1);
+    assert.deepEqual(failures, [{ stage: 'envelope', status: 200, envelope: reason }]);
+    assert.deepEqual(receipts, [
+      { model, request: 1, terminal: 'interrupted', inputTokens: null, outputTokens: null },
+    ]);
+  },
+);
+
+function subscriptionWire(kind: string) {
+  const event = (type: string, fields: object, label = type) =>
+    (kind === 'data only' ? '' : 'event: ' + label + '\r\n') + wire({ type, ...fields });
+  const response = { object: 'response', id: 'resp_fixture', model };
+  const usage = { input_tokens: 3, output_tokens: 2, total_tokens: 5 };
+  const start = (overrides = {}) =>
+    event('response.created', { response: { ...response, status: 'in_progress', ...overrides } });
+  const delta = event('response.output_text.delta', { delta: 'α' });
+  const end = (overrides = {}, status = 'completed') =>
+    event('response.' + status, { response: { ...response, usage, status, ...overrides } });
+  const full = start() + delta + end();
+  const marker = 'data: [DONE]\n\n';
+  const cases: Record<string, string | Buffer> = {
+    'final marker': full + marker,
+    'early marker': start() + marker + end(),
+    'named marker': full + 'event: response.completed\n' + marker,
+    'invalid marker': full + 'data: [OTHER]\n\n',
+    'late delta': full + delta,
+    'duplicate start': start() + full,
+    'incomplete delimiter': full + 'data: [DONE]\n',
+    'unfinished suffix': full + 'x',
+    'wrong delta label':
+      start() + event('response.output_text.delta', { delta: 'a' }, 'response.other') + end(),
+    'missing creation':
+      event('response.in_progress', { response: { ...response, status: 'in_progress' } }) + end(),
+    'empty creation': start() + event('response.created', {}) + end(),
+    'empty stream': '',
+    'JSON body': JSON.stringify({ detail: 'private-marker' }),
+    'HTML body': '<html>private-marker</html>',
+    'non-SSE prefix': 'private-marker\n\n' + full,
+    'missing start': delta + end(),
+    'wrong start status': start({ status: 'completed' }) + end(),
+    'wrong object': start({ object: 'private-marker' }) + end(),
+    'empty id': start({ id: '' }) + end({ id: '' }),
+    'wrong start model': start({ model: 'other' }) + end(),
+    'wrong label': start() + event('response.output_text.delta', { delta: 'α' }, 'response.failed') + end(),
+    'foreign event': start() + event('vendor.event', {}) + end(),
+    'missing terminal': start() + delta,
+    'duplicate terminal': full + end(),
+    'changed id': start() + end({ id: 'resp_other' }),
+    'changed model': start() + end({ model: 'other' }),
+    'invalid usage': start() + end({ usage: { ...usage, total_tokens: 0 } }),
+    'error event': start() + event('error', { message: 'private-marker' }) + end(),
+    failed: start() + end({}, 'failed'),
+    incomplete: start() + end({}, 'incomplete'),
+    'invalid UTF-8': Buffer.concat([Buffer.from(full), Buffer.from([0xff])]),
+  };
+  return Buffer.from(cases[kind] ?? full);
+}
+
+Then(
+  'the subscription relay handles {string} as {string} before exposing any bytes',
+  async (kind: string, expected: string) => {
+    const f = fixture();
+    f.proxy.revoke();
+    const bytes = subscriptionWire(kind);
+    let offset = 0;
+    let eof = false;
+    // Disable read-ahead so a client write before the final read is observable.
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (offset < bytes.length) {
+            if (kind === 'empty chunks') controller.enqueue(new Uint8Array());
+            return controller.enqueue(Uint8Array.of(bytes[offset++]!));
+          }
+          if (kind === 'cut after terminal') return controller.error(new CutRequest());
+          eof = true;
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const headers = new Headers({
+      'set-cookie': 'private-marker',
+      'x-codex-safety-buffering-enabled': 'true',
+    });
+    if (kind === 'explicit JSON') headers.set('content-type', 'application/json');
+    if (kind === 'explicit empty type') headers.set('content-type', '');
+    if (kind === 'compressed') headers.set('content-encoding', 'gzip');
+    const proxy = new ResponsesProxy(
+      model,
+      {
+        requests: 1,
+        seconds: 5,
+        tokens: kind === 'token limit' ? 4 : 5,
+        bytes: f.request.body.length + bytes.length - (kind === 'byte limit' ? 1 : 0),
+      },
+      async () => 'fixture',
+      (receipt, failure) => {
+        f.log.push(receipt);
+        if (failure) f.failures.push(failure);
+      },
+      async () => new Response(stream, { status: kind === 'HTTP refusal' ? 403 : 200, headers }),
+      'verify-events',
+    );
+    let premature = false;
+    const attempt = proxy.relay(
+      { ...f.request, token: proxy.token },
+      {
+        async start(status, selected) {
+          premature ||= !eof;
+          await f.downstream.start(status, selected);
+          if (expected === 'revoked') proxy.revoke();
+        },
+        async write(chunk) {
+          premature ||= !eof;
+          await f.downstream.write(chunk);
+        },
+      },
+    );
+    if (expected === 'completed') {
+      const receipt = await attempt;
+      assert.deepEqual(receipt, {
+        model,
+        request: 1,
+        terminal: 'completed',
+        inputTokens: 3,
+        outputTokens: 2,
+      });
+      assert.deepEqual(f.log, [receipt]);
+      assert.deepEqual(f.failures, []);
+      assert.deepEqual(f.starts, [
+        {
+          status: 200,
+          headers: { 'content-type': 'text/event-stream', 'x-codex-safety-buffering-enabled': 'true' },
+        },
+      ]);
+      assert.deepEqual(Buffer.concat(f.observed), bytes);
+      if (kind === 'empty chunks') assert.equal(f.observed.length, bytes.length);
+    } else if (expected === 'revoked') {
+      await assert.rejects(attempt, { message: 'RESPONSES_STREAM' });
+      assert.equal(f.starts.length, 1);
+      assert.deepEqual(f.observed, []);
+      assert.deepEqual(f.failures, [
+        { stage: 'client', stop: 'revoked', status: 200, envelope: 'missing-type', stream: 'terminal' },
+      ]);
+    } else {
+      await assert.rejects(attempt, (error: Error) => {
+        assert.doesNotMatch(error.message, /private-marker/);
+        return true;
+      });
+      assert.deepEqual(f.starts, []);
+      assert.deepEqual(f.observed, []);
+      assert.equal(f.log.length, 1);
+      assert.doesNotMatch(JSON.stringify([f.log, f.failures]), /private-marker/);
+      if (kind === 'empty stream') assert.equal(f.failures[0]?.stream, 'empty');
+      if (kind === 'JSON body') assert.equal(f.failures[0]?.stream, 'opening');
+      if (kind === 'missing start') assert.equal(f.failures[0]?.stream, 'first-event');
+      if (kind === 'missing terminal') assert.equal(f.failures[0]?.stream, 'events');
+      if (kind === 'cut after terminal') assert.equal(f.failures[0]?.stream, 'terminal');
+      if (kind === 'unfinished suffix') assert.equal(f.failures[0]?.stage, 'terminal');
+      if (kind === 'missing terminal') assert.equal(f.failures[0]?.envelope, 'missing-type');
+      if (kind === 'explicit empty type') assert.equal(f.failures[0]?.stage, 'envelope');
+      assert.ok(proxy.signal.aborted);
+    }
+    assert.equal(premature, false);
+    proxy.revoke();
+  },
+);
 
 import { withResponsesHttp } from '../../src/responses-http.js';
 Then('the HTTP Responses listener observes {string} at the host boundary', async function (kind: string) {
   const f = fixture(kind === 'cut response' ? 'cut' : kind === 'token limit' ? 'token excess' : 'completed');
-  let url = '',
-    canary = '';
-  const response = await withResponsesHttp(f.proxy, f.request.body.length, async ({ port, deniedPort }) => {
+  let url = '';
+  const response = await withResponsesHttp(f.proxy, f.request.body.length, async ({ port }) => {
     url = 'http://127.0.0.1:' + port + '/v1/responses';
-    canary = 'http://127.0.0.1:' + deniedPort;
-    assert.equal((await fetch(canary)).status, 204);
     const headers: Record<string, string> = { 'x-codex-turn-state': 'opaque', cookie: 'private-marker' };
     if (kind !== 'missing authorization')
       headers.authorization =
@@ -584,7 +884,6 @@ Then('the HTTP Responses listener observes {string} at the host boundary', async
     ['request too large', 'bad JSON', 'cut response', 'token limit'].includes(kind),
   );
   assert.equal(f.sent(), ['native bytes', 'cut response', 'token limit'].includes(kind) ? 1 : 0);
-  await assert.rejects(fetch(canary));
   await assert.rejects(fetch(url));
   assert.throws(() => f.proxy.authorize('POST', '/v1/responses', f.proxy.token), {
     message: 'RESPONSES_TOKEN',
@@ -641,19 +940,16 @@ Then(
 
 import { Server as TcpServer } from 'node:net';
 import { Server as HttpServer } from 'node:http';
-Then('the host binds and tears down both Step listeners on loopback', async function () {
+Then('the host binds and tears down the Step listener on loopback', async function () {
   const f = fixture();
   const bind = mock.method(TcpServer.prototype, 'listen'),
     close = mock.method(HttpServer.prototype, 'closeAllConnections');
   try {
-    const servers = await withResponsesHttp(f.proxy, 4096, async (net) => net);
-    assert.notEqual(servers.result.port, servers.result.deniedPort);
+    const server = await withResponsesHttp(f.proxy, 4096, async (net) => net);
+    assert.ok(server.result.port > 0);
     assert.deepEqual(
       bind.mock.calls.map((c) => c.arguments),
-      [
-        [0, '127.0.0.1'],
-        [0, '127.0.0.1'],
-      ],
+      [[0, '127.0.0.1']],
     );
     assert.deepEqual(
       new Set(close.mock.calls.map((c) => c.this)),

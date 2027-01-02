@@ -12,7 +12,7 @@ badge = 19 mono
 legend = 20
 label = 19 mono
 -->
-<title id="t">E1 · One feature, ten commands</title>
+<title id="t">E1 · One feature, eleven commands</title>
 <desc id="d">How does a feature reach GitHub?</desc>
 <style>@media (prefers-reduced-motion:reduce){.motion{display:none}}</style>
 <defs>
@@ -20,7 +20,7 @@ label = 19 mono
 <rect x="0" y="0" width="720" height="2816" fill="#f1eee7"/>
 <text x="32" y="52" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">ARCHITECT-OS · EXPLAINER E1</text>
 <text x="32" y="112" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">One feature,</text>
-<text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">ten commands</text>
+<text x="32" y="168" data-type-role="diagram-title" font-family="Georgia, Times New Roman, serif" font-size="50" font-weight="600" fill="#261d17">eleven commands</text>
 <path d="M32 194H170" fill="none" stroke="#cf6e39" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="178" cy="194" r="4.5" fill="#cf6e39"/>
 <text x="32" y="236" data-type-role="brick-text" font-size="20" fill="#4b4038">How does a feature reach GitHub?</text>

@@ -28,6 +28,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 import type { ChangeFacts } from './step-change.js';
 import type { ChangedFile } from './tree-fingerprint.js';
 
@@ -173,7 +174,7 @@ export const outcomeOf = (facts: ChangeFacts, verdicts: readonly Verdict[]) =>
 /** A path from the root of its component: `features/…` for a file of the tests. */
 const inside = (path: string) => path.slice((componentOf(path) ?? '').length).replace(/^\//, '');
 const isTest = (path: string) => inside(path).startsWith('features/');
-const isFeature = (path: string) => isTest(path) && path.endsWith('.feature');
+export const isFeature = (path: string) => isTest(path) && path.endsWith('.feature');
 /** The scenarios that start sandboxes: none starts inside another one. */
 const startsSandboxes = (path: string) => path.startsWith('features/sandbox/');
 const database = () => '@postgres';
@@ -1307,6 +1308,93 @@ function witness(facts: ChangeFacts, place: Place): Played {
   );
 }
 
+/** Both the launcher rules and the copy accept only literal, repository-relative paths. */
+export const literalPath = (path: string) => path.split('/').every((part) => /^[\w][\w.-]*$/.test(part));
+
+/** npm's literal selectors are narrower here than on the CLI. Keep whole feature files on the
+ * physical tree and count the exact scenarios (including examples) and steps from the launcher's Gherkin. */
+function selection(facts: ChangeFacts, copy: Copy, paths: readonly string[]) {
+  if (!Array.isArray(paths) || !paths.length || new Set(paths).size !== paths.length) return;
+  const cases: Scenario[] = [];
+  let steps = 0;
+  for (const path of paths) {
+    if (typeof path !== 'string' || !isFeature(path) || !literalPath(path) || !copy.files.has(path)) return;
+    const file = join(copy.root, path);
+    if (!lstatSync(file).isFile() || realpathSync.native(file) !== file) return;
+    const feature = featureIn(facts, copy, path);
+    if (feature.fault || feature.scenarios.some(({ result }) => result !== undefined)) return;
+    cases.push(...feature.scenarios);
+    for (const scenario of feature.scenarios) steps += JSON.parse(scenario.steps).length;
+  }
+  return { cases, scenarios: cases.length, steps };
+}
+
+/** Cucumber's summary_helpers prints two consecutive count lines followed by the duration.
+ * Only one complete summary with just the passing category can establish a fully played selection. */
+export function allSelectedPassed(said: string, scenarios: number, steps: number): boolean {
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'} (${n} passed)`;
+  const lines = stripVTControlCharacters(said).trimEnd().split(/\r?\n/);
+  const totals = lines.filter((line) => /^\d+ (?:scenarios?|steps?)\b/.test(line));
+  return (
+    totals.length === 2 &&
+    lines.at(-3) === count(scenarios, 'scenario') &&
+    lines.at(-2) === count(steps, 'step') &&
+    lines.at(-1)!.includes(' (executing steps: ')
+  );
+}
+
+/** A separate invocation by the host. No command, environment or shell fragment comes from the journal. */
+function selectedCheck(facts: ChangeFacts, place: Place, paths: readonly string[]): Played {
+  const lines = [`Tree ${facts.tree}.`];
+  const refuse = (why: string): Played => ({ code: 1, output: page(facts, [...lines, why], []) });
+  const runners = new Set([
+    'package.json',
+    'package-lock.json',
+    '.npmrc',
+    'cucumber.mjs',
+    'scripts/require-run.mjs',
+    'scripts/test-files.mjs',
+    'scripts/test-files-plugin.mjs',
+    'packages/sandbox/require-run.mjs',
+    'packages/sandbox/src/runtime-context.ts',
+  ]);
+  if (facts.files.some(({ path }) => isEntry(path) || runners.has(path)))
+    return refuse('The change edits the verification entry.');
+  const copy = copyOf(place, facts, facts.files);
+  if (copy.compiled.code !== 0 || copy.compiled.stopped) return refuse('The copy did not compile.');
+  const counts = selection(facts, copy, paths);
+  if (!counts) return refuse('The feature selection is invalid or cannot be played.');
+  const until = facts.deadline - copy.tookMs;
+  const invoke = (...args: string[]) => {
+    const command = ['./aos', '--', 'npm', 'run', ...args];
+    const result = run(place, copy.root, command, until);
+    verifyCopy(copy);
+    lines.push(`${command.join(' ')}: ${result.ending}.`);
+    return result;
+  };
+  const compiled = invoke('typecheck');
+  if (compiled.code !== 0 || compiled.stopped) return refuse('Typecheck failed.');
+  const tests = invoke('test:files', '--', ...paths);
+  const { scenarios, steps } = counts;
+  if (tests.code !== 0 || tests.stopped || !allSelectedPassed(tests.said, scenarios, steps))
+    return refuse('The exact selection was not shown to pass.');
+  // A test can print a convincing summary and exit early. Independently require the
+  // launcher's event recorder to see every scenario finish on these same bytes.
+  const observed = play(place, copy, counts.cases, until);
+  if (
+    observed.unloaded.length ||
+    seenIn(observed.results, counts.cases).some(({ result }) => result.status !== 'passed')
+  )
+    return refuse('The launcher could not confirm every scenario by its recorded events.');
+  const plural = (n: number, label: string) => `${n} ${label}${n === 1 ? '' : 's'}`;
+  lines.push(`${plural(scenarios, 'scenario')} passed, ${plural(steps, 'step')} passed, none skipped.`);
+  const output = lines.join('\n') + '\n';
+  // Appending a refusal to an already oversized success report would truncate the reason itself.
+  if (size(output) > facts.outputBytes)
+    return { code: 1, output: page(facts, [lines[0]!, 'The report would be incomplete.'], []) };
+  return { code: 0, output };
+}
+
 const checks = () => ({ compile, scenarios, witness });
 
 /** The names of the checks of a change: what a step may ask of this program. */
@@ -1322,9 +1410,13 @@ function playIn(name: string, facts: ChangeFacts, worktree: string, host: Host):
       join(folder, 'root', '.architect-os-runtime-root'),
       'architect-os-runtime-root/v2\nenvironment=hosted-runner\n',
     );
-    return checks()[name as keyof ReturnType<typeof checks>](facts, { ...host, worktree, folder });
+    const place = { ...host, worktree, folder };
+    if (name === 'scenarios' && facts.selectedFeatures !== undefined)
+      return selectedCheck(facts, place, facts.selectedFeatures);
+    return checks()[name as keyof ReturnType<typeof checks>](facts, place);
   } catch (error) {
-    if (!(error instanceof Unlinked)) throw error;
+    if (!(error instanceof Unlinked) || (name === 'scenarios' && facts.selectedFeatures !== undefined))
+      throw error;
     const wrong = { what: 'What is wrong:', places: [''], why: error.message };
     const summary = ['Refused: the packages of the change cannot be linked.', ...heading(facts)];
     return { code: 1, output: page(facts, summary, [wrong]) };
@@ -1345,6 +1437,11 @@ export function playCheck(
     given = { ...given, ...(JSON.parse(facts) as ChangeFacts) };
     return playIn(name, given, worktree, host);
   } catch (error) {
+    if (name === 'scenarios' && given.selectedFeatures !== undefined)
+      return {
+        code: 75,
+        output: page(given, ['The exact selection could not be verified on the copy.'], []),
+      };
     const wrong = { what: `The check ${name}:`, places: [''], why: (error as Error).message };
     return { code: 75, output: page(given, ['Not established: the check could not be played.'], [wrong]) };
   }

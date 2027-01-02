@@ -54,16 +54,17 @@ label = 19 mono
 </g>
 <!-- place build 2 -->
 <rect x="32" y="864" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-builder-sbx" role="group" aria-label="Builder: Codex in a Docker SBX VM · ready" data-status="ready">
-<title>Builder: Codex in a Docker SBX VM · ready</title>
-<desc>The pinned native client runs in a VM, metered by the Step&apos;s Responses proxy; the record keeps its usage.</desc>
+<g id="brick-builder-docker" role="group" aria-label="Builder: Codex in Docker · ready" data-status="ready">
+<title>Builder: Codex in Docker · ready</title>
+<desc>The host checks the isolated client and its changes. Review gets a read-only copy. Each qualification binds one launcher and installation.</desc>
 <rect x="35" y="870" width="656" height="280" rx="18" fill="#e2ddd6"/>
 <rect x="32" y="864" width="656" height="280" rx="18" fill="#f8f7f2" stroke="#dad5ce" stroke-width="1.5"/>
 <rect x="56" y="887" width="20" height="22" rx="5" fill="#0a693c" stroke="#0a693c" stroke-width="2"/>
 <text x="88" y="904" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#0a693c">ready</text>
-<text x="56" y="942" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Builder: Codex in a Docker SBX VM</text>
-<text x="56" y="974" data-type-role="brick-text" font-size="20" fill="#4b4038">The pinned native client runs in a VM, metered by the Step&apos;s</text>
-<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">Responses proxy; the record keeps its usage.</text>
+<text x="56" y="942" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Builder: Codex in Docker</text>
+<text x="56" y="974" data-type-role="brick-text" font-size="20" fill="#4b4038">The host checks the isolated client and its changes. Review gets a</text>
+<text x="56" y="1002" data-type-role="brick-text" font-size="20" fill="#4b4038">read-only copy. Each qualification binds one launcher and</text>
+<text x="56" y="1030" data-type-role="brick-text" font-size="20" fill="#4b4038">installation.</text>
 <text x="56" y="1120" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Subagents, p. 27-29</text>
 </g>
 <!-- place build 3 -->
@@ -179,16 +180,15 @@ label = 19 mono
 </g>
 <!-- place build 11 -->
 <rect x="32" y="3564" width="656" height="280" rx="18" fill="#f1eee7" stroke="#dad5ce" stroke-width="1.5"/>
-<g id="brick-patch-trial" role="group" aria-label="The subscription patch trial · next" data-status="next">
-<title>The subscription patch trial · next</title>
-<desc>A production Step whose patch the real model chooses on the subscription, on the signal of the maintainer. The optional Linux host route owes its qualification replays first.</desc>
+<g id="brick-patch-trial" role="group" aria-label="Qualification on new installations · next" data-status="next">
+<title>Qualification on new installations · next</title>
+<desc>Test a published image on a fresh Mac. Qualify the changed launcher and verify Linux with Secret Service.</desc>
 <rect x="32" y="3564" width="656" height="280" rx="18" fill="#f1eee7" stroke="#61554e" stroke-width="2" stroke-dasharray="6 6"/>
 <rect x="56" y="3587" width="20" height="22" rx="5" fill="#ffffff" stroke="#61554e" stroke-width="2" stroke-dasharray="3 2.5"/>
 <text x="88" y="3604" data-type-role="badge" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" font-weight="600" fill="#61554e">next</text>
-<text x="56" y="3642" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">The subscription patch trial</text>
-<text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">A production Step whose patch the real model chooses on the</text>
-<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">subscription, on the signal of the maintainer. The optional Linux host</text>
-<text x="56" y="3730" data-type-role="brick-text" font-size="20" fill="#4b4038">route owes its qualification replays first.</text>
+<text x="56" y="3642" data-type-role="brick-name" font-family="Georgia, Times New Roman, serif" font-size="24" font-weight="600" fill="#261d17">Qualification on new installations</text>
+<text x="56" y="3674" data-type-role="brick-text" font-size="20" fill="#4b4038">Test a published image on a fresh Mac. Qualify the changed</text>
+<text x="56" y="3702" data-type-role="brick-text" font-size="20" fill="#4b4038">launcher and verify Linux with Secret Service.</text>
 <text x="56" y="3820" data-type-role="label" font-family="Menlo, Consolas, DejaVu Sans Mono, Liberation Mono, monospace" font-size="19" fill="#61554e">Playbook: Subagents, p. 27-29</text>
 </g>
 <!-- place build 12 -->

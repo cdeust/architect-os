@@ -3,7 +3,9 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { isAbsolute, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Readable } from 'node:stream';
-import { preparePlan } from './application/prepare.js';
+import { preparePlan, type PlanSources } from './application/prepare.js';
+import { executionPlan, localPlan } from './local-pages.js';
+import type { LocalReview } from '@architect-os/sandbox';
 import {
   PLAN_DOCUMENT,
   planProposalRefusal,
@@ -30,7 +32,7 @@ import {
 import { readApprovalLine } from './infrastructure/decision.js';
 import { loadPlanForm } from './infrastructure/forms.js';
 import { OutputRefusal, requirePrivateOutputs, writePrivateOutput } from './infrastructure/private-output.js';
-import { BehaviorContractRefusal, readStepInputs, isStepName } from './infrastructure/step-inputs.js';
+import { BehaviorContractRefusal, isStepName } from './infrastructure/step-inputs.js';
 import { publishStepInputs } from './infrastructure/publish.js';
 import { INVALID_BEHAVIOR_CONTRACT, readBehaviorContract } from './infrastructure/behavior-contract.js';
 import { codeGraphPreview } from './application/code-graph-preview.js';
@@ -45,6 +47,7 @@ interface PlanProcess {
   readonly stdout: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly stderr: { write(text: string): unknown; readonly isTTY?: boolean };
   readonly readLine?: () => string | null | Promise<string | null>;
+  readonly reviewPull?: LocalReview;
   /** The signals of the process (`process.on`, `process.off`): an interruption of the operator ends a code graph reading. */
   readonly on?: (signal: InterruptSignal, handler: () => void) => unknown;
   readonly off?: (signal: InterruptSignal, handler: () => void) => unknown;
@@ -159,13 +162,14 @@ export async function runPlan(
     return refuse('PLAN_FORM_INVALID');
   }
   let draft: ReturnType<typeof preparePlan>;
+  let sources: PlanSources;
   try {
-    const sources = {
+    sources = {
       define: readText(define),
       proposal: readText(proposal),
       policy: readText(policy),
     };
-    draft = preparePlan(sources, readStepInputs(sources.policy), form);
+    draft = executionPlan(policy, sources, form);
   } catch (error) {
     if (error instanceof BehaviorContractRefusal) return refuse(error.message);
     // A file or a risk the proposal names is refused by the name of its rule (journal, §230), a text that hides
@@ -224,20 +228,46 @@ export async function runPlan(
     proc.stdout.write(renderPlanSummary(draft, form));
     return 0;
   }
-  if (action === 'approve') {
-    if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY))
-      return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
-    const displayed = renderPlanSummary(draft, form);
-    proc.stdout.write(displayed);
-    proc.stderr.write('\nType approve to approve this displayed Plan: ');
-    let answer: string | null;
+  const displayed = renderPlanSummary(draft, form);
+  let local: ReturnType<typeof localPlan> | undefined;
+  if (draft.approvalView.policy.build.provider === 'openai') {
+    if (!draft.grounding) return refuse('PLAN_LOCAL_GROUNDING_REQUIRED');
     try {
-      answer = await (proc.readLine ? proc.readLine() : readApprovalLine(proc.stdin!));
+      local = localPlan({ define, proposal, policy }, sources, draft, displayed);
+      if (action !== 'approve') local.requireAccepted();
     } catch {
-      return refuse('PLAN_APPROVAL_INPUT_UNAVAILABLE');
+      return refuse('PLAN_LOCAL_STAGE_INVALID');
     }
-    if (!isApprovalConfirmation(answer)) return refuse('PLAN_APPROVAL_DECLINED');
+  }
+  if (action === 'approve') {
+    if (proc.reviewPull) {
+      if (!local) return refuse('PLAN_LOCAL_STAGE_INVALID');
+      try {
+        await proc.reviewPull('plan', displayed, local.commit, local.originalPage);
+      } catch {
+        return refuse('PLAN_REVIEW_NOT_APPROVED');
+      }
+    } else {
+      if (local?.originalPage) return refuse('PLAN_REVIEW_PULL_REQUIRED');
+      if (!proc.readLine && (!proc.stdin?.isTTY || !proc.stdout.isTTY || (local && !proc.stderr.isTTY)))
+        return refuse('PLAN_APPROVAL_TERMINAL_REQUIRED');
+      proc.stdout.write(displayed);
+      proc.stderr.write(
+        local
+          ? '\nPlan commit: ' + local.commit + '\nEnter the full commit ID to approve this Plan: '
+          : '\nType approve to approve this displayed Plan: ',
+      );
+      let answer: string | null;
+      try {
+        answer = await (proc.readLine ? proc.readLine() : readApprovalLine(proc.stdin!));
+      } catch {
+        return refuse('PLAN_APPROVAL_INPUT_UNAVAILABLE');
+      }
+      if (local ? answer !== local.commit : !isApprovalConfirmation(answer))
+        return refuse('PLAN_APPROVAL_DECLINED');
+    }
     try {
+      local?.accept();
       // The issuer alone writes the host authority directory (journal, §172).
       issuers.approve(planApprovalOf(draft, displayed));
     } catch (error) {
@@ -272,7 +302,7 @@ export async function runPlan(
 }
 
 const ADMIT_USAGE =
-  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen> | admit native-specimen <specimen> <model> <sbx|docker>; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out';
+  'usage: admit <define> <reviewed-plan> <policy> <specimens> <step-folder> <worktree> <target> | admit auto <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> | admit proof <define> <reviewed-plan> <policy> <step-folder> <worktree> <target> [--out <new-output>] | admit next <previous-receipt> <published-step-folder> <retained-state-folder> <next-folder> <worktree> | admit specimen <specimen> | admit native-specimen <specimen> <model> docker; the first word selects the form: a Define file named auto, proof or next is written ./auto, ./proof or ./next, and a target named --out ./--out';
 
 const SPECIMENS_OUTPUT = 'ADMIT_SPECIMENS_OUTPUT';
 
@@ -313,7 +343,14 @@ function approvedPlan(define: string, proposal: string, policy: string, readForm
   let draft: ReturnType<typeof preparePlan>;
   try {
     const sources = { define: readText(define), proposal: readText(proposal), policy: readText(policy) };
-    draft = preparePlan(sources, readStepInputs(sources.policy), form);
+    draft = executionPlan(policy, sources, form);
+    if (draft.approvalView.policy.build.provider === 'openai')
+      localPlan(
+        { define, proposal, policy },
+        sources,
+        draft,
+        renderPlanSummary(draft, form),
+      ).requireAccepted();
   } catch {
     throw new Error('ADMIT_INPUT_INVALID');
   }

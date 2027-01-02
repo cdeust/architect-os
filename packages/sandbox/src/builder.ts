@@ -42,8 +42,7 @@ export type BuildOutcome = {
       readonly client: { version: string; sha256: string };
       readonly receipts: readonly import('./responses-proxy.js').ResponseReceipt[];
     } & (
-      | { readonly backend?: 'docker'; readonly billing?: never; readonly sessionId?: never }
-      | ResponsesIdentity
+      { readonly backend: 'docker'; readonly billing?: never; readonly sessionId?: never } | ResponsesIdentity
     ))
 );
 

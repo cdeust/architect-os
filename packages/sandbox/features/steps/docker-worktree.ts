@@ -11,6 +11,7 @@ import {
   deltaBase,
   dockerDeltaSchema,
   removeDockerStage,
+  sendDockerTree,
   stageDockerWorktree,
   type DockerDelta,
 } from '../../src/docker-worktree.js';
@@ -59,7 +60,7 @@ function observing<T>(methods: { mock: { restore(): void } }[], check: () => T):
   }
 }
 
-Then('Docker stages only the editable tree and readable protected copies', () => {
+Then('Docker stages the source tree with empty placeholders for all five reserved paths', () => {
   for (const review of [false, true])
     withProject((root, stage) => {
       const data = Buffer.from([0, 0xff, 1]);
@@ -77,6 +78,10 @@ Then('Docker stages only the editable tree and readable protected copies', () =>
       fs.mkdirSync(join(root, 'steps', 'nested'));
       fs.writeFileSync(join(root, 'steps', 'nested', 'check'), 'protected');
       fs.chmodSync(join(root, 'steps', 'nested', 'check'), 0o710);
+      for (const name of ['.claude', '.codex', 'reflection']) {
+        fs.mkdirSync(join(root, name), { recursive: true });
+        fs.writeFileSync(join(root, name, 'host-only'), 'private fixture');
+      }
       const made = mock.method(fs, 'mkdirSync');
       const written = mock.method(fs, 'writeFileSync');
       const before = observing([made, written], () => stageDockerWorktree(root, stage, review));
@@ -97,11 +102,12 @@ Then('Docker stages only the editable tree and readable protected copies', () =>
       assert.equal(fs.readlinkSync(join(stage, '☃')), 'a.txt');
       assert.equal(fs.existsSync(join(stage, 'node_modules')), false);
       assert.equal(fs.existsSync(join(stage, 'a', 'node_modules')), false);
-      assert.equal(mode(join(stage, '.git')), 0o444);
-      assert.equal(fs.readFileSync(join(stage, '.git'), 'utf8'), 'gitdir: fixture');
-      for (const path of ['steps', 'reflection', '.claude', '.codex', 'steps/nested', 'steps/nested/check'])
+      for (const path of ['.git', 'steps', 'reflection', '.claude', '.codex']) {
         assert.equal(mode(join(stage, path)), 0o555, path);
-      assert.equal(fs.readFileSync(join(stage, 'steps/nested/check'), 'utf8'), 'protected');
+        assert.deepEqual(fs.readdirSync(join(stage, path)), [], path);
+      }
+      assert.equal(fs.readFileSync(join(root, '.git'), 'utf8'), 'gitdir: fixture');
+      assert.equal(fs.readFileSync(join(root, 'steps/nested/check'), 'utf8'), 'protected');
       assert.equal(mode(join(root, 'a.txt')), 0o640);
       assert.equal(mode(join(root, 'a/steps/run')), 0o710);
       assert.equal(mode(join(root, 'steps/nested/check')), 0o710);
@@ -110,6 +116,10 @@ Then('Docker stages only the editable tree and readable protected copies', () =>
 });
 
 Then('Docker refuses unsafe project entries and missing or linked evidence', () => {
+  withProject((root, stage) => {
+    stageDockerWorktree(root, stage, true);
+    for (const optional of ['.claude', '.codex']) assert.deepEqual(fs.readdirSync(join(stage, optional)), []);
+  });
   for (const path of ['file', 'steps/file'])
     withProject((root, stage) => {
       const file = join(root, path);
@@ -149,7 +159,101 @@ Then('Docker refuses unsafe project entries and missing or linked evidence', () 
   });
 });
 
+Then(
+  'Docker sends links as links and refuses a changed or multiply linked file before sending its contents',
+  async () => {
+    const root = fs.mkdtempSync(join(tmpdir(), 'dc-send-'));
+    try {
+      const file = join(root, 'run');
+      fs.symlinkSync('run', join(root, 'link'));
+      fs.writeFileSync(file, 'original');
+      fs.chmodSync(file, 0o700);
+      const base = deltaBase(root);
+      const link = { path: 'link', symlink: 'run' };
+      const frames: unknown[] = [];
+      assert.equal(await sendDockerTree(root, async (frame) => void frames.push(frame)), base);
+      assert.deepEqual(frames, [
+        link,
+        { path: 'run', content: Buffer.from('original').toString('base64'), executable: true },
+        { end: base },
+      ]);
+      for (const [message, change] of [
+        ['DOCKER_WORKTREE_CHANGED', () => fs.writeFileSync(file, 'replaced')],
+        ['DOCKER_WORKTREE_ENTRY', () => fs.linkSync(file, join(root, 'also'))],
+      ] as const) {
+        const partial: unknown[] = [];
+        await assert.rejects(
+          sendDockerTree(root, async (frame) => {
+            partial.push(frame);
+            if (partial.length === 1) change();
+          }),
+          { message },
+        );
+        assert.deepEqual(partial, [link]);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+Then(
+  'Docker rechecks each destination during validation and publication and rolls back earlier writes',
+  () => {
+    for (const previous of [true, false])
+      for (const phase of ['validation', 'publication'])
+        withProject((root) => {
+          const path = join(root, 'second');
+          if (previous) fs.writeFileSync(path, 'old');
+          const base = deltaBase(root);
+          const lstat = fs.lstatSync;
+          const first = join(root, 'first');
+          const published = mock.method(fs, 'renameSync');
+          const replaced = mock.method(fs, 'lstatSync', (file: fs.PathLike, options?: fs.StatOptions) => {
+            if (
+              file === path &&
+              options?.throwIfNoEntry === false &&
+              fs.existsSync(first) === (phase === 'publication')
+            ) {
+              if (previous) {
+                fs.unlinkSync(path);
+                fs.mkdirSync(path);
+              } else fs.writeFileSync(path, 'independent');
+            }
+            return lstat(file, options);
+          });
+          observing([replaced, published], () =>
+            assert.throws(() => applyDockerDelta(root, base, delta(base, write('first'), write('second'))), {
+              message: 'DOCKER_DELTA_PATH',
+            }),
+          );
+          assert.deepEqual(
+            published.mock.calls.map((call) => call.arguments[1]),
+            phase === 'validation' ? [] : [first],
+          );
+          assert(!fs.existsSync(first));
+          if (previous) assert(fs.lstatSync(path).isDirectory());
+          else assert.equal(fs.readFileSync(path, 'utf8'), 'independent');
+        });
+  },
+);
+
 Then('Docker only accepts bounded changes at ordinary project paths', () => {
+  withProject((root) => {
+    // Simulate a case-folding lookup even on a case-sensitive filesystem.
+    fs.mkdirSync(join(root, 'Src'));
+    const base = deltaBase(root);
+    const lstat = fs.lstatSync;
+    const folding = mock.method(fs, 'lstatSync', (file: fs.PathLike, options?: fs.StatOptions) =>
+      lstat(file === join(root, 'src') ? join(root, 'Src') : file, options),
+    );
+    observing([folding], () =>
+      assert.throws(() => applyDockerDelta(root, base, delta(base, write('src/new'))), {
+        message: 'DOCKER_DELTA_PATH',
+      }),
+    );
+    assert.deepEqual(fs.readdirSync(join(root, 'Src')), []);
+  });
   const base = digest('[]');
   for (const path of [
     '',
@@ -164,7 +268,9 @@ Then('Docker only accepts bounded changes at ordinary project paths', () => {
     'a\nb',
     'node_modules/x',
     'src/node_modules/x',
+    'src/NoDe_MoDuLeS/x',
     '.git/config',
+    '.GiT/config',
     '.claude/prompt',
     '.codex/config',
     'steps/a',

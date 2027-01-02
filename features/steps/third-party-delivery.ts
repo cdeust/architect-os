@@ -455,7 +455,7 @@ function commitLauncherFixture(root: string): string {
   mkdirSync(launcherSandbox, { recursive: true });
   for (const name of readdirSync(sourceSandbox))
     if (name.endsWith('.json')) copyFileSync(join(sourceSandbox, name), join(launcherSandbox, name));
-  for (const folder of ['prompts', 'profiles', 'rubrics', 'sbx', 'specimens'])
+  for (const folder of ['prompts', 'profiles', 'rubrics', 'specimens'])
     cpSync(join(sourceSandbox, folder), join(launcherSandbox, folder), { recursive: true });
   copyFileSync(join(REPO_ROOT, 'package-lock.json'), join(launcher, 'package-lock.json'));
   // The files of the repository the specimens bind, which a launcher checkout holds (journal §223).

@@ -84,6 +84,11 @@ export interface DeliverPorts {
   readonly progress: Progress;
   /** The host authority that holds sealed Step admission receipts. */
   readonly admissions: Admissions;
+  /** Only the workstation can retrieve the private proof written by Step before advancing its branch. */
+  readonly readBuildProof?: (
+    step: string,
+    run: string,
+  ) => { readonly commit: string; readonly record_sha256: string } | undefined;
   /** The schema of the Step record, over the text the commit holds. */
   readonly parseRecord: ParseRecord;
 }
@@ -161,13 +166,13 @@ function recordOf(
   name: string,
   repository: Repository,
   parseRecord: ParseRecord,
-): StepRecordView | Reason {
+): { record: StepRecordView; bytes: Uint8Array } | Reason {
   const bytes = repository.committedFile(hash, `steps/${name}/record.json`);
   if (bytes === undefined) return "enregistrement d'étape absent";
   const record = parseRecord(bytes);
   // A record of another step, copied in this folder, is not the record of this one.
   if (record === undefined || record.step !== name) return "enregistrement d'étape refusé";
-  return record;
+  return { record, bytes };
 }
 
 // Re-evaluate the live repository, remote addresses and identity, never a cached earlier observation.
@@ -214,8 +219,9 @@ async function prerequisites(
   const draft = mode === 'draft' ? true : undefined;
   const branches = branchesOf(options, target, hash, draft);
   if ('reason' in branches) return refuse(branches.reason);
-  const record = recordOf(hash, options.name, repository, parseRecord);
-  if (typeof record === 'string') return refuse(record);
+  const found = recordOf(hash, options.name, repository, parseRecord);
+  if (typeof found === 'string') return refuse(found);
+  const { record, bytes } = found;
   if (record.admission_sha256 === undefined) {
     return refuse("l'enregistrement ne nomme pas de reçu d'admission");
   }
@@ -239,6 +245,22 @@ async function prerequisites(
   }
   if (step.checks !== 'none' && !checksHeld(record.checks, step.checks)) {
     return refuse("un contrôle exigé manque ou n'a pas passé");
+  }
+  if (!options.hosted && receipt.openAI) {
+    if (!draft || !options.draft || options.until !== 'end') return refuse('DELIVER_DRAFT_REQUIRED');
+    if (receipt.openAI !== 'workstation') return refuse('DELIVER_BUILD_PROOF_REQUIRED');
+    if (receipt.target.sha256 !== options.targetSha256)
+      return refuse("la cible n'est pas celle du reçu d'admission");
+    if (parents.length !== 1) return refuse("l'enregistrement n'est pas celui de ce commit");
+    if (record.outcome !== 'passed') return refuse("l'étape n'a pas l'issue exigée");
+    const proof = record.kept && ports.readBuildProof?.(record.step, record.kept.run);
+    if (
+      !proof ||
+      proof.commit !== hash ||
+      proof.record_sha256 !== createHash('sha256').update(bytes).digest('hex')
+    )
+      return refuse('DELIVER_BUILD_PROOF_REQUIRED');
+    if (repository.head() !== hash || !repository.isClean()) return refuse('DELIVER_BUILD_CHANGED');
   }
   const problem = repositoryRefusal(repository, forge, target);
   if (problem !== undefined) return refuse(problem);

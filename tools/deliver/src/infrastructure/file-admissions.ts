@@ -2,6 +2,7 @@
 // `readStepAdmission` reader and checks the seal and step name.
 import { join } from 'node:path';
 import {
+  nativeSpecimenRouteSchema,
   parseSealedStepAdmission,
   readStepAdmission,
   stepAdmissionAuthority,
@@ -30,9 +31,19 @@ export class FileAdmissions implements Admissions {
     if (sealed === undefined || sealed.approved_sha256 !== digest || sealed.payload.step !== step) {
       return undefined;
     }
-    const { worktree, target } = sealed.payload;
+    const { worktree, target, specimens } = sealed.payload;
+    // A reviewer can use OpenAI on a Claude Build. Only the single sealed Build selects delivery.
+    const builds = specimens.filter(({ role }) => role === 'build');
+    if (builds.length !== 1) return undefined;
+    const openAI = builds[0]!.model.provider === 'openai';
+    const workstation =
+      specimens.every(
+        ({ model, native_backend }) =>
+          model.provider === 'openai' && native_backend === nativeSpecimenRouteSchema.shape.backend.value,
+      ) && specimens.some(({ role }) => role.startsWith('review:'));
     return {
       step: sealed.payload.step,
+      ...(openAI && { openAI: workstation ? 'workstation' : 'other' }),
       worktree: { commit: worktree.commit, tree: worktree.tree },
       target,
     };

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { codexModelSchema } from './step-file.js';
 import { privateStateDirectory } from './state-journal.js';
 import { installedAccountHost } from './host-settings.js';
-import { storedAccount } from './sbx-keychain.js';
+import { storedAccount } from './openai-keychain.js';
 
 /** Explicit metadata-only preflight after owner consent. No auth URL, prompt, grant, inference or API-key fallback. */
 export async function catalogueCommand(
@@ -18,7 +18,7 @@ export async function catalogueCommand(
 ) {
   try {
     const [model] = z.tuple([codexModelSchema]).parse(proc.argv.slice(2));
-    const dir = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['sbx']);
+    const dir = privateStateDirectory(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, ['openai']);
     const host = installedAccountHost(dir);
     const session = open(host, model, dir);
     try {
@@ -32,7 +32,9 @@ export async function catalogueCommand(
     return 0;
   } catch (error) {
     const reason =
-      error instanceof Error && /^SBX_[A-Z_]+$/.test(error.message) ? error.message : 'SBX_CATALOGUE_REFUSED';
+      error instanceof Error && /^OPENAI_[A-Z_]+$/.test(error.message)
+        ? error.message
+        : 'OPENAI_CATALOGUE_REFUSED';
     proc.stderr.write('architect-os subscription catalogue: ' + reason + '\n');
     return 2;
   }

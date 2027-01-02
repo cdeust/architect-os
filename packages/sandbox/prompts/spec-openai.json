@@ -1,0 +1,5 @@
+{
+  "heading": "Executable acceptance",
+  "apiResults": "For both drafting and independent review, check what each API returns. Distinguish the bytes stored in fixtures from the decoded value returned by a JSON reader. Test identical input bytes and deep equality of the returned value separately. Do not invent a return type when the evidence is missing.",
+  "beforePublication": "Every Build acceptance criterion must be verifiable from the checkout, the patch and local checks before publication. For a draft-only delivery, require local evidence that the draft-only path and human approval requirements remain intact. Reserve observation of the actual pull request, its head and draft state for the host after publication. Never ask an offline reviewer to certify a future event."
+}

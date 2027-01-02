@@ -20,7 +20,7 @@ import { specimenDependencies, specimenSources, type SpecimenProcess } from '../
 import { Given, stored, Then, When, type SandboxWorld } from './helpers.js';
 import { approver, replayHost } from './native-backends.js';
 
-type Engine = 'sbx' | 'docker';
+type Engine = 'docker';
 const [BUILD, REVIEW] = codexModels;
 const ARCHIVE = 'offline client fixture';
 
@@ -44,7 +44,8 @@ const reservations = ({ base }: Host) => {
 /** The sources of the launcher, but the digest of an archive that this scenario has. */
 function sourcesOf(engine: Engine) {
   const original = specimenSources();
-  const policy = engine + '/isolation.json';
+  const policy =
+    engine + (process.platform === 'darwin' && process.arch === 'arm64' ? '/arm64.json' : '/isolation.json');
   const pin = JSON.parse(original.readLauncher(policy));
   pin.archiveSha512 = createHash('sha512').update(ARCHIVE).digest('base64');
   const text = JSON.stringify(pin);
@@ -60,14 +61,14 @@ function sourcesOf(engine: Engine) {
 /** The session of the model: it writes what the case expects, or is lost. */
 async function session(host: Host, request: BuildRequest): Promise<BuildOutcome> {
   host.sessions++;
-  if (host.lost) throw Error('SBX_COMMAND_FAILED');
+  if (host.lost) throw Error('OPENAI_COMMAND_FAILED');
   const target = join(request.worktree, 'packages/sandbox/src/clamp.ts');
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, 'export function clamp() {}');
   const { pin } = sourcesOf(host.engine);
   return {
     provider: 'openai',
-    ...(host.engine === 'docker' && { backend: 'docker' as const }),
+    backend: 'docker' as const,
     exitCode: 0,
     stopped: false,
     client: { version: pin.clientVersion, sha256: pin.clientSha256 },
@@ -76,11 +77,11 @@ async function session(host: Host, request: BuildRequest): Promise<BuildOutcome>
   };
 }
 
-async function replayCase(host: Host) {
+async function replayCase(host: Host, installed = false) {
   const { root, snapshot } = host.base;
   const { pin, source } = sourcesOf(host.engine);
-  mkdirSync(join(root, 'cache', 'sbx'), { recursive: true });
-  writeFileSync(join(root, 'cache', 'sbx', pin.archive), ARCHIVE);
+  mkdirSync(join(root, 'cache', 'openai'), { recursive: true });
+  if (!installed) writeFileSync(join(root, 'cache', 'openai', pin.archive), ARCHIVE);
   const [stdout, stderr] = [new PassThrough(), new PassThrough()];
   const proc: SpecimenProcess = {
     ...process,
@@ -95,6 +96,7 @@ async function replayCase(host: Host) {
   const real = nativeSpecimenPorts();
   const code = await runNativeSpecimens(proc, {
     ...real,
+    prebuilt: installed || real.prebuilt === true,
     committed: () => source,
     launcher: (file, read) => read(file),
     replayHostContext: (engine, _launcher, runtime) => real.replayHostContext(engine, snapshot, runtime),
@@ -142,17 +144,12 @@ Given('a host that selected {string} and has no decision of the operator', funct
 Given('the operator approved a pair of replay series on {string}', async function (engine: Engine) {
   await approve(hostOf(this, engine));
 });
-Given('the host now selects {string}', function (engine: Engine) {
-  const host = stored<Host>(this, 'replayHost');
-  writeFileSync(join(host.base.dir, 'backend.json'), JSON.stringify({ backend: engine }));
-  host.engine = engine;
-});
 Given('a native session was lost after its observation was reserved', async function () {
   const host = stored<Host>(this, 'replayHost');
   host.lost = true;
   await replayCase(host);
   host.lost = false;
-  assert.deepEqual(host.ended, { code: 2, said: 'architect-os native specimens: SBX_COMMAND_FAILED\n' });
+  assert.deepEqual(host.ended, { code: 2, said: 'architect-os native specimens: OPENAI_COMMAND_FAILED\n' });
   assert.deepEqual([host.sessions, reservations(host).length, host.records.size], [1, 1, 0]);
 });
 Given('the runtime root now ends with {}', function (end: string) {
@@ -169,6 +166,15 @@ Given('the runtime root now ends with {}', function (end: string) {
 });
 When('the same case is replayed', async function () {
   await replayCase(stored<Host>(this, 'replayHost'));
+});
+When('the case is replayed with the prebuilt client and an empty cache', async function () {
+  await replayCase(stored<Host>(this, 'replayHost'), true);
+});
+Then('one observation is recorded using the installed client', function () {
+  const host = stored<Host>(this, 'replayHost');
+  assert.equal(host.ended!.code, 0, host.ended!.said);
+  assert.deepEqual([host.sessions, reservations(host).length, host.records.size], [1, 1, 1]);
+  assert.deepEqual(readdirSync(join(host.base.root, 'cache', 'openai')), []);
 });
 When('the operator approves another pair of replay series', async function () {
   await approve(stored<Host>(this, 'replayHost'));

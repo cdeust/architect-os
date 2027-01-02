@@ -827,6 +827,7 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
     usage = { inputTokens: 2 as number | null, outputTokens: 3 as number | null };
   Object.assign(session, {
     provider: 'openai',
+    backend: 'docker',
     model,
     effort: 'medium',
     client: { version: 'codex-cli fixture', sha256: DIGEST },
@@ -834,7 +835,22 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
     responses: [response],
     costUsd: null,
   });
+  const assets = [
+    'docker/isolation.json',
+    'docker/app-server.py',
+    'docker/codex-guest.py',
+    'docker/install-kit.py',
+    'docker/delta.py',
+  ];
+  const launcher = record['launcher'] as Record<string, string>;
+  for (const asset of assets) launcher[asset] = DIGEST;
   switch (kind) {
+    case 'implicit backend':
+      delete session['backend'];
+      break;
+    case 'unknown backend':
+      session['backend'] = 'retired';
+      break;
     case 'completed':
       break;
     case 'interrupted without usage':
@@ -856,6 +872,7 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
     case 'legacy responses':
     case 'legacy usage':
       session['provider'] = 'anthropic';
+      delete session['backend'];
       session['costUsd'] = kind === 'legacy unknown cost' ? null : 0;
       if (kind !== 'legacy client') delete session['client'];
       if (kind !== 'legacy usage') delete session['usage'];
@@ -882,16 +899,6 @@ Then('the recorded subscription fixture {string} is {string}', function (kind: s
       session['role'] = 'scout';
       break;
     case 'docker builder': {
-      session['backend'] = 'docker';
-      const assets = [
-        'docker/isolation.json',
-        'docker/app-server.py',
-        'docker/codex-guest.py',
-        'docker/install-kit.py',
-        'docker/delta.py',
-      ];
-      const launcher = record['launcher'] as Record<string, string>;
-      for (const asset of assets) launcher[asset] = DIGEST;
       for (const asset of assets) {
         delete launcher[asset];
         const partial = stepRecordSchema().safeParse(record);

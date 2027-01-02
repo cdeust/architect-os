@@ -18,7 +18,7 @@ export interface IntentTerminal {
 const digest = (text: string) => createHash('sha256').update(text).digest('hex');
 
 /** Re-project the private bytes with the same form that prepared the request. */
-export function verifyIntent(config: SpecPlanningConfig): AcceptedIntent {
+export function verifyIntent(config: SpecPlanningConfig, requireProvider = false): AcceptedIntent {
   const { path, source_sha256 } = config.intent_source!;
   let provider: ReturnType<typeof intentProvider>;
   try {
@@ -36,10 +36,11 @@ export function verifyIntent(config: SpecPlanningConfig): AcceptedIntent {
   }
   // The host recomputes the exclusive choice even on resume. A hand-edited request is not authority.
   const routeMatches =
-    provider === undefined ||
-    [config.drafter, config.reviewer, config.panel_reviewer].every(
-      (role) => role === undefined || role.route.provider === provider,
-    );
+    provider === undefined
+      ? !requireProvider
+      : [config.drafter, config.reviewer, config.panel_reviewer].every(
+          (role) => role === undefined || role.route.provider === provider,
+        );
   if (
     provedIn('planning_route')('selection', { configured: true, billingMatches: true, routeMatches }) !==
     'selected'

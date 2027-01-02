@@ -14,6 +14,7 @@ import {
   type PlanForm,
 } from '@architect-os/contracts';
 import { renderSpecification } from './readable.js';
+import { clarifyVerification } from './clarification.js';
 
 export interface PlanSources {
   readonly define: string;
@@ -115,7 +116,25 @@ function verifiedGrounding(
  * the Plan form (journal, §282), is one of its files: the manifest binds its digest, the approval and the receipt bind
  * the manifest, and the host commits it with the Step.
  */
-export function preparePlan(sources: PlanSources, inputs: StepInputs, form: PlanForm) {
+export function preparePlan(
+  sources: PlanSources,
+  inputs: StepInputs,
+  form: PlanForm,
+  clarification?: string,
+) {
+  const original = prepareSources(sources, inputs, form);
+  if (clarification === undefined) return original;
+  if (!original.grounding || inputs.shown.build.provider !== 'openai')
+    throw Error('PLAN_CLARIFICATION_INVALID');
+  return prepareSources(sources, inputs, form, { text: clarification, digest: original.approval_sha256 });
+}
+
+function prepareSources(
+  sources: PlanSources,
+  inputs: StepInputs,
+  form: PlanForm,
+  clarification?: { text: string; digest: string },
+) {
   const { handoff } = parseDefinePlanningReply([{ type: 'text', text: sources.define }]);
   const parsed: unknown = JSON.parse(sources.proposal);
   const receipt =
@@ -163,11 +182,15 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
           },
         } as const);
   // The model sees these strings as data in one JSON block. Only Step's host policy can select commands and models.
+  const execution =
+    clarification === undefined
+      ? { proposal, acceptance: handoff.acceptance }
+      : clarifyVerification(proposal, handoff, clarification.digest, clarification.text);
   const data = {
     run_id: handoff.run_id,
-    ...proposal,
+    ...execution.proposal,
     requirements: handoff.requirements,
-    acceptance: handoff.acceptance,
+    acceptance: execution.acceptance,
     tickets: handoff.tickets,
     ...obligations,
   };
@@ -210,6 +233,7 @@ export function preparePlan(sources: PlanSources, inputs: StepInputs, form: Plan
   };
   return {
     manifest,
+    ...(clarification && { original_approval_sha256: clarification.digest }),
     ...(grounding && { grounding }),
     approval_sha256: sha256(JSON.stringify(manifest)),
     files,

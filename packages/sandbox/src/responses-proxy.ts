@@ -30,6 +30,42 @@ export interface ResponseReceipt<Model extends string = CodexModel> {
   inputTokens: number | null;
   outputTokens: number | null;
 }
+/** Host-only diagnostics. Never attach upstream text, exception details or headers to a receipt. */
+export interface ResponseFailure {
+  stage:
+    | 'account'
+    | 'transport'
+    | 'http'
+    | 'envelope'
+    | 'client'
+    | 'stream'
+    | 'error-event'
+    | 'terminal'
+    | 'model'
+    | 'bytes'
+    | 'tokens';
+  status?: number;
+  stop?: 'revoked' | 'timeout';
+  envelope?: 'missing-body' | 'missing-type' | 'json' | 'plain' | 'html' | 'binary' | 'other';
+  stream?: 'empty' | 'opening' | 'first-event' | 'events' | 'terminal';
+}
+// A response header is untrusted. Only a fixed classification can enter the private journal.
+function rejectedType(type: string): NonNullable<ResponseFailure['envelope']> {
+  switch (type) {
+    case '':
+      return 'missing-type';
+    case 'application/json':
+      return 'json';
+    case 'text/plain':
+      return 'plain';
+    case 'text/html':
+      return 'html';
+    case 'application/octet-stream':
+      return 'binary';
+    default:
+      return 'other';
+  }
+}
 type AccountAccess = (signal: AbortSignal) => Promise<string>;
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const destination = 'https://api.openai.com/v1/responses';
@@ -116,26 +152,77 @@ const terminalSchema = z.object({
   response: z.object({ model: z.string(), status: z.enum(statuses), usage: usageSchema.nullish() }),
 });
 
-// Only terminal events have host semantics. Codex interprets every other notification.
+// For an undeclared stream (RFC 9110 §8.3), the subscription client needs evidence of the
+// Responses protocol before it receives anything. A declared SSE stream keeps its native semantics.
+const eventSchema = z.object({ type: z.string().startsWith('response.'), response: z.unknown().optional() });
+const identitySchema = z.object({
+  object: z.literal('response'),
+  id: z.string().min(1),
+  model: z.string(),
+  status: z.string(),
+});
+/** Only the final two SSE line endings matter, even when either CRLF crosses a chunk boundary. */
+export function eventTail(previous: string | undefined, chunk: string): string {
+  return ((previous ?? '') + chunk).slice(-4);
+}
+
 class TerminalObserver {
   private readonly decoder = new TextDecoder('utf-8', { fatal: true });
-  private readonly parser = createParser({ onEvent: (message) => this.observe(message) });
+  private readonly parser = createParser({
+    onEvent: (message) => this.observe(message),
+    onError: () => {
+      if (this.verifyEvents) throw Error();
+    },
+  });
   private terminal?: Omit<ResponseReceipt, 'request' | 'model'>;
+  private responseId?: string;
+  private sawEvent = false;
+  private tail?: string;
+  sawError = false;
 
-  constructor(private readonly model: string) {}
+  constructor(
+    private readonly model: string,
+    private readonly verifyEvents: boolean,
+  ) {}
   feed(chunk: Uint8Array) {
-    this.parser.feed(this.decoder.decode(chunk, { stream: true }));
+    const text = this.decoder.decode(chunk, { stream: true });
+    this.tail = eventTail(this.tail, text);
+    this.parser.feed(text);
+  }
+  private verify(data: string, label: string | undefined) {
+    const { type, response } = eventSchema.parse(parseBody(data));
+    if (this.terminal || (label && label !== type)) throw Error();
+    if (!this.responseId || response !== undefined || type === 'response.created') {
+      const current = identitySchema.parse(response);
+      if (current.model !== this.model) throw new ModelMismatch(current.model);
+      if (!this.responseId) {
+        if (type !== 'response.created' || current.status !== 'in_progress') throw Error();
+        this.responseId = current.id;
+      } else if (current.id !== this.responseId || type === 'response.created') throw Error();
+    }
+    return { type, response };
   }
   private observe({ event: label, data }: EventSourceMessage) {
     const isTerminal = (value: unknown) => statuses.some((status) => value === 'response.' + status);
-    if (label && !isTerminal(label)) return;
+    if (label === 'error') this.sawError = true;
     let body;
-    try {
-      body = JSON.parse(data);
-    } catch {
-      // An opaque extension has no host semantics. A labeled terminal still has to pass its schema below.
+    if (this.verifyEvents) {
+      this.sawEvent = true;
+      if (this.terminal && !label && data === '[DONE]') return;
+      body = this.verify(data, label);
+      if (!isTerminal(body.type)) return;
+    } else {
+      if (label && !isTerminal(label)) return;
+      try {
+        body = JSON.parse(data);
+      } catch {
+        // An opaque extension has no host semantics. A labeled terminal still has to pass its schema below.
+      }
+      if (!label) {
+        if (body?.type === 'error') this.sawError = true;
+        if (!isTerminal(body?.type)) return;
+      }
     }
-    if (!label && !isTerminal(body?.type)) return;
     const { type, response } = terminalSchema.parse(body);
     if (
       this.terminal ||
@@ -155,10 +242,16 @@ class TerminalObserver {
   get ended() {
     return this.terminal !== undefined;
   }
+  get progress() {
+    if (this.ended) return 'terminal';
+    if (this.responseId) return 'events';
+    return this.sawEvent ? 'first-event' : 'opening';
+  }
   finish() {
     // A stream that closes before its final event was cut, even in the middle of a character.
     if (!this.terminal) throw new CutRequest();
     this.decoder.decode();
+    if (this.verifyEvents && !/(?:\r?\n){2}$/.test(this.tail!)) throw Error();
     return this.terminal;
   }
 }
@@ -178,8 +271,9 @@ export class ResponsesProxy<Model extends string = CodexModel> {
     private readonly model: Model,
     private readonly budget: ProxyBudget,
     private readonly access: AccountAccess,
-    private readonly record: (event: ResponseReceipt<Model>) => void,
+    private readonly record: (event: ResponseReceipt<Model>, failure?: ResponseFailure) => void,
     private readonly upstream: ModelCall = callModel,
+    private readonly streamType?: 'declared' | 'verify-events',
   ) {
     for (const value of Object.values(budget))
       if (!Number.isSafeInteger(value) || value <= 0) throw Error('RESPONSES_BUDGET');
@@ -215,9 +309,15 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       inputTokens: null,
       outputTokens: null,
     };
+    let stage: ResponseFailure['stage'] = 'account';
+    let status: number | undefined;
+    let envelope: ResponseFailure['envelope'];
+    let stream: ResponseFailure['stream'];
+    let failure: ResponseFailure | undefined;
     try {
       const access = await this.access(this.signal);
       this.signal.throwIfAborted();
+      stage = 'transport';
       const response = await this.upstream(destination, {
         method: 'POST',
         redirect: 'error',
@@ -232,40 +332,96 @@ export class ResponsesProxy<Model extends string = CodexModel> {
         },
         body: new Uint8Array(request.body),
       });
+      status = response.status;
+      stage = status === 200 ? 'envelope' : 'http';
       this.signal.throwIfAborted();
-      if (!response.body) throw Error();
-      const mediaType = response.headers.get('content-type')?.split(';')[0]!.trim();
-      if (response.status !== 200 || mediaType !== 'text/event-stream') {
+      if (!response.body) {
+        if (stage === 'envelope') envelope = 'missing-body';
+        throw Error();
+      }
+      // RFC 9110 §8.3.1. Only the type and subtype are case-insensitive.
+      const contentType = response.headers.get('content-type') ?? '';
+      const [type, ...parameters] = contentType.split(';');
+      const mediaType = type!.trim().toLowerCase();
+      const verifyEvents =
+        this.streamType === 'verify-events' &&
+        !response.headers.has('content-type') &&
+        (response.headers.get('content-encoding') ?? 'identity').toLowerCase() === 'identity';
+      if (response.status !== 200 || (!verifyEvents && mediaType !== 'text/event-stream')) {
+        if (stage === 'envelope') envelope = rejectedType(mediaType);
         await response.body.cancel();
         throw Error();
       }
-      await downstream.start(response.status, select(response.headers, responseHeaders));
-      const observer = new TerminalObserver(this.model);
+      const forwarded = select(response.headers, responseHeaders);
+      const pending: Uint8Array[] | undefined = verifyEvents ? [] : undefined;
+      if (pending) {
+        envelope = 'missing-type';
+        stream = 'empty';
+      } else {
+        stage = 'client';
+        forwarded['content-type'] = [mediaType, ...parameters].join(';');
+        await downstream.start(response.status, forwarded);
+      }
+      const observer = new TerminalObserver(this.model, verifyEvents);
+      stage = 'stream';
       try {
         for await (const chunk of response.body) {
           this.signal.throwIfAborted();
           this.bytes += chunk.length;
-          if (this.bytes > this.budget.bytes) throw Error();
-          await downstream.write(chunk);
-          observer.feed(chunk);
+          if (this.bytes > this.budget.bytes) {
+            stage = 'bytes';
+            throw Error();
+          }
+          if (pending) {
+            if (chunk.length) pending.push(new Uint8Array(chunk));
+          } else {
+            stage = 'client';
+            await downstream.write(chunk);
+          }
+          stage = 'terminal';
+          try {
+            observer.feed(chunk);
+          } finally {
+            if (pending && chunk.length) stream = observer.progress;
+          }
+          stage = observer.sawError ? 'error-event' : 'stream';
         }
       } catch (error) {
         // An answer that is whole is kept when its connection is lost after it. Asked again, it would be paid twice.
-        if (!(error instanceof CutRequest && observer.ended)) throw error;
+        if (pending || !(error instanceof CutRequest && observer.ended)) throw error;
       }
       this.signal.throwIfAborted();
+      if (observer.ended) stage = 'terminal';
       Object.assign(receipt, observer.finish());
       this.tokens += (receipt.inputTokens ?? 0) + (receipt.outputTokens ?? 0);
       if (this.tokens > (this.budget.tokens ?? Infinity)) throw tokenLimit;
-      if (receipt.terminal !== 'completed') this.revoke();
+      if (receipt.terminal !== 'completed') {
+        if (pending) throw Error();
+        this.revoke();
+      } else if (pending) {
+        stage = 'client';
+        forwarded['content-type'] = 'text/event-stream';
+        await downstream.start(response.status, forwarded);
+        for (const bytes of pending) {
+          this.signal.throwIfAborted();
+          await downstream.write(bytes);
+        }
+      }
       return receipt;
     } catch (error) {
+      if (error instanceof ModelMismatch) stage = 'model';
+      if (error === tokenLimit) stage = 'tokens';
+      failure = { stage };
+      if (envelope) failure.envelope = envelope;
+      if (stream) failure.stream = stream;
+      if (Number.isSafeInteger(status)) failure.status = status!;
+      if (this.signal.aborted) failure.stop = this.stop.signal.aborted ? 'revoked' : 'timeout';
       this.revoke();
       if (error instanceof ModelMismatch || error instanceof CutRequest) throw error;
       throw Error(error === tokenLimit ? 'RESPONSES_BUDGET' : 'RESPONSES_STREAM');
     } finally {
       this.busy = false;
-      this.record({ ...receipt });
+      this.record({ ...receipt }, failure);
     }
   }
 }

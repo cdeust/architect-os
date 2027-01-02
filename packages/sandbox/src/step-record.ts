@@ -189,6 +189,7 @@ export function stepRecordSchema() {
               !session.responses
             );
           if (
+            session.backend === undefined ||
             (session.role !== 'build' && session.role !== 'review') ||
             (!direct && session.role === 'build' && session.sessionId !== undefined) ||
             (session.role === 'review' && session.completed && session.sessionId === undefined) ||

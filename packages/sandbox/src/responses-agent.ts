@@ -16,7 +16,7 @@ import {
 import type { ResponseReceipt } from './responses-proxy.js';
 import { parseReviewVerdict } from './review-verdict.js';
 import { admittedOutputBound } from './runtime-context.js';
-import type { SbxReviewOutcome, SbxReviewRequest } from './sbx-builder.js';
+import type { OpenAIReviewOutcome, OpenAIReviewRequest } from './openai-builder.js';
 import { SrtSandboxRunner } from './srt-runner.js';
 import { codexModelSchema } from './step-file.js';
 import { explained, guestTools } from './tool-guest.js';
@@ -29,7 +29,7 @@ export interface TurnSeen {
   readonly status: string;
   readonly usage: { readonly inputTokens: number; readonly outputTokens: number } | null;
 }
-export type ResponsesOutcome = Extract<SbxReviewOutcome, { backend: 'responses' }>;
+export type ResponsesOutcome = Extract<OpenAIReviewOutcome, { backend: 'responses' }>;
 
 /** The sandbox of a session, and the frozen launcher files it is made from, by their path under `packages/sandbox`. */
 export interface SessionPlace extends ToolPlace {
@@ -48,8 +48,8 @@ export const sessionPlace = (proc: CodeProcess, launcherRoot: string): SessionPl
 /** What plays the Build and the Reviews of a Step, or a specimen, with a model of the Responses API. */
 export interface ResponsesAgent {
   readonly client: ResponsesOutcome['client'];
-  ready(config: SbxReviewRequest['config']): Promise<boolean>;
-  play(request: BuildRequest | SbxReviewRequest, place: SessionPlace): Promise<ResponsesOutcome>;
+  ready(config: OpenAIReviewRequest['config']): Promise<boolean>;
+  play(request: BuildRequest | OpenAIReviewRequest, place: SessionPlace): Promise<ResponsesOutcome>;
 }
 
 /** The agent on the host that holds the credential. `client` names the launcher files its qualification pinned. */
@@ -122,7 +122,7 @@ async function playResponses(
   host: ResponsesHost,
   client: ResponsesOutcome['client'],
   place: SessionPlace,
-  request: BuildRequest | SbxReviewRequest,
+  request: BuildRequest | OpenAIReviewRequest,
   onUsage: (turn: TurnSeen) => void,
 ): Promise<ResponsesOutcome> {
   const { config, worktree, systemPrompt, brief, maxBytes, onOutput } = request;

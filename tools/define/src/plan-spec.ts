@@ -27,7 +27,8 @@ const USAGE = 'usage: plan:spec <start|resume> <session> <prd-gen-plugin-root> <
 
 /**
  * The two local entries share the host dispatcher and its accounting. Grounded planning accepts a single start
- * and returns the private policy path alongside the two reviewed files. Only interactive planning can resume.
+ * and returns the private policy path alongside the two reviewed files. Only interactive planning accepts
+ * a resume command. A pull review can revalidate a completed Define before its first Plan.
  * Exit 0 means reviewed, 1 needs attention, 2 is a named refusal and 3 a producer or transport failure.
  * Once the host accepts the request, stderr ends with a usage summary. OpenAI reports the journal counts.
  * The Claude estimate uses the public price sheet. The host can also show the proxy's last refusal (§284).
@@ -86,7 +87,8 @@ export async function runPlanSpec(
   if (accounts.some((account) => account.billing !== host.billing)) return refuse('SPEC_BILLING_MISMATCH', 2);
   let binding: WorkstationGrounding | undefined;
   try {
-    if (request.intent_source && (ground || host.preflight)) verifyIntent(request);
+    if (request.intent_source && (ground || host.preflight))
+      verifyIntent(request, !!ground && accounts.some(({ route }) => route.provider === 'openai'));
     binding = ground?.(request, resolve(root));
   } catch (error) {
     const message = (error as Error).message;
@@ -129,6 +131,7 @@ export async function runPlanSpec(
     return 0;
   } catch (error) {
     const message = String((error as Error).message);
+    if (message === 'LOCAL_STAGE_INVALID') return refuse('SPEC_LOCAL_STAGE_INVALID', 2);
     if (message.startsWith('SPEC_') || message === 'RUNTIME_ENTRY_REQUIRED') return refuse(message, 2);
     return refuse('SPEC_PLANNING_FAILED', 3);
   } finally {

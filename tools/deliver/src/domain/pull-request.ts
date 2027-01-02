@@ -28,6 +28,8 @@ export interface StepSessionView {
 /** What the body takes of a Step record (packages/sandbox/src/step-record.ts, `StepRecord`). */
 export interface StepRecordView {
   step: string;
+  /** The run whose host-owned commit proof must match a local OpenAI draft. */
+  kept?: { readonly run: string } | undefined;
   tree: { commit: string; tree: string; clean: boolean };
   /** The SHA-256 digest of the Step admission receipt that authorized this run. */
   admission_sha256?: string | undefined;

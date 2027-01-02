@@ -1796,6 +1796,18 @@ Feature: The ports of the delivery command (each contract, one row per adapter)
 
   Rule: Admissions
 
+    Scenario: Only the sealed Build selects the OpenAI delivery requirements
+      Then the admission needs one Build and a reviewer alone cannot select OpenAI delivery
+
+    Scenario Outline: The host selects local publication from the sealed OpenAI proofs
+      Given a delivery admissions authority of the file adapter
+      Then the sealed OpenAI receipt binds its <engine> route
+
+      Examples:
+        | engine |
+        | workstation |
+        | other  |
+
     Scenario Outline: a sealed admission receipt is returned for its step and absent for another (<adapter>)
       Given a delivery admissions authority of the <adapter> adapter
       When a sealed admission receipt for "step" is stored

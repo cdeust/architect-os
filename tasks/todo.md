@@ -275,7 +275,7 @@ On macOS, an admitted Step with native subprocesses passed with exit 0. When the
 - [x] Record the account, runtime and inference results separately.
 - [ ] Qualify a positive native response before admitting Astra to the production Builder.
 
-On 23 November, one live sign-in covered two native commands and one budgeted Astra text request across three fresh Docker VMs. The host renewed the subscription once. Both commands exited 0. The provider completed the text request using 39 input and 31 output tokens. The host withheld the text on an opaque moderation report and Codex exited 1. All three workspaces were empty after shutdown. [Trial 9](../bench/sbx/README.md#astra-subscription-trials-on-22-november-2026)
+On 23 November, one live sign-in covered two native commands and one budgeted Astra text request across three fresh Docker VMs. The host renewed the subscription once. Both commands exited 0. The provider completed the text request using 39 input and 31 output tokens. The host withheld the text on an opaque moderation report and Codex exited 1. All three workspaces were empty after shutdown. [Trial 9 in the archived protocol](https://github.com/cdeust/architect-os/blob/0eeb3bfc29c8275a7f13fc1ae22f363fd3aef48c/bench/sbx/README.md#astra-subscription-trials-on-2223-november-2026)
 
 ## One place to write — runtime admission
 
@@ -360,7 +360,7 @@ The [milestone 2 integration](https://github.com/cdeust/architect-os/pull/124) e
 
 The admitted workstation reproduced the write witness, one read-only host fixture turn with matching synthetic usage (8 input and 4 output tokens), and the Google ACP refusal (`-32000`, process exit 1). These fixtures made zero upstream calls.
 
-Five subscription responses completed at the provider with measured usage. Trial 8 returned a native refusal through the VM after the host withheld the text on turn moderation. Usage for trials 1–3 and monetary cost for all eight remain unknown. [Qualification evidence](../bench/sbx/README.md#astra-subscription-trials-on-22-november-2026)
+Five subscription responses completed at the provider with measured usage. Trial 8 returned a native refusal through the VM after the host withheld the text on turn moderation. Usage for trials 1–3 and monetary cost for all eight remain unknown. [Qualification evidence in the archived protocol](https://github.com/cdeust/architect-os/blob/0eeb3bfc29c8275a7f13fc1ae22f363fd3aef48c/bench/sbx/README.md#astra-subscription-trials-on-2223-november-2026)
 
 ## Astra subscription request
 
@@ -686,3 +686,216 @@ On `64403d92` the real preparation job created both test refs for each unavailab
 ### Review
 
 The [integration record](../docs/design/journal/477.md) covers the positive exchange, altered inputs and stops before inference. All 14 new scenarios passed on a fresh install. A direct launch now returns the admission refusal with both plain Node and the TypeScript loader. The proposed workflow passed actionlint with ShellCheck and an offline zizmor audit. The pull request check will report the hosted outcome for the merge revision.
+
+## Local OpenAI delivery with a reviewed commit at every transition
+
+- [x] Compare the completed Claude cycle (§501) with the workstation launcher and the AI-native SDLC playbook, pages 7–8, 13, 16, 20 and 39.
+- [x] Keep a private Git history of the exact Intent, reviewed Spec and grounded Plan. Preserve the observed source revision and require a human decision on each revision before its successor.
+- [x] Retain the native OpenAI account, isolation, independent review, admission and delivery checks. Verify the execution prerequisites on the Mac.
+- [x] Test accepted and refused transitions, changes after approval and real Git history. Record outstanding operator decisions separately from successful checks.
+- [x] Remove the retired VM and keep the SRT default. [The later workflow](../docs/design/journal/517.md) replaced terminal confirmation of the Build with the owner's review of the published draft.
+- [x] Verify the pinned Mac installation and account with the owner's consent. The [live trials](../docs/design/journal/523.md) and [delivery](../docs/design/journal/525.md) record the scope of that authorization.
+
+### Review
+
+[Journal §514](../docs/design/journal/514.md) records the local history, the terminal decisions and the remaining acceptance work. The first Mac preflight stopped before account access. The later [Mac run](../docs/design/journal/525.md) reached draft PR #470. The three commits in private Git leave the observed source revision in place. The Build has its own commit in the target checkout. Claude keeps its own approval prompts and SRT.
+
+## Local Mac controller and portable Linux guest
+
+- [x] Separate controller requirements from the image and verify the source of the ARM64 client pins.
+- [x] Add a manual GitHub workflow that tests the Linux ARM64 image and exports its immutable identity.
+- [x] Keep Mac directories, account credentials, Docker socket and external network out of the guest. Keep Review read-only.
+- [x] Bind qualification to the approved image and exercise refusals without a daemon.
+- [x] Recheck Claude, SRT, pass commits and hosted delivery with simulated providers. All 457 scenarios passed.
+- [x] With owner authorization, [build and verify the image](../docs/design/journal/516.md), exercise it locally and [qualify six subscription observations](../docs/design/journal/523.md).
+
+### Review
+
+[Journal §515](../docs/design/journal/515.md) records the correction. The host recognizes Apple Silicon and stops before account access when the image receipt is absent. The local adapter tests replace the daemon and model service. The [Mac probe](../docs/design/journal/516.md) subsequently ran with a real Docker engine. A fresh installation from a published image remains open.
+
+## Local ARM64 image qualification
+
+- [x] Use a private Docker engine on the external volume with no Mac directory mounts.
+- [x] Build and export the pinned guest, exercise Codex with a local fixture and check the archive.
+- [x] Reload and test through the production controller, including Build and read-only Review.
+- [x] Record the outcome and remove temporary resources. No account use or publication.
+
+### Review
+
+[Journal §516](../docs/design/journal/516.md) records the verified local ARM64 image. After a reload and a VM restart, the production controller checked the installation, Build applied a patch and Review failed to append to it as expected. No test container, volume or recovery script remained. The verified image and archive belong to the separate local test runtime. The six subscription observations and the GitHub release remain pending.
+
+## Local subscription qualification
+
+- [x] Verify the Mac, the registered account, the spending restriction confirmed by the owner and both models.
+- [x] Run the delegated series until the first failed observation. Preserve its receipt, reservation and private witness.
+- [x] Distinguish failures before and after the provider response without exporting private data.
+- [x] Exercise the refusal paths offline and verify cleanup. Leave the failed series closed.
+
+### Review
+
+The first subscription Build was interrupted. The local receipt has no token counts or cost and does not establish that the request reached the provider. The single reservation, immutable Git observation and private witness match. The Mac refused the unqualified pair with `ADMIT_SPECIMENS_NOT_HELD`. The VM is stopped. No further model call was attempted.
+
+## Four human reviews on the workstation
+
+- [x] Use the trusted host to present Intent, Spec and Plan as reviewable GitHub changes. Bind each decision to its exact commit and operator. Keep private producer files and credentials on the host.
+- [x] Chain the reviewed Plan to materialization, admission, Step and a draft PR. Verify the passed Build from the host witness without a fifth terminal prompt. Preserve Claude and existing Gate requirements.
+- [x] Exercise the transition and refusal paths without network access, model calls or publishing changes.
+
+### Review
+
+[Journal §517](../docs/design/journal/517.md) records the first host path. Tests covered simulated GitHub reviews, the approved Plan, passing and refused builds, private proof files, draft publication and the Claude SRT contract. The execution pair and App access remained unverified for a live delivery. The review destination is corrected below.
+
+## Review on the delivery repository
+
+- [x] Compare the existing Claude publication rules with the workstation adapter.
+- [x] Use the verified target and its delivery App for all review pages, without a second repository or an extra prompt.
+- [x] Test the public target, private data isolation, changed identities and operator decisions. Keep existing Claude behavior and the failed subscription observation intact.
+- [x] Update the launcher guidance and document verification in [journal §518](../docs/design/journal/518.md).
+
+### Review
+
+The launcher now uses the committed delivery target without any extra repository setup. The four local test groups passed all 1,019 scenarios, including 30 on the review adapter. Formatting, type checking and dependency rules passed. The GitHub transport was simulated. The earlier subscription observation is unchanged and live publication remains unverified.
+
+## Local subscription qualification on the verified Docker image
+
+- [x] Verify the existing spending confirmation, dedicated VM, model catalogue and new six-slot series.
+- [x] Run in order until the first failure. Retain the interrupted observation and the earlier reservation.
+- [x] Reproduce the HTTP 200 stream refusal offline. Distinguish invalid envelopes without recording header values or bodies. Keep the stream, model and usage checks.
+- [x] Verify the relay and native Docker fixture. Check that the test containers and volumes have gone.
+
+### Review
+
+[Journal §519](../docs/design/journal/519.md) records the first Build refusal. The extended relay suite first failed 11 of 98 scenarios and then passed all 98. The 510-scenario transport and qualification group and the 269-scenario repository group both include these 98. The native Docker client wrote the fixture patch and enforced read-only review with simulated upstream responses. No live success or usage amount can be inferred from that test.
+
+## Subscription response without a declared media type
+
+- [x] Run the requested qualification on 6baa5e632 and verify the missing-type observation against the private witness.
+- [x] Check the actual Responses events on the isolated subscription route before forwarding any untyped response. Preserve the HTTP, model, event, budget and usage checks.
+- [x] Verify refusal cases and the native client in Docker. Keep the failed slot, qualification record and the quota observation separate.
+
+### Review
+
+[Journal §520](../docs/design/journal/520.md) records the first Build and the scope of the correction. All 539 targeted scenarios and 171 repository scenarios passed, along with formatting, type checking and dependency rules. The Docker ARM64 fixture passed for both roles with simulated responses, no inference and no protected file changes. The live qualification requires a new binding to this launcher.
+
+## Committed project rules for the isolated Docker client
+
+- [x] Preserve the completed session with no file change on 8df3a08fe. Verify the missing predicates independently.
+- [x] Resolve the Git reads required by the shared prompts on the host. Keep Git metadata, protected paths and credentials out of the guest.
+- [x] Check the actual prompts, committed rules, untracked additions and previous file versions. Run the Docker fixture.
+- [x] Repeat the subscription qualification on the pinned correction.
+
+### Review
+
+[Journal §521](../docs/design/journal/521.md) records the failed Build and the Docker context checks. All 583 targeted scenarios passed, along with formatting, type checking and dependency rules. The isolated native client submitted the expected context to a simulated service for both roles.
+
+## Strict structured output on the Docker reviewer
+
+- [x] Preserve three successful Builds and the first Review HTTP 400 on 6688b22ce. Check the actual request offline for optional properties.
+- [x] Encode findings with and without a scenario as closed alternatives. Leave the host verdict parser, Claude prompt and qualification thresholds unchanged.
+- [x] Verify the actual client request with the shared verdict schema on ARM64 and check the new binding before resuming the series.
+
+### Review
+
+[Journal §522](../docs/design/journal/522.md) records the first three successful Builds, the Review refusal and the change to the Codex request. The simulated upstream saw one optional property before the change and none after. All 865 targeted scenarios passed, along with formatting, type checking and dependency rules.
+
+## Final Docker subscription qualification
+
+- [x] Run all three Builds and all three Reviews on b264ec65b with the subscription and no API key.
+- [x] Preserve the six observations together in bdacc9977 and verify the host witnesses, session independence and metering.
+- [x] Check production admission on committed evidence, verify empty Docker state and stop the dedicated VM.
+
+### Review
+
+[Journal §523](../docs/design/journal/523.md) records all six passing observations, 32 completed responses and the admitted local pair. The host displayed no credits before or after this series. The receipts do not give a dollar cost. No delivery review or hosted execution was performed.
+
+## Local subscription planning on the qualified host
+
+- [x] Reproduce the response without a declared media type on the private planning client.
+- [x] Apply the same complete event verification there and verify that explicit wrong types and truncated streams remain refused.
+- [x] Verify the actual producer pins, account routes, target checkout and the admission of the six existing Docker observations before opening the Intent.
+
+### Review
+
+The private planning regression failed with RESPONSES_STREAM before the fix. With event verification scoped to local subscription planning, 582 scenarios and 961 steps passed. Lint, type checking and architecture checks passed. The pinned Codebase producer found three symbols at 984a86bdb. All three planning roles were ready. These checks do not establish the outcome of a live delivery.
+
+## Gate the local planning reviews
+
+- [x] Diagnose the hosted failure on #467 and pause the review before Plan.
+- [x] Reproduce the path problem, preserve each document and repair both PRs on their existing branches.
+- [x] Require both Gate jobs and an operator approval on the same revision before advancing.
+- [x] Revalidate the existing local Intent and Spec without replaying inference. Test refusals and the ordinary path.
+- [x] Verify the actual review commits and Gate bindings on GitHub. Track the live results and operator decisions in the delivery evidence.
+
+### Review
+
+The GitHub Linux jobs of the original #467 and #468 both failed scan-areas. The two corrected pages retain the same blobs on a16662d18 and 54b5765f9. The App could read the Gate runs and their jobs with its existing permissions. The host now waits for the operator and both successful Gate jobs. The local sessions never treat an old approval as a new decision.
+
+Two steps timed out when the first tests ran concurrently. The sequential runs passed 250 scenarios for reviews, scan coverage and Define recovery, then 648 for delivery and compatibility. Lint, type checking and the architecture check passed. The hosted verdicts and the next human approvals are distinct from these checks.
+
+## One review per new planning page
+
+- [x] Check the candidate tree against the committed scan rules before creating a branch.
+- [x] Announce the review only after both hosted Gate jobs have succeeded, even when the owner has not yet reviewed.
+- [x] Test malformed trees, early approvals, late approvals, changed attempts and the two corrected documents.
+
+### Review
+
+The final targeted suite passed 263 scenarios and 498 steps, plus lint, types and architecture checks. The host accepted the two corrected GitHub trees and refused the previous path. Both PRs needed corrective commits. Only a fresh publication can demonstrate a first-pass result.
+
+## Completed Define after the producer retention window
+
+- [x] Diagnose the empty producer store and verify the completed journal and original committed projections.
+- [x] Verify both committed files and the rendered page, with the original parent, input, graph, receipts, run identity and policy. Block all producer calls during this read.
+- [x] Cover a changed handoff, changed page, partial state, attempted quota reuse and Plan already started.
+
+### Review
+
+The pinned producer retains a run for 30 minutes. After the run expired, the earlier reentry failed at get_pipeline_state without reserving any new call. The private stage repository still contains the original accepted Intent and the complete proposed Spec. Recovery now verifies those exact projections with the same Define checker used on first publication.
+
+## Plan review and first publication
+
+- [x] Validate both repository classifications before publishing a review page, including a Plan that quotes a script.
+- [x] Preserve the sealed model output and bind the two corrections to both the page under review and the execution brief.
+- [x] Resume the completed Plan through the two approved parents with no further generation.
+- [x] Check the amended tree, both hosted Gates and the human approval boundary.
+
+### Review
+
+The initial Plan failed Linux on the documentation path. The revised public tree adds only the corrected Plan page. The three actual pages passed independent classification against the base. The launcher also needs the review adapter, delivery settings and approval rules in its own protected inventory. Removing each path in isolation restored its refusal. The live results belong to the delivery record for session oa307-0t0fo9sx.
+
+## Local Docker token accounting
+
+- [x] Trace the three interrupted Builds to cumulative token accounting on complete responses.
+- [x] Preserve the other controls and verify explicit measurement without a cutoff on the approved subscription.
+- [x] Requalify Build and Review, retain their evidence and readmit the approved Plan on the original clean base.
+- [x] Verify the real outcome and record any remaining refusal.
+
+### Review
+
+All six observations passed their oracles. The Build completed with 678,392 tokens and the Review with 615,092. The Review refused AC-009 and AC-010 because the ordinary scenarios check did not run the companion suites. A separate local run passed all 443 scenarios and 1,406 steps. The running Build had no access to that result.
+
+## Host verification for the Docker checkout regression
+
+- [x] Trace the missing verification to the root feature's lack of package neighbours and the guest's missing dependencies.
+- [x] Exercise the ordinary checks, the selected files, the changed tree and negative cases independently.
+- [x] Run the isolated check on the third pass and confirm all 443 cases again from Cucumber events.
+- [x] Qualify the updated Docker launcher and verify the live handoff before publishing a draft.
+
+### Review
+
+The broad check exposed four newly referenced runner files missing from the protected inventory. After adding all four with negative cases, 1,593 scenarios and 4,038 steps passed along with lint and the architecture check. The isolated host reported 443 scenarios and 1,406 steps on the third pass and independently confirmed the executed cases. The original three passes remain refused. No earlier decision qualifies a different launcher.
+
+## Write the sealed journal once after host verification
+
+The six Docker observations on 964fd2af1 passed. The two Builds and their reviews received the expected evidence. All 12 criteria passed on 32f52e730. Both jobs of trial 53181233706 rejected the correction of the journal added in the first pass under rule 8.
+
+- [x] Keep the approved files and existing Gate unchanged. Schedule the entry for the corrective Build after verification of the regression on its starting tree.
+- [x] Check the actual patch against its immediate parent before committing, including early creation and edits to a sealed entry.
+- [x] Exercise the Docker path, unrelated plans, other providers and the recorded failure. Verify formatting, types, test scenarios and architecture.
+- [x] Qualify the corrected launcher and deliver from the original approved revision. Record the observed verdicts.
+
+### Review
+
+The host rejected premature creation on a9507954e and the edit on 32f52e730. The unchanged rule 8 classified the second delta as a violation and the cumulative change as an addition. The focused run passed 971 scenarios and 3,969 steps. Formatting and type checking passed. The architecture check covered 892 modules and 4,884 dependencies without violations. These tests precede the new subscription qualification.
+
+The six Docker observations on `af41c3832` passed. Commit `eccfa4839` records them. The approved Plan [#469](https://github.com/cdeust/architect-os/pull/469) led to [#470](https://github.com/cdeust/architect-os/pull/470) on `5c69d7cfe`. Its [Gate](https://github.com/cdeust/architect-os/actions/runs/53205552982) passed. The launcher itself has a separate [implementation PR](https://github.com/cdeust/architect-os/pull/471) and requires its own checks.

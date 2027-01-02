@@ -21,25 +21,24 @@ import { syncBuiltinESMExports } from 'node:module';
 import { productionAdmissionHost } from '../../src/step-admission-issuer.js';
 import { PassThrough } from 'node:stream';
 import {
-  buildSbxStep,
-  reviewSbxStep,
-  sbxReviewReady,
+  buildOpenAIStep,
+  reviewOpenAIStep,
+  openaiReviewReady,
   selectedNativeBackend,
   nativeHostPolicy,
   replayHostContext,
   replayWitness,
   retainReplayObservation,
-} from '../../src/sbx-step.js';
+} from '../../src/openai-step.js';
 import { commitAllInFixture, gitInFixture } from '../git-fixture.js';
-import { storedAccount } from '../../src/sbx-keychain.js';
-import { nativeSpecimenPorts } from '../../src/native-specimens.js';
+import { storedAccount } from '../../src/openai-keychain.js';
+import { nativeSpecimenPorts, runNativeSpecimens } from '../../src/native-specimens.js';
 import { nativeSpecimenFile } from '../../src/native-specimen-evidence.js';
-import { SbxBuilder, SbxReviewer, type SbxSettings } from '../../src/sbx-builder.js';
-import { sbxPolicySchema } from '../../src/sbx-vm.js';
+import { OpenAIBuilder, OpenAIReviewer, type OpenAISettings } from '../../src/openai-builder.js';
 import { dockerPolicySchema } from '../../src/docker-contract.js';
 import { DockerInterrupted, type withDockerContainer } from '../../src/docker-runtime.js';
 import { type DockerDelta } from '../../src/docker-worktree.js';
-import { fixtureGuest } from './builder-vm.js';
+import { fixtureGuest } from './builder-container.js';
 import { PKG, Then, type SandboxWorld } from './helpers.js';
 
 const [ASTRA, SOL] = codexModels;
@@ -54,22 +53,20 @@ const registration = {
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const identity = 'urn:uuid:00000000-0000-4000-8000-000000000000';
 
-function fixture(world: SandboxWorld, backend?: string) {
+export function fixture(world: SandboxWorld, backend?: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-step-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
-  const dir = join(root, 'state/sbx'),
+  const dir = join(root, 'state/openai'),
     snapshot = join(root, 'launcher'),
     worktree = join(root, 'work');
-  for (const path of [dir, join(snapshot, 'sbx'), join(snapshot, 'docker'), worktree])
+  for (const path of [dir, join(snapshot, 'docker'), worktree])
     mkdirSync(path, { mode: 0o700, recursive: true });
   const put = (path: string, value: unknown) => writeFileSync(path, JSON.stringify(value), { mode: 0o600 });
   const pin = (name: string) => JSON.parse(readFileSync(join(PKG, name, 'isolation.json'), 'utf8'));
-  const sbx = sbxPolicySchema.parse(pin('sbx'));
   const docker = dockerPolicySchema.parse(pin('docker'));
   put(join(dir, 'registration.json'), registration);
   put(join(dir, 'limits.json'), budget);
   if (backend) put(join(dir, 'backend.json'), { backend });
-  put(join(snapshot, 'sbx/isolation.json'), sbx);
   put(join(snapshot, 'docker/isolation.json'), docker);
   const output: Buffer[] = [];
   const request = {
@@ -80,46 +77,116 @@ function fixture(world: SandboxWorld, backend?: string) {
     maxBytes: 4096,
     onOutput: (chunk: Uint8Array) => output.push(Buffer.from(chunk)),
   };
-  return { root, dir, snapshot, sbx, docker, request, output };
+  return { root, dir, snapshot, docker, request, output };
 }
+
+Then(
+  'the offline installation check verifies the pinned archive and daemon without opening any account',
+  async function () {
+    const { root, dir, docker } = fixture(this);
+    rmSync(join(dir, 'registration.json'));
+    rmSync(join(dir, 'limits.json'));
+    const cache = join(root, 'cache', 'openai');
+    mkdirSync(cache, { recursive: true });
+    const archive = join(cache, docker.archive);
+    const text = 'offline client fixture';
+    const raw = JSON.stringify({
+      ...docker,
+      archiveSha512: createHash('sha512').update(text).digest('base64'),
+    });
+    let probes = 0;
+    const check = async (result: string, verb = 'check-host', ...args: string[]) => {
+      const stdout = new PassThrough();
+      const stderr = new PassThrough();
+      const refused = () => assert.fail('an offline check attempted qualification');
+      const code = await runNativeSpecimens(
+        {
+          execPath: process.execPath,
+          cwd: () => root,
+          env: { ARCHITECT_OS_RUNTIME_ROOT: root },
+          argv: ['node', 'native-specimens-cli.ts', verb, ...args],
+          stdin: new PassThrough(),
+          stdout,
+          stderr,
+        },
+        {
+          ...nativeSpecimenPorts(),
+          prebuilt: false,
+          dependencies: refused,
+          replayHostContext: refused,
+          ready: refused,
+          replayModels: refused,
+          reserve: refused,
+          launcher(file, read) {
+            assert.equal(file, 'docker/isolation.json');
+            assert.equal(read(file), readFileSync(join(PKG, file), 'utf8'));
+            return raw;
+          },
+          async inspectReplayHost(engine, files) {
+            assert.equal(engine, 'docker');
+            assert.deepEqual(files, { 'docker/isolation.json': raw });
+            probes++;
+            if (result === 'NATIVE_SPECIMEN_DOCKER_UNAVAILABLE') throw Error(result);
+          },
+        },
+      );
+      if (result === 'checked') {
+        assert.equal(code, 0);
+        assert.equal(stderr.read(), null);
+        const reply = String(stdout.read());
+        assert.ok(reply.endsWith('\n'));
+        assert.deepEqual(JSON.parse(reply), {
+          backend: 'docker',
+          installation: 'checked',
+          model_calls: 0,
+        });
+      } else {
+        assert.equal(code, 2);
+        assert.equal(stdout.read(), null);
+        assert.equal(String(stderr.read()), 'architect-os native specimens: ' + result + '\n');
+      }
+      assert.deepEqual(readdirSync(dir), []);
+    };
+    await check('NATIVE_SPECIMEN_USAGE', 'check-host', 'extra');
+    await check('NATIVE_SPECIMEN_USAGE', 'unknown');
+    await check('OPENAI_ARCHIVE_REQUIRED');
+    writeFileSync(archive, 'other');
+    await check('OPENAI_ARCHIVE_DIGEST');
+    assert.equal(probes, 0);
+    writeFileSync(archive, text);
+    await check('NATIVE_SPECIMEN_DOCKER_UNAVAILABLE');
+    await check('checked');
+    assert.equal(probes, 2);
+  },
+);
 
 Then(
   'native review preflight checks {string} on the selected backend before opening a grant',
   async function (kind: string) {
     const backend =
-      kind === 'invalid backend'
-        ? 'unknown'
-        : ['explicit docker', 'expected sbx'].includes(kind)
-          ? 'docker'
-          : kind === 'explicit sbx'
-            ? 'sbx'
-            : undefined;
+      kind === 'invalid backend' ? 'unknown' : kind === 'explicit docker' ? 'docker' : undefined;
     const { root, dir, snapshot } = fixture(this, backend);
     const identity = join(dir, 'host-id');
     if (kind !== 'missing host')
       writeFileSync(identity, 'urn:uuid:00000000-0000-4000-8000-000000000000', { mode: 0o600 });
     if (kind === 'no registration') rmSync(join(dir, 'registration.json'));
     if (kind === 'missing limits') rmSync(join(dir, 'limits.json'));
-    if (kind === 'missing pin') rmSync(join(snapshot, 'sbx/isolation.json'));
+    if (kind === 'missing pin') rmSync(join(snapshot, 'docker/isolation.json'));
     const admitted =
-      kind === 'default'
-        ? undefined
-        : ['explicit docker', 'expected docker'].includes(kind)
-          ? 'docker'
-          : 'sbx';
+      kind === 'default' ? undefined : kind === 'wrong admission' ? ('unknown' as 'docker') : 'docker';
     if (kind === 'invalid backend') assert.throws(() => selectedNativeBackend(root));
-    else assert.equal(selectedNativeBackend(root), backend ?? 'sbx');
+    else assert.equal(selectedNativeBackend(root), backend ?? 'docker');
     const opened = [
       'default',
       'explicit docker',
-      'explicit sbx',
+      'expected docker',
       'rejected grant',
       'unavailable keyring',
     ].includes(kind);
     const events: string[] = [];
     const timeout = mock.method(AbortSignal, 'timeout');
     try {
-      const ready = await sbxReviewReady(
+      const ready = await openaiReviewReady(
         config,
         snapshot,
         root,
@@ -142,7 +209,7 @@ Then(
         },
         admitted,
       );
-      assert.equal(ready, ['default', 'explicit docker', 'explicit sbx'].includes(kind));
+      assert.equal(ready, ['default', 'explicit docker', 'expected docker'].includes(kind));
       assert.equal(existsSync(identity), kind !== 'missing host');
       assert.deepEqual(events, opened ? ['open', 'ready', 'close'] : []);
       // No duration is chosen here: the check ends with its answer or with the session.
@@ -170,9 +237,17 @@ Then(
     const launch = () => assert.fail('an incomplete Docker installation reached the client');
     const result =
       role === 'build'
-        ? buildSbxStep(request, snapshot, snapshot, root, open, launch, 'docker')
-        : reviewSbxStep({ ...request, reviewSchema: '{}' }, snapshot, snapshot, root, open, launch, 'docker');
-    await assert.rejects(result, { message: 'SBX_SIGN_IN_REQUIRED' });
+        ? buildOpenAIStep(request, snapshot, snapshot, root, open, launch, 'docker')
+        : reviewOpenAIStep(
+            { ...request, reviewSchema: '{}' },
+            snapshot,
+            snapshot,
+            root,
+            open,
+            launch,
+            'docker',
+          );
+    await assert.rejects(result, { message: 'OPENAI_SIGN_IN_REQUIRED' });
     assert.deepEqual(state(), before);
   },
 );
@@ -185,7 +260,7 @@ Then(
     // Installation checks can read the original policy before the first replay decision.
     assert.doesNotThrow(() => nativeHostPolicy(root));
     const events: string[] = [];
-    const open: NonNullable<Parameters<typeof reviewSbxStep>[4]> = (host, model, directory) => {
+    const open: NonNullable<Parameters<typeof reviewOpenAIStep>[4]> = (host, model, directory) => {
       const session = storedAccount(
         host,
         model,
@@ -231,7 +306,7 @@ Then(
         },
       };
     };
-    const relay = async (settings: SbxSettings): Promise<never> => {
+    const relay = async (settings: OpenAISettings): Promise<never> => {
       events.push('relay');
       assert.ok(settings.docker);
       assert.equal(await settings.access(new AbortController().signal), 'fixture-access');
@@ -239,7 +314,7 @@ Then(
     };
     const attempt =
       role === 'build'
-        ? buildSbxStep(
+        ? buildOpenAIStep(
             request,
             snapshot,
             snapshot,
@@ -249,7 +324,7 @@ Then(
             'docker',
             nativeHostPolicy(root),
           )
-        : reviewSbxStep(
+        : reviewOpenAIStep(
             { ...request, reviewSchema: '{}' },
             snapshot,
             snapshot,
@@ -264,8 +339,8 @@ Then(
       message: matching
         ? 'fixture relay reached'
         : changed
-          ? 'SBX_SIGN_IN_REQUIRED'
-          : 'SBX_ACCOUNT_UNAVAILABLE',
+          ? 'OPENAI_SIGN_IN_REQUIRED'
+          : 'OPENAI_ACCOUNT_UNAVAILABLE',
     });
     assert.deepEqual(events, matching || changed ? ['read', 'relay', 'read', 'close'] : ['read', 'close']);
     assert.equal(existsSync(join(dir, 'usage.jsonl')), false);
@@ -332,7 +407,7 @@ Then(
 );
 
 /** A host whose committed launcher may ask the operator for a first replay decision, and where it keeps them. */
-export function replayHost(world: SandboxWorld, backend: 'sbx' | 'docker' = 'docker') {
+export function replayHost(world: SandboxWorld, backend: 'docker' = 'docker') {
   const host = fixture(world, backend);
   writeFileSync(join(host.dir, 'host-id'), identity, { mode: 0o600 });
   gitInFixture(host.snapshot, ['init', '-q']);
@@ -368,10 +443,7 @@ export function approver({
     const id = sha(JSON.stringify(candidate));
     if (kind === 'change') {
       stdout.once('data', () =>
-        writeFileSync(
-          join(dir, 'backend.json'),
-          JSON.stringify({ backend: engine === 'sbx' ? 'docker' : 'sbx' }),
-        ),
+        writeFileSync(join(dir, 'backend.json'), JSON.stringify({ backend: 'invalid' })),
       );
     }
     if (kind === 'limits')
@@ -400,9 +472,9 @@ export function approver({
 
 Then(
   'a private replay approval on {string} names both roles and preserves every earlier slot',
-  async function (engine: 'sbx' | 'docker') {
+  async function (engine: 'docker') {
     const { root, dir, snapshot, ledger } = replayHost(this, engine);
-    const other = engine === 'sbx' ? 'docker' : 'sbx';
+    const other = 'invalid';
     const ports = nativeSpecimenPorts();
     const build = ASTRA,
       review = SOL;
@@ -465,7 +537,7 @@ Then(
     assert.equal(replayWitness(root)(earlier, filename(a), 'private'), true);
     // The decision and its observation stay those of this engine.
     writeFileSync(join(dir, 'backend.json'), JSON.stringify({ backend: other }));
-    assert.throws(() => ports.replayApproval(root), missing);
+    assert.throws(() => ports.replayApproval(root), { name: 'ZodError' });
     assert.equal(replayWitness(root)(earlier, filename(a), 'private'), false);
     writeFileSync(join(dir, 'backend.json'), JSON.stringify({ backend: engine }));
     const original = join(ledger, 'first.json');
@@ -530,8 +602,6 @@ Then(
 
 Then('a Docker replay refuses unsafe mount roots before checking the local installation', function () {
   const { root, snapshot } = fixture(this, 'docker');
-  // Only a Docker bind reads its path with separators: an sbx runtime path meets no such rule.
-  assert.throws(() => replayHostContext('sbx', snapshot, root + ',suffix'), /git rev-parse HEAD/);
   for (const bad of [root + ',suffix', root + ':suffix', root + '/..', 'relative']) {
     assert.throws(() => replayHostContext('docker', snapshot, bad), {
       message: 'NATIVE_SPECIMEN_MOUNT_PATH',
@@ -679,7 +749,7 @@ Then(
     const expected = nativeHostPolicy(root);
     let opened = 0;
     const probe = () =>
-      sbxReviewReady(
+      openaiReviewReady(
         config,
         snapshot,
         root,
@@ -702,8 +772,8 @@ Then(
     const open = () => assert.fail('stale policy reached credential store');
     const result =
       role === 'build'
-        ? buildSbxStep(request, snapshot, snapshot, root, open, undefined, 'docker', expected)
-        : reviewSbxStep(
+        ? buildOpenAIStep(request, snapshot, snapshot, root, open, undefined, 'docker', expected)
+        : reviewOpenAIStep(
             { ...request, reviewSchema: '{}' },
             snapshot,
             snapshot,
@@ -719,21 +789,19 @@ Then(
 
 Then(
   'the Step launcher gives {string} its {string} settings and closes the account',
-  async function (role: string, backend: 'sbx' | 'docker') {
-    const { root, dir, snapshot, sbx, docker, request } = fixture(this, backend);
-    if (backend === 'docker') writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
+  async function (role: string, backend: 'docker') {
+    const { root, dir, snapshot, docker, request } = fixture(this, backend);
+    writeFileSync(join(dir, 'host-id'), identity, { mode: 0o600 });
     const halted = Error('reached the selected native client');
     let opened = 0,
       closed = 0,
       launched = 0;
-    const open: NonNullable<Parameters<typeof reviewSbxStep>[4]> = (host, model, directory) => {
+    const open: NonNullable<Parameters<typeof reviewOpenAIStep>[4]> = (host, model, directory) => {
       opened++;
       assert.deepEqual(host.previous, registration);
-      if (backend === 'docker') {
-        assert.equal(host.hostId, identity);
-        assert.equal(host.consentPage, undefined);
-        assert.throws(() => host.registered(registration), { message: 'SBX_ACCOUNT_CHANGED' });
-      }
+      assert.equal(host.hostId, identity);
+      assert.equal(host.consentPage, undefined);
+      assert.throws(() => host.registered(registration), { message: 'OPENAI_ACCOUNT_CHANGED' });
       assert.equal(directory, dir);
       assert.equal(model, config.model);
       return {
@@ -746,30 +814,24 @@ Then(
     };
     const expected = {
       policy: docker,
-      archive: join(root, 'cache/sbx', docker.archive),
+      archive: join(root, 'cache/openai', docker.archive),
       bootstrap: join(snapshot, 'docker/app-server.py'),
       guest: join(snapshot, 'docker/codex-guest.py'),
       install: join(snapshot, 'docker/install-kit.py'),
       delta: join(snapshot, 'docker/delta.py'),
     };
-    const launch = (settings: SbxSettings) => {
+    const launch = (settings: OpenAISettings) => {
       launched++;
-      assert.equal(settings.allowRegistry, false);
-      assert.deepEqual(settings.policy, sbx);
       assert.deepEqual(settings.budget, budget);
-      assert.deepEqual(settings.docker, backend === 'docker' ? expected : undefined);
-      assert.equal(
-        settings.archive,
-        backend === 'docker' ? expected.archive : join(root, 'cache/sbx', sbx.archive),
-      );
+      assert.deepEqual(settings.docker, expected);
       throw halted;
     };
     if (role === 'build') {
-      await assert.rejects(buildSbxStep(request, snapshot, snapshot, root, open, launch, backend), halted);
+      await assert.rejects(buildOpenAIStep(request, snapshot, snapshot, root, open, launch, backend), halted);
     } else {
       const review = { ...request, reviewSchema: '{}' };
       await assert.rejects(
-        reviewSbxStep(
+        reviewOpenAIStep(
           review,
           snapshot,
           snapshot,
@@ -787,7 +849,7 @@ Then(
       );
       // Let the real reviewer reject an invalid schema before any client or network access.
       await assert.rejects(
-        reviewSbxStep(
+        reviewOpenAIStep(
           { ...review, reviewSchema: 'null' },
           snapshot,
           snapshot,
@@ -796,7 +858,7 @@ Then(
           undefined,
           backend,
         ),
-        { message: 'SBX_REVIEW_SCHEMA' },
+        { message: 'OPENAI_REVIEW_SCHEMA' },
       );
     }
     assert.equal(launched, 1);
@@ -808,7 +870,7 @@ Then(
 Then(
   'the native Docker {string} turn handles {string} as {string}',
   async function (role: string, kind: string, expected: string) {
-    const { root, sbx, docker, output, ...prepared } = fixture(this, 'docker');
+    const { root, docker, output, ...prepared } = fixture(this, 'docker');
     const request =
       kind === 'right ended before its start'
         ? { ...prepared.request, config: { ...prepared.request.config, limitSeconds: 1 } }
@@ -853,7 +915,7 @@ Then(
         kind,
         request: review ? reviewRequest : request,
         controller,
-        policy: { ...sbx, clientVersion: policy.clientVersion, clientSha256: policy.clientSha256 },
+        policy,
       };
       const result = await use({
         signal: controller.signal,
@@ -885,11 +947,7 @@ Then(
       return { name, result, base: kind === 'missing base' ? '' : base };
     };
     let requests = 0;
-    const settings: SbxSettings = {
-      allowRegistry: false,
-      policy: sbx,
-      archive: 'unused',
-      guestSource: 'unused',
+    const settings: OpenAISettings = {
       budget,
       docker: assets,
       access: async () => 'fixture',
@@ -912,16 +970,15 @@ Then(
           { headers: { 'content-type': 'text/event-stream' } },
         ),
     };
-    const noVm = async (): Promise<never> => assert.fail('selected backend was replaced');
     if (kind === 'output limit') request.maxBytes = 1;
     if (kind === 'output refused')
       request.onOutput = () => {
         throw Error('BUILDER_OUTPUT_REFUSED');
       };
     const attempt = review
-      ? new SbxReviewer(settings, noVm, Date.now, runner).review(reviewRequest)
-      : new SbxBuilder(settings, noVm, Date.now, runner).build(request);
-    if (expected.startsWith('DOCKER_') || expected.startsWith('SBX_') || expected.startsWith('BUILDER_')) {
+      ? new OpenAIReviewer(settings, Date.now, runner).review(reviewRequest)
+      : new OpenAIBuilder(settings, Date.now, runner).build(request);
+    if (expected.startsWith('DOCKER_') || expected.startsWith('OPENAI_') || expected.startsWith('BUILDER_')) {
       await assert.rejects(attempt, { message: expected });
       assert.deepEqual(output, []);
     } else {
@@ -933,7 +990,7 @@ Then(
       assert.equal(result.exitCode, expected === 'stopped' ? 1 : 0);
       assert.deepEqual(result.client, { version: policy.clientVersion, sha256: policy.clientSha256 });
       const recorded = JSON.parse(Buffer.concat(output).toString('utf8'));
-      assert.equal(recorded.vm, name);
+      assert.equal(recorded.container, name);
       assert.equal(recorded.backend, 'docker');
       assert.equal(recorded.removed, true);
       assert.equal(recorded.requests, requests);

@@ -1,4 +1,4 @@
-Feature: Only an inspected, local rootless Docker guest can run
+Feature: Linux x64 runs only an inspected, local rootless Docker guest
   Scenario: The host binds the real process and filesystem primitives and requires an admitted run
     Then Docker checks the host admission before touching a worktree or daemon
 
@@ -134,3 +134,10 @@ Feature: Only an inspected, local rootless Docker guest can run
 
   Scenario: Cleanup diagnostics retain only known failure codes
     Then Docker preserves a bounded failure cause without exposing either raw exception
+
+  Scenario: Workspace validation rejects aliases, special files and multiply linked files
+    Then Docker checks the workspace tree and path before any CLI call
+    And Docker refuses a worktree with a hard link to an outside witness
+
+  Scenario: A failed host probe or installation can still require cleanup before container creation
+    Then Docker reports the failed release, keeps the probe code and hides the private copy error

@@ -988,6 +988,8 @@ Feature: the step leaves its brief and its record in the worktree
       | native review | accepted |
       | native scout | refused |
       | docker builder | accepted |
+      | implicit backend | refused |
+      | unknown backend | refused |
       | invalid review id | refused |
       | build with review id | refused |
       | duplicate review id | refused |

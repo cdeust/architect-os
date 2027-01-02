@@ -1,6 +1,7 @@
 import { FileLog } from '../../src/infrastructure/file-log.js';
 import { gateRuntime } from './gate-runtime.js';
 import { requiredStepChecks } from '@architect-os/sandbox/launcher-delivery-target';
+import { nativeSpecimenRouteSchema } from '@architect-os/sandbox/step-admission';
 import { runLocations } from '@architect-os/sandbox/runtime-context';
 import assert from 'node:assert/strict';
 import {
@@ -90,6 +91,8 @@ export const commandOf = (world: DeliverWorld): Command => world.state['command'
 
 const sha256Text = (text: string): string => createHash('sha256').update(text).digest('hex');
 
+type OpenAIRoles = 'none' | 'review' | 'both';
+
 /** Builds and writes a sealed Step admission receipt in `authority` and returns its `approved_sha256`. */
 function writeAdmissionReceipt(
   authority: string,
@@ -97,8 +100,9 @@ function writeAdmissionReceipt(
   commit: string,
   tree: string,
   target: { path: string; sha256: string; repository: string; destination: string },
-  step = 'step',
+  openAI: OpenAIRoles,
 ): string {
+  const step = 'step';
   const review = {
     drafter: { provider: 'openai', model: 'fixture-author' },
     reviewer: { provider: 'google', model: 'fixture-reviewer' },
@@ -133,16 +137,20 @@ function writeAdmissionReceipt(
       raw_receipt_sha256: manifest.source_sha256.reviewed_plan,
       review,
     },
-    specimens: [
-      {
-        role: 'build',
-        model: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
-        prompt_sha256: sha256Text('prompt'),
-        oracle_sha256: sha256Text('oracle'),
-        cases_sha256: sha256Text(JSON.stringify([caseInput])),
-        results: [{ ...caseInput, observed: expected }],
-      },
-    ],
+    specimens: (openAI === 'none' ? ['build'] : ['build', 'review:correctness']).map((role) => ({
+      role,
+      ...(openAI === 'both' || role === 'review:correctness'
+        ? {
+            model: { provider: 'openai', model: 'fixture-' + role.split(':')[0] },
+            native_backend: nativeSpecimenRouteSchema.shape.backend.value,
+            host_policy_sha256: sha256Text('host'),
+          }
+        : { model: { provider: 'anthropic', model: 'claude-sonnet-5-5' } }),
+      prompt_sha256: sha256Text('prompt'),
+      oracle_sha256: sha256Text('oracle'),
+      cases_sha256: sha256Text(JSON.stringify([caseInput])),
+      results: [{ ...caseInput, observed: expected }],
+    })),
     target,
   };
   const approved_sha256 = sha256Text(JSON.stringify(payload));
@@ -187,24 +195,44 @@ export function rebindReceiptTarget(
   targetPath: string,
   targetBytes: Buffer,
   repo = REPO,
+  openAI: OpenAIRoles = 'none',
 ): void {
   const { git } = command;
   const parentHash = git.hashOf('p0');
   const parentTree = git.git(git.work, 'rev-parse', `${parentHash}^{tree}`).trim();
   const targetSha = createHash('sha256').update(targetBytes).digest('hex');
-  const digest = writeAdmissionReceipt(command.authority, realpathSync(git.work), parentHash, parentTree, {
-    path: targetPath,
-    sha256: targetSha,
-    repository: repo,
-    destination: 'main',
-  });
+  const digest = writeAdmissionReceipt(
+    command.authority,
+    realpathSync(git.work),
+    parentHash,
+    parentTree,
+    {
+      path: targetPath,
+      sha256: targetSha,
+      repository: repo,
+      destination: 'main',
+    },
+    openAI,
+  );
   command.admittedTargetSha = targetSha;
-  command.record = {
+  const record = {
     ...stepRecord(),
     checks: requiredNames().map((name) => ({ name, passed: true, stopped: false, durationSeconds: 1 })),
     tree: { commit: parentHash, tree: parentTree, clean: true },
     admission_sha256: digest,
+    ...(openAI === 'both' && {
+      kept: {
+        run: 'rBuild1',
+        files: Object.fromEntries(
+          [
+            'review.correctness.verdict.json',
+            ...requiredNames().map((name) => 'check.' + name + '.json'),
+          ].map((file) => [file, sha256Text(file)]),
+        ),
+      },
+    }),
   };
+  command.record = record;
   git.commitWith('h1', 'p0', {
     file: { path: 'steps/step/record.json', text: `${JSON.stringify(command.record, null, 2)}\n` },
     files: [{ path: STEP_REPORT_PATH, text: STEP_REPORT }],
@@ -1250,6 +1278,25 @@ Then(
     for (const names of received) assert.equal(names, [...set].sort().join(' '));
   },
 );
+
+Given('the delivery command has a sealed Claude Build with an OpenAI correctness review', function () {
+  const c = commandOf(this);
+  const target = realpathSync(join(c.launcher, TARGET));
+  rebindReceiptTarget(c, target, readFileSync(target), REPO, 'review');
+});
+
+Given('the delivery command has local OpenAI proofs for both roles and the committed record', function () {
+  const c = commandOf(this);
+  const target = realpathSync(join(c.launcher, TARGET));
+  rebindReceiptTarget(c, target, readFileSync(target), REPO, 'both');
+  const dir = join(c.runtimeRoot, 'state', 'steps', 'rBuild1', 'step');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const proof = {
+    commit: c.git.hashOf('h1'),
+    record_sha256: sha256Text(readFileSync(join(c.git.work, 'steps/step/record.json'), 'utf8')),
+  };
+  writeFileSync(join(dir, 'pass.commit.json'), JSON.stringify(proof), { mode: 0o600 });
+});
 
 Given('the scripted forge of the delivery command expects a local draft', function () {
   const { gh, git } = commandOf(this);

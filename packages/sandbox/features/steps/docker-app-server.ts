@@ -4,15 +4,37 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Then } from '@cucumber/cucumber';
 import { LONGEST_TIMER_MS } from '@architect-os/contracts';
+
+Then(
+  'the portable Docker guest passes at least {int} volume tests and {int} relay tests offline without skips',
+  (volumes: number, relays: number) => {
+    const suite = fileURLToPath(new URL('../../docker/portable_test.py', import.meta.url));
+    const run = spawnSync('python3', ['-I', '-B', suite, '-v'], {
+      encoding: 'utf8',
+      env: { PATH: process.env['PATH'], TMPDIR: tmpdir() },
+    });
+    assert.ifError(run.error);
+    assert.equal(run.status, 0, run.stderr);
+    // unittest also exits successfully after skips. Require a clean summary and individual passes in both suites.
+    assert.equal(run.stderr.trimEnd().split('\n').at(-1), 'OK', run.stderr);
+    const passed = run.stderr.split('\n').filter((line) => line.endsWith(' ... ok'));
+    assert.ok(passed.filter((line) => line.includes('.SeedTest')).length >= volumes, run.stderr);
+    assert.ok(passed.filter((line) => line.includes('.RelayTest')).length >= relays, run.stderr);
+  },
+);
 
 /**
  * A client of the kit: it writes the settings it is given and the features it is refused beside itself, then plays one
  * turn, as many messages long as a session of hours, that completes.
  */
 const CLIENT = `#!/usr/bin/env python3
-import json, pathlib, sys
+import json, os, pathlib, sys
+home, tmp = (pathlib.Path(os.environ[key]).resolve() for key in ('CODEX_HOME', 'TMPDIR'))
+assert home != tmp and home.parent == tmp.parent and home == pathlib.Path.home().resolve()
+assert all(p.is_dir() and p.stat().st_mode & 0o777 == 0o700 for p in (home, tmp))
 if sys.argv[1:] == ['--version']: print('fixture 1'); sys.exit()
 def given(option): return [value for flag, value in zip(sys.argv, sys.argv[1:]) if flag == option]
 pathlib.Path(sys.argv[0] + '.settings').write_text(chr(10).join(given('-c')))

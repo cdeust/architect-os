@@ -58,7 +58,6 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
     Examples:
       | case             |
       | exact            |
-      | exact sbx        |
       | legacy           |
       | other model      |
       | other backend    |
@@ -75,7 +74,7 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | case                      |
       | build held                |
       | review held               |
-      | sbx held                  |
+      | existing steps held       |
       | no commands held          |
       | review checks held        |
       | bad arguments             |
@@ -139,23 +138,6 @@ Feature: Native prompt specimen proof is bound to real subscription evidence
       | same run recorded meanwhile |
       | peer run recorded meanwhile |
       | stale current role        |
-      | sbx unavailable           |
-      | sbx interrupted slot      |
-      | sbx orphan reservation    |
-      | sbx approval missing      |
-      | sbx approval reversed     |
-      | sbx drift before reserve  |
-      | sbx drift during launch   |
-      | sbx backend drift         |
-      | sbx lost witness          |
-      | sbx after review held     |
-      | sbx peer duplicate run    |
-      | sbx same slot reserved meanwhile |
 
-  Scenario Outline: A frozen specimen supplies the exact guest files of the selected backend
-    Then the frozen "<backend>" specimen reaches the archive check and refuses each missing native script
-
-    Examples:
-      | backend |
-      | docker  |
-      | sbx     |
+  Scenario: A frozen specimen supplies the exact guest files of the selected backend
+    Then the frozen "docker" specimen reaches the archive check and refuses each missing native script

@@ -4,6 +4,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join, isAbsolute } from 'node:path';
 import { parseIntent, IntentRefusal } from '@architect-os/contracts';
 import { isStepName, readIntentFile, loadIntentForm, IntentFileRefusal } from '@architect-os/sandbox';
+import { retainedBuildProof } from '@architect-os/sandbox/step-tool';
 import { hasAdmittedRun } from '@architect-os/sandbox/runtime-context';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { proposeIntent } from './application/propose-intent.js';
@@ -272,6 +273,7 @@ export async function runDeliver(deps: DeliverDependencies): Promise<number> {
       log: new FileLog(config.log, deps.env['ARCHITECT_OS_RUNTIME_ROOT']),
       progress,
       admissions,
+      readBuildProof: (step: string, run: string) => retainedBuildProof(deps.env, step, run),
       parseRecord: parseStepRecord,
     };
     const result = await deliver({ ...options, targetSha256: sha256 }, target, config, ports);

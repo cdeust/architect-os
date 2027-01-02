@@ -1,16 +1,24 @@
 import { codexModels } from '@architect-os/contracts';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { linkSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import type { SbxPolicy } from '../../src/sbx-vm.js';
-import { SbxBuilder, SbxReviewer, type SbxReviewRequest } from '../../src/sbx-builder.js';
+import {
+  linkSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import type { DockerPolicy } from '../../src/docker-contract.js';
+import { OpenAIBuilder, OpenAIReviewer, type OpenAIReviewRequest } from '../../src/openai-builder.js';
 import { PKG } from '../../src/code-tool.js';
 import { After } from '@cucumber/cucumber';
 import { Given, Then, type SandboxWorld } from './helpers.js';
-import { fixtureVm } from './builder-vm.js';
+import { fixtureContainer } from './builder-container.js';
 import {
   ClaudeBuilder,
   InMemoryBuilder,
@@ -47,20 +55,24 @@ interface CodexFiles {
   readonly worktree: string;
   readonly archive: string;
   readonly offered: string;
-  readonly policy: SbxPolicy;
+  readonly policy: DockerPolicy;
 }
 
 function codexFiles(world: SandboxWorld, session: string): CodexFiles {
-  const root = mkdtempSync(join(tmpdir(), 'builder-contract-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'builder-contract-')));
   world.state['builderFixture'] = root;
   world.state['fixtureKind'] = session;
   const worktree = join(root, 'work'),
     archive = join(root, 'client');
   mkdirSync(worktree);
   writeFileSync(archive, 'fixture');
-  const policy = JSON.parse(readFileSync(join(PKG, 'sbx/isolation.json'), 'utf8'));
+  const policy = JSON.parse(readFileSync(join(PKG, 'docker/isolation.json'), 'utf8'));
   policy.archiveSha512 = createHash('sha512').update('fixture').digest('base64');
   if (session === 'hardlink') linkSync(archive, join(worktree, 'alias'));
+  if (session === 'hardlink and bad digest') {
+    linkSync(archive, join(worktree, 'alias'));
+    policy.archiveSha512 = '0'.repeat(88);
+  }
   if (session === 'wrong digest') policy.archiveSha512 = '0'.repeat(88);
   if (session === 'archive symlink') symlinkSync(archive, join(root, 'alias'));
   if (session === 'archive inside') writeFileSync(join(worktree, 'archive'), 'fixture');
@@ -73,19 +85,41 @@ function codexFiles(world: SandboxWorld, session: string): CodexFiles {
   return { root, worktree, archive, offered, policy };
 }
 
-/** The line the fixture VM keeps of the session, and the request that produces it. */
+function assets(files: CodexFiles) {
+  return {
+    policy: files.policy,
+    archive: files.offered,
+    guest: join(PKG, 'docker/codex-guest.py'),
+    install: join(PKG, 'docker/install-kit.py'),
+    delta: join(PKG, 'docker/delta.py'),
+    bootstrap: join(PKG, 'docker/app-server.py'),
+  };
+}
+
+/** The line the fixture container keeps of the session, and the request that produces it. */
 function codexRequest(files: CodexFiles, stopped: boolean, limitSeconds: number, output: Buffer[]) {
   const { policy, worktree } = files;
   const guest = stopped
     ? undefined
-    : { exitCode: 0, completed: true, version: policy.clientVersion, uid: 65534 as const };
+    : { exitCode: 0, completed: true, version: policy.clientVersion, uid: 10001 as const };
+  // Some refusal fixtures deliberately hold invalid entries. A successful turn starts from an empty tree.
+  const base = createHash('sha256').update('[]').digest('hex');
+  const changes = { base_sha256: base, changes: [] };
   const stream = Buffer.from(
     JSON.stringify({
-      vm: 'fixture-vm',
+      container: 'fixture-container',
       removed: true,
       model: CODEX_MODEL,
       clientVersion: policy.clientVersion,
       clientSha256: policy.clientSha256,
+      backend: 'docker',
+      ...(!stopped && {
+        dockerDelta: {
+          changes: 0,
+          base_sha256: base,
+          delta_sha256: createHash('sha256').update(JSON.stringify(changes)).digest('hex'),
+        },
+      }),
       requests: 1,
       inputTokens: 5,
       outputTokens: 2,
@@ -103,9 +137,10 @@ function codexRequest(files: CodexFiles, stopped: boolean, limitSeconds: number,
   return { request, stream };
 }
 
-function codexOutcome(policy: SbxPolicy, stopped: boolean): BuildOutcome {
+function codexOutcome(policy: DockerPolicy, stopped: boolean): BuildOutcome {
   return {
     provider: 'openai',
+    backend: 'docker',
     exitCode: stopped ? 1 : 0,
     stopped,
     client: { version: policy.clientVersion, sha256: policy.clientSha256 },
@@ -149,20 +184,17 @@ interface Witness {
   journalCount: number;
 }
 
-/** The builder of a Codex session over the fixture VM, with a fake upstream whose terminal events follow the kind. */
+/** The builder of a Codex session over the fixture container, with a fake upstream whose terminal events follow the kind. */
 function codexBuilder(files: CodexFiles, request: BuildRequest, session: string) {
   const witness: Witness = { observed: [], journalCount: 0 };
   const terminalStatus = ['failed terminal', 'mute after its right ended'].includes(session)
     ? 'failed'
     : 'completed';
-  const mixed = session === 'mixed terminals';
+  const mixed = session.startsWith('mixed terminals');
   let now = Date.UTC(2026, 11, 25);
-  const builder = new SbxBuilder(
+  const builder = new OpenAIBuilder(
     {
-      allowRegistry: true,
-      policy: files.policy,
-      archive: files.offered,
-      guestSource: join(PKG, 'sbx/codex-guest.py'),
+      docker: assets(files),
       budget: { requests: 2, bytes: 4096, tokens: session === 'over budget' ? 6 : 14 },
       access: async (signal) => {
         witness.observed.push(signal);
@@ -178,8 +210,8 @@ function codexBuilder(files: CodexFiles, request: BuildRequest, session: string)
         return eventStream(terminalEvent(failed ? 'failed' : terminalStatus));
       },
     },
-    fixtureVm(request, files.policy, files.archive, session),
     () => now,
+    fixtureContainer(request, files.policy, files.archive, session),
   );
   return { builder, witness };
 }
@@ -197,7 +229,7 @@ function codexFixture(world: SandboxWorld, session: string): void {
     assert.equal(witness.journalCount, witness.observed.length);
     assert.ok(witness.observed.every((s) => s.aborted));
     if (session === 'abort during run' || late) assert.equal(witness.observed.length, 0);
-    if (session === 'mixed terminals') assert.equal(witness.journalCount, 2);
+    if (session.startsWith('mixed terminals')) assert.equal(witness.journalCount, 2);
   };
 }
 
@@ -293,7 +325,7 @@ Then('the native builder run finishes with {string}', async function (outcome: s
     maxBytes:
       outcome === 'BUILDER_OUTPUT_LIMIT' || this.state['fixtureKind'] === 'boundary report' ? 1024 : 8192,
   });
-  if (outcome.startsWith('SBX_') || outcome.startsWith('BUILDER_') || outcome === 'DOCKER_DELTA_UNEXPECTED')
+  if (outcome.startsWith('OPENAI_') || outcome.startsWith('BUILDER_') || outcome.startsWith('DOCKER_'))
     await assert.rejects(attempt, { message: outcome });
   else {
     const result = await attempt;
@@ -310,7 +342,7 @@ Then(
     const previous = process.env.ARCHITECT_OS_RUNTIME_ROOT;
     process.env.ARCHITECT_OS_RUNTIME_ROOT = files.root;
     const output: Buffer[] = [];
-    const request: SbxReviewRequest = {
+    const request: OpenAIReviewRequest = {
       config: { provider: 'openai', model: CODEX_MODEL, effort: 'high', limitSeconds: 31 },
       worktree: files.worktree,
       systemPrompt: 'trusted',
@@ -320,12 +352,9 @@ Then(
       onOutput: (b) => output.push(Buffer.from(b)),
     };
     let journaled = 0;
-    const reviewer = new SbxReviewer(
+    const reviewer = new OpenAIReviewer(
       {
-        allowRegistry: true,
-        policy: files.policy,
-        archive: files.offered,
-        guestSource: join(PKG, 'sbx/codex-guest.py'),
+        docker: assets(files),
         budget: { requests: 2, bytes: 4096, tokens: 14 },
         access: async () => 'fixture',
         record: () => {
@@ -334,7 +363,8 @@ Then(
         upstream: async () =>
           eventStream(terminalEvent(kind === 'mute after its right ended' ? 'failed' : 'completed')),
       },
-      fixtureVm(request, files.policy, files.archive, kind),
+      Date.now,
+      fixtureContainer(request, files.policy, files.archive, kind),
     );
     try {
       if (kind.endsWith(' schema')) {
@@ -342,8 +372,8 @@ Then(
           kind
         ];
         await assert.rejects(
-          reviewer.review({ ...request, reviewSchema } as SbxReviewRequest),
-          /SBX_REVIEW_SCHEMA/,
+          reviewer.review({ ...request, reviewSchema } as OpenAIReviewRequest),
+          /OPENAI_REVIEW_SCHEMA/,
         );
         assert.equal(journaled, 0);
         return;
@@ -354,7 +384,7 @@ Then(
         return;
       }
       if (['missing thread', 'thread prefix', 'thread suffix'].includes(kind)) {
-        await assert.rejects(reviewer.review(request), /SBX_RESULT_INVALID/);
+        await assert.rejects(reviewer.review(request), /OPENAI_RESULT_INVALID/);
         assert.equal(journaled, 1);
         return;
       }

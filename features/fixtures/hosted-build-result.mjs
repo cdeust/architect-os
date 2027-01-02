@@ -118,7 +118,7 @@ async function trial(change) {
     step: parseStepFile(policy),
   });
   const path = join(root, basename(worktree) + '.json');
-  if (direct && change !== 'OpenAI SBX admission') {
+  if (direct && change !== 'OpenAI missing backend at admission') {
     const client = directClient();
     for (const proof of receipt.payload.specimens) {
       proof.native_backend = 'responses';
@@ -177,7 +177,7 @@ async function trial(change) {
       Object.assign(review, { exitCode: 1, completed: false });
       record.reviews = [{ name: review.name, verdict: 'invalid', findings: 0 }];
     }
-    if (change === 'OpenAI SBX reviewer') {
+    if (change === 'OpenAI missing reviewer backend') {
       delete review.billing;
       delete review.backend;
     }

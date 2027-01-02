@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import { provedIn } from '@architect-os/sandbox/proved-decisions';
 import { createHash } from 'node:crypto';
+import { chmodSync, linkSync, mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { retainedBuildProof } from '@architect-os/sandbox/step-tool';
 import { parseArguments } from '../../src/main.js';
+import { gateRuntime } from './gate-runtime.js';
 import { deliver, type Delivery } from '../../src/application/deliver.js';
 import type { Pace } from '../../src/application/deliver.js';
 import type { Target } from '../../src/domain/target.js';
@@ -1194,6 +1198,89 @@ Then('delivery refuses an unrecognized publication decision before any push', as
   );
   assert.equal(s.log.entries.length, 0);
 });
+
+Then(
+  'a local OpenAI publication with {string} yields {string}',
+  async function (condition: string, outcome: string) {
+    const s = scene(this);
+    const receipt = s.admissions.receipt('step', DEFAULT_ADMISSION_DIGEST)!;
+    s.admissions.add(DEFAULT_ADMISSION_DIGEST, {
+      ...receipt,
+      openAI: condition === 'nonlocal admission' ? 'other' : 'workstation',
+    });
+    const { env, root } = gateRuntime(this, true);
+    const run = 'rDEF456';
+    const kept = {
+      run,
+      files: {
+        'check.types-deliver.json': '1'.repeat(64),
+        'review.correctness.verdict.json': '2'.repeat(64),
+      },
+    };
+    const refused = condition === 'permissive refusal';
+    if (refused) s.target.requires.step.outcome = 'any';
+    const text = JSON.stringify({
+      ...recordFor(s.parent),
+      ...(condition !== 'no run' && { kept }),
+      ...(refused && { outcome: 'refused' }),
+    });
+    const committed = condition === 'changed record bytes' ? text + '\n' : text;
+    s.repository.files.set(`${s.commit} ${RECORD}`, Buffer.from(committed));
+    if (condition === 'additional parent') s.repository.link(hex('p1'), s.commit);
+    const retained = join(root, 'state', 'steps', run, 'step');
+    mkdirSync(retained, { recursive: true, mode: 0o700 });
+    const path = join(retained, 'pass.commit.json');
+    const proof = JSON.stringify({
+      commit: condition === 'another commit' ? s.parent : s.commit,
+      record_sha256: createHash('sha256').update(text).digest('hex'),
+    });
+    if (condition !== 'missing witness')
+      writeFileSync(path, condition === 'malformed witness' ? '{}' : proof, { mode: 0o600 });
+    if (condition === 'linked witness') linkSync(path, path + '.alias');
+    if (condition === 'public witness') chmodSync(path, 0o644);
+    const readBuildProof = (step: string, id: string) => {
+      assert.equal(step, 'step');
+      assert.equal(id, run);
+      assert.ok(!s.journal.calls.includes('canonicalName'));
+      if (condition === 'changed worktree') s.repository.clean = false;
+      if (condition === 'changed HEAD') s.repository.hash = s.parent;
+      return retainedBuildProof(condition === 'unbound runtime' ? {} : env, step, id);
+    };
+    const result = await deliver(
+      {
+        name: 'step',
+        until: ['CI only', 'draft and CI only'].includes(condition) ? 'ci' : 'end',
+        ...(!['ready requested', 'CI only', 'draft forced'].includes(condition) && { draft: true as const }),
+        targetSha256: condition === 'changed requirements' ? CHANGED_TARGET_SHA : s.targetSha256,
+      },
+      s.target,
+      s.config,
+      {
+        ...s,
+        decide(decision, facts) {
+          assert.equal(decision, 'draft_publication');
+          if (condition === 'draft forced') return 'draft';
+          if (condition === 'ready forced') return 'ready_allowed';
+          return provedIn('planning_route')(decision, facts);
+        },
+        gate: () => s.gate,
+        ...(condition !== 'no proof port' && { readBuildProof }),
+      },
+    );
+    if (outcome === 'published') {
+      assert.notEqual(result.outcome, 'stopped');
+      assert.equal(s.forge.pulls.length, 1);
+      assert.equal(s.forge.pulls[0]?.draft, true);
+      assert.equal(s.repository.remotes.get(WORK), s.commit);
+      return;
+    }
+    assert.equal(result.outcome, 'stopped');
+    assert.equal(result.reason, outcome);
+    assert.ok(!s.journal.calls.includes('canonicalName'));
+    assert.equal(s.log.entries.length, 0);
+    assert.equal(s.forge.pulls.length, 0);
+  },
+);
 
 When('I deliver {string} as a local draft', async function (name: string) {
   const s = scene(this);
