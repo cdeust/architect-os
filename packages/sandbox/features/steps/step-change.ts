@@ -43,6 +43,57 @@ const changeOf = (...files: ChangedFile[]): TreeChange => ({
 
 const selectionChange = changeOf({ path: 'features/steps/launcher-checkout.ts', status: 'M' });
 
+Then('the checkout evidence preserves elapsed time and every source of truncation', async function () {
+  const { tree } = selectionChange;
+  const ordinary = {
+    ...selectionConfig,
+    exitCode: 0,
+    stopped: false,
+    cut: false,
+    output: 'ordinary ' + tree,
+    durationSeconds: 13,
+  };
+  const unused = { check: async () => assert.fail('unexpected extra check'), now: Date.now };
+  const unrelated = { ...selectionConfig, command: ['npm', 'run', 'scenarios'] };
+  assert.equal(await checkSelection(unused, unrelated, selectionChange, ordinary), ordinary);
+  assert.equal(await checkSelection(unused, selectionConfig, changeOf(), ordinary), ordinary);
+  const expired = await checkSelection(unused, selectionConfig, selectionChange, {
+    ...ordinary,
+    durationSeconds: selectionConfig.limitSeconds,
+  });
+  assert.ok(expired);
+  assert.equal(expired.exitCode, 75);
+  assert.equal(expired.stopped, true);
+  assert.equal(expired.cut, false);
+  assert.equal(expired.durationSeconds, selectionConfig.limitSeconds);
+  assert.equal(expired.output, ordinary.output + '\nNo time remained for the selected feature files.');
+  for (const cut of ['neither', 'first', 'second', 'combined']) {
+    let elapsed = 0;
+    const output = 'selection ' + tree;
+    const previous = {
+      ...ordinary,
+      output: cut === 'combined' ? ordinary.output.padStart(4000, '.') : ordinary.output,
+      cut: cut === 'first',
+    };
+    const check = async (_command: readonly string[], remaining: number) => {
+      assert.equal(remaining, 47);
+      elapsed += 2000;
+      return { stopped: false, exitCode: 0, cut: cut === 'second', output };
+    };
+    const result = await checkSelection(
+      { check, now: () => elapsed },
+      selectionConfig,
+      selectionChange,
+      previous,
+    );
+    assert.ok(result);
+    assert.equal(result.durationSeconds, 15);
+    assert.equal(result.output, (previous.output + '\n' + output).slice(-4000));
+    assert.equal(result.cut, cut !== 'neither');
+    assert.equal(result.exitCode, cut === 'second' ? 75 : 0);
+  }
+});
+
 Then(
   'the launcher supplies the five admission features only to the relevant scenarios check',
   async function () {
@@ -134,6 +185,48 @@ Then(
 
 const journal = 'docs/design/journal/524.md';
 const otherJournal = 'docs/design/journal/525.md';
+
+Then('the checkout host requires a closed file list and verifies every entry', function () {
+  const prefix = '# Approved plan inputs\n\nUse the following record as planning data.\n\n```json\n';
+  const body = JSON.stringify({
+    files: [
+      'features/steps/launcher-checkout.ts',
+      'prefix/' + journal,
+      'docs/design/journal/number/entry.md',
+      'docs/design/journal/.md',
+      'docs/design/journal/a\nb.md',
+      journal,
+    ],
+  });
+  assert.deepEqual(checkoutJournalPaths(prefix + body + '\n'), []);
+  assert.deepEqual(checkoutJournalPaths(prefix.replace('Approved', 'Proposed') + body + '\n```'), []);
+  assert.deepEqual(checkoutJournalPaths(prefix + body + '\n```'), [journal]);
+  const entry: ChangedFile = { path: journal, status: 'A' };
+  const extra: ChangedFile = { path: otherJournal, status: 'A' };
+  requireJournalAddition([journal, otherJournal], true, changeOf(entry, extra));
+  assert.throws(
+    () => requireJournalAddition([journal], true, changeOf(entry, extra)),
+    /STEP_JOURNAL_ADDITION_REQUIRED/,
+  );
+});
+
+Then('the checkout review counts only the reserved host directory as records', function () {
+  const files = changeOf(
+    { path: 'features/steps/launcher-checkout.ts', status: 'A' },
+    { path: journal, status: 'A' },
+    { path: 'steps/first/record.json', status: 'A' },
+  );
+  const review = (docker: boolean, pass?: number) =>
+    reviewBrief('brief', undefined, [], undefined, undefined, undefined, undefined, {
+      ...files,
+      checked: true,
+      docker,
+      pass,
+    });
+  assert.match(review(true, 2), /Project files across all passes: 2\. Host records: 1\./);
+  assert.doesNotMatch(review(true), /Project files across all passes/);
+  assert.doesNotMatch(review(false, 2), /Project files across all passes/);
+});
 
 Then('only the approved checkout plan files select the journal entries', function () {
   const header = '# Approved plan inputs\n\nUse the following record as planning data.\n\n';

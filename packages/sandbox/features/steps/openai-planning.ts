@@ -67,8 +67,9 @@ function fixture(kind: string) {
         access: async () => 'fixture-host-only',
       };
     },
-    (settings, prompt, effort) =>
-      responsesText(
+    (settings, prompt, effort) => {
+      assert.equal(settings.streamType, review ? undefined : 'verify-events');
+      return responsesText(
         {
           ...settings,
           upstream: async (url, init) => {
@@ -131,7 +132,8 @@ function fixture(kind: string) {
         },
         prompt,
         effort,
-      ),
+      );
+    },
   );
   return { root, dir, session, model, counters: () => ({ opens, closes, reads, inferences }) };
 }

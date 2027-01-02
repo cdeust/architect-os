@@ -1,5 +1,8 @@
 Feature: The check identifies scenarios and observes their results
 
+  Scenario: the selected run needs one complete Cucumber summary with exact passing counts
+    Then the summary must match the selected scenarios and steps even with colours and Windows line endings
+
   Scenario: A feature and a nested rule have different backgrounds
     Given this ordinary feature for the change reader:
       """

@@ -4,6 +4,12 @@ Feature: The host relays the native Responses protocol
   Scenario: Native tool calls, results and a new notification retain their wire bytes
     Then the host relays two native Responses requests byte for byte
 
+  Scenario: Only the final two CRLFs need to be retained across chunks
+    Then the stream verifier keeps at most four trailing characters across every split
+
+  Scenario: A deadline reached during a request is distinguished from revocation
+    Then the response log identifies a transport timeout without an HTTP status
+
   Scenario Outline: A refusal records bounded diagnostics outside the receipt
     Then only the host sees the failure at "<phase>" with HTTP status "<status>" for "<case>"
 
@@ -11,6 +17,8 @@ Feature: The host relays the native Responses protocol
       | case                  | phase       | status |
       | account failure       | account     |        |
       | network failure       | transport   |        |
+      | bodyless refusal      | http        | 403    |
+      | invalid HTTP status   | http        |        |
       | cut before the answer | transport   |        |
       | http error            | http        | 403    |
       | rate limit            | http        | 429    |
@@ -103,6 +111,7 @@ Feature: The host relays the native Responses protocol
       | orphan terminal bytes  | cut         |
       | end in a character     | cut         |
       | unknown extension      | completed   |
+      | unknown SSE field      | completed   |
       | trailing invalid UTF8  | interrupted |
 
   Scenario Outline: A run reserves and meters each resource independently
@@ -154,6 +163,19 @@ Feature: The host relays the native Responses protocol
       | case                 | result    |
       | named events         | completed |
       | data only            | completed |
+      | final marker         | completed |
+      | early marker         | refused   |
+      | named marker         | refused   |
+      | invalid marker       | refused   |
+      | late delta           | refused   |
+      | duplicate start      | refused   |
+      | incomplete delimiter | refused   |
+      | unfinished suffix    | refused   |
+      | wrong delta label    | refused   |
+      | missing creation     | refused   |
+      | empty creation       | refused   |
+      | empty chunks         | completed |
+      | revoked at delivery  | revoked   |
       | empty stream         | refused   |
       | JSON body            | refused   |
       | HTML body            | refused   |

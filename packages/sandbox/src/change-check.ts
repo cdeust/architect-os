@@ -1326,7 +1326,6 @@ function selection(facts: ChangeFacts, copy: Copy, paths: readonly string[]) {
     if (!lstatSync(file).isFile() || realpathSync.native(file) !== file) return;
     const feature = featureIn(facts, copy, path);
     if (feature.fault || feature.scenarios.some(({ result }) => result !== undefined)) return;
-    if (!feature.scenarios.length) return;
     cases.push(...feature.scenarios);
     for (const scenario of feature.scenarios) steps += JSON.parse(scenario.steps).length;
   }
@@ -1335,7 +1334,7 @@ function selection(facts: ChangeFacts, copy: Copy, paths: readonly string[]) {
 
 /** Cucumber's summary_helpers prints two consecutive count lines followed by the duration.
  * Only one complete summary with just the passing category can establish a fully played selection. */
-function allSelectedPassed(said: string, scenarios: number, steps: number): boolean {
+export function allSelectedPassed(said: string, scenarios: number, steps: number): boolean {
   const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'} (${n} passed)`;
   const lines = stripVTControlCharacters(said).trimEnd().split(/\r?\n/);
   const totals = lines.filter((line) => /^\d+ (?:scenarios?|steps?)\b/.test(line));
@@ -1387,13 +1386,15 @@ function selectedCheck(facts: ChangeFacts, place: Place, paths: readonly string[
   const observed = play(place, copy, counts.cases, until);
   if (
     observed.unloaded.length ||
-    counts.cases.some((item) => observed.results.get(keyOf(item))?.status !== 'passed')
+    seenIn(observed.results, counts.cases).some(({ result }) => result.status !== 'passed')
   )
     return refuse('The launcher could not confirm every scenario by its recorded events.');
   const plural = (n: number, label: string) => `${n} ${label}${n === 1 ? '' : 's'}`;
   lines.push(`${plural(scenarios, 'scenario')} passed, ${plural(steps, 'step')} passed, none skipped.`);
   const output = lines.join('\n') + '\n';
-  if (size(output) > facts.outputBytes) return refuse('The report would be incomplete.');
+  // Appending a refusal to an already oversized success report would truncate the reason itself.
+  if (size(output) > facts.outputBytes)
+    return { code: 1, output: page(facts, [lines[0]!, 'The report would be incomplete.'], []) };
   return { code: 0, output };
 }
 

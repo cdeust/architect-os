@@ -1249,15 +1249,20 @@ Then(
     const result = await deliver(
       {
         name: 'step',
-        until: condition === 'CI only' ? 'ci' : 'end',
-        ...(!['ready requested', 'CI only'].includes(condition) && { draft: true as const }),
+        until: ['CI only', 'draft and CI only'].includes(condition) ? 'ci' : 'end',
+        ...(!['ready requested', 'CI only', 'draft forced'].includes(condition) && { draft: true as const }),
         targetSha256: condition === 'changed requirements' ? CHANGED_TARGET_SHA : s.targetSha256,
       },
       s.target,
       s.config,
       {
         ...s,
-        decide: provedIn('planning_route'),
+        decide(decision, facts) {
+          assert.equal(decision, 'draft_publication');
+          if (condition === 'draft forced') return 'draft';
+          if (condition === 'ready forced') return 'ready_allowed';
+          return provedIn('planning_route')(decision, facts);
+        },
         gate: () => s.gate,
         ...(condition !== 'no proof port' && { readBuildProof }),
       },

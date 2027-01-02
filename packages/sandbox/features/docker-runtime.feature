@@ -138,3 +138,6 @@ Feature: Linux x64 runs only an inspected, local rootless Docker guest
   Scenario: Workspace validation rejects aliases, special files and multiply linked files
     Then Docker checks the workspace tree and path before any CLI call
     And Docker refuses a worktree with a hard link to an outside witness
+
+  Scenario: A failed host probe or installation can still require cleanup before container creation
+    Then Docker reports the failed release, keeps the probe code and hides the private copy error

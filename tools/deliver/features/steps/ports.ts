@@ -919,6 +919,40 @@ Then('the sealed OpenAI receipt binds its {word} route', function (openAI: strin
   assert.deepEqual(authority.admissions.receipt('step', digest), receipt);
 });
 
+Then('every incomplete or mixed set of sealed OpenAI proofs stays off the workstation route', function () {
+  const root = realpathSync(temporaryDirectory(this));
+  const authority = join(root, 'authority');
+  const worktree = join(root, 'worktree');
+  const launcher = join(root, 'launcher');
+  for (const dir of [authority, worktree, launcher]) mkdirSync(dir, { mode: 0o700 });
+  const admissions = new FileAdmissions(worktree, launcher, authority);
+  const receipt = sampleReceipt('step');
+  const full = sealedPayload({ ...receipt, openAI: 'workstation' });
+  const build = full.specimens[0]!;
+  const review = full.specimens[1]!;
+  const remote = sealedPayload({ ...receipt, openAI: 'other' }).specimens[0]!;
+  const other = sealedPayload(receipt).specimens[0]!;
+  for (const specimens of [
+    [build],
+    [review],
+    [build, { ...review, role: 'prereview:correctness' }],
+    [build, { ...review, role: 'review' }],
+    [remote, review],
+    [build, { ...remote, role: review.role }],
+    [build, { ...review, model: other.model }],
+    [{ ...build, model: other.model }, review],
+  ]) {
+    const payload = { ...full, specimens };
+    const digest = sha256Hex(JSON.stringify(payload));
+    writeFileSync(
+      join(authority, `step-${digest}.json`),
+      JSON.stringify({ version: 1, approved_sha256: digest, payload }),
+      { mode: 0o600 },
+    );
+    assert.deepEqual(admissions.receipt('step', digest), { ...receipt, openAI: 'other' });
+  }
+});
+
 When('a sealed admission receipt for {string} is stored', function (step: string) {
   const receipt = sampleReceipt(step);
   this.state['portReceipt'] = receipt;

@@ -161,6 +161,11 @@ const identitySchema = z.object({
   model: z.string(),
   status: z.string(),
 });
+/** Only the final two SSE line endings matter, even when either CRLF crosses a chunk boundary. */
+export function eventTail(previous: string | undefined, chunk: string): string {
+  return ((previous ?? '') + chunk).slice(-4);
+}
+
 class TerminalObserver {
   private readonly decoder = new TextDecoder('utf-8', { fatal: true });
   private readonly parser = createParser({
@@ -172,17 +177,16 @@ class TerminalObserver {
   private terminal?: Omit<ResponseReceipt, 'request' | 'model'>;
   private responseId?: string;
   private sawEvent = false;
-  private tail = '';
+  private tail?: string;
   sawError = false;
 
   constructor(
     private readonly model: string,
-    private readonly verifyEvents = false,
+    private readonly verifyEvents: boolean,
   ) {}
   feed(chunk: Uint8Array) {
     const text = this.decoder.decode(chunk, { stream: true });
-    // Two CRLFs are the longest SSE record terminator.
-    if (this.verifyEvents) this.tail = (this.tail + text).slice(-4);
+    this.tail = eventTail(this.tail, text);
     this.parser.feed(text);
   }
   private verify(data: string, label: string | undefined) {
@@ -206,6 +210,7 @@ class TerminalObserver {
       this.sawEvent = true;
       if (this.terminal && !label && data === '[DONE]') return;
       body = this.verify(data, label);
+      if (!isTerminal(body.type)) return;
     } else {
       if (label && !isTerminal(label)) return;
       try {
@@ -213,9 +218,11 @@ class TerminalObserver {
       } catch {
         // An opaque extension has no host semantics. A labeled terminal still has to pass its schema below.
       }
+      if (!label) {
+        if (body?.type === 'error') this.sawError = true;
+        if (!isTerminal(body?.type)) return;
+      }
     }
-    if (!label && body?.type === 'error') this.sawError = true;
-    if (!isTerminal(label || body?.type)) return;
     const { type, response } = terminalSchema.parse(body);
     if (
       this.terminal ||
@@ -244,7 +251,7 @@ class TerminalObserver {
     // A stream that closes before its final event was cut, even in the middle of a character.
     if (!this.terminal) throw new CutRequest();
     this.decoder.decode();
-    if (this.verifyEvents && !/(?:\r?\n){2}$/.test(this.tail)) throw Error();
+    if (this.verifyEvents && !/(?:\r?\n){2}$/.test(this.tail!)) throw Error();
     return this.terminal;
   }
 }
@@ -266,7 +273,7 @@ export class ResponsesProxy<Model extends string = CodexModel> {
     private readonly access: AccountAccess,
     private readonly record: (event: ResponseReceipt<Model>, failure?: ResponseFailure) => void,
     private readonly upstream: ModelCall = callModel,
-    private readonly streamType: 'declared' | 'verify-events' = 'declared',
+    private readonly streamType?: 'declared' | 'verify-events',
   ) {
     for (const value of Object.values(budget))
       if (!Number.isSafeInteger(value) || value <= 0) throw Error('RESPONSES_BUDGET');
@@ -407,15 +414,14 @@ export class ResponsesProxy<Model extends string = CodexModel> {
       failure = { stage };
       if (envelope) failure.envelope = envelope;
       if (stream) failure.stream = stream;
-      if (status !== undefined && Number.isSafeInteger(status)) failure.status = status;
+      if (Number.isSafeInteger(status)) failure.status = status!;
       if (this.signal.aborted) failure.stop = this.stop.signal.aborted ? 'revoked' : 'timeout';
       this.revoke();
       if (error instanceof ModelMismatch || error instanceof CutRequest) throw error;
       throw Error(error === tokenLimit ? 'RESPONSES_BUDGET' : 'RESPONSES_STREAM');
     } finally {
       this.busy = false;
-      if (failure) this.record({ ...receipt }, failure);
-      else this.record({ ...receipt });
+      this.record({ ...receipt }, failure);
     }
   }
 }

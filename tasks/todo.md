@@ -892,8 +892,10 @@ The six Docker observations on 964fd2af1 passed. The two Builds and their review
 - [x] Keep the approved files and existing Gate unchanged. Schedule the entry for the corrective Build after verification of the regression on its starting tree.
 - [x] Check the actual patch against its immediate parent before committing, including early creation and edits to a sealed entry.
 - [x] Exercise the Docker path, unrelated plans, other providers and the recorded failure. Verify formatting, types, test scenarios and architecture.
-- [ ] Qualify the corrected launcher and deliver from the original approved revision. Record the observed verdicts.
+- [x] Qualify the corrected launcher and deliver from the original approved revision. Record the observed verdicts.
 
 ### Review
 
 The host rejected premature creation on a9507954e and the edit on 32f52e730. The unchanged rule 8 classified the second delta as a violation and the cumulative change as an addition. The focused run passed 971 scenarios and 3,969 steps. Formatting and type checking passed. The architecture check covered 892 modules and 4,884 dependencies without violations. These tests precede the new subscription qualification.
+
+The six Docker observations on `af41c3832` passed. Commit `eccfa4839` records them. The approved Plan [#469](https://github.com/cdeust/architect-os/pull/469) led to [#470](https://github.com/cdeust/architect-os/pull/470) on `5c69d7cfe`. Its [Gate](https://github.com/cdeust/architect-os/actions/runs/53205552982) passed. The launcher itself has a separate [implementation PR](https://github.com/cdeust/architect-os/pull/471) and requires its own checks.

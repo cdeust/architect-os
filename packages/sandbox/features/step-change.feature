@@ -9,6 +9,9 @@ Feature: the change of a pass, read once by the host and given to what judges it
     Scenario: a check of the checkout covers its readers, its authority and its working tree
       Then the launcher supplies the five admission features only to the relevant scenarios check
 
+    Scenario: the selected suite shares the ordinary check's time and output limits
+      Then the checkout evidence preserves elapsed time and every source of truncation
+
     Scenario Outline: a second result cannot borrow the first one's proof (<case>)
       Then the Docker admission result is "<result>" after "<case>"
 
@@ -27,6 +30,12 @@ Feature: the change of a pass, read once by the host and given to what judges it
 
     Scenario: a refusal appended to the brief cannot change the approved journal paths
       Then only the approved checkout plan files select the journal entries
+
+    Scenario: the approved file list must close and every journal entry must be admitted
+      Then the checkout host requires a closed file list and verifies every entry
+
+    Scenario: a directory called steps in the project is not the host's record directory
+      Then the checkout review counts only the reserved host directory as records
 
     Scenario: the first pass can change the tests and the verified correction can add the journal alone
       Then the checkout journal guard allows the tests before verification and the entry afterwards

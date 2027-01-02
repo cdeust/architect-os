@@ -65,6 +65,13 @@ Feature: npm run deliver, the command as a whole (the real adapters over a throw
       And every new pull request the delivery command asked for is asked as no draft
       And the delivery command asked for a pull request from "deliver/step" to "main" titled "Deliver the step step", with the body of the record
 
+    Scenario: the OpenAI delivery command reads the private Build proof of this revision
+      Given the delivery command has local OpenAI proofs for both roles and the committed record
+      And the scripted forge of the delivery command expects a local draft
+      When I run the delivery command with "step --draft"
+      Then the delivery command exited 0
+      And the delivery command has delivered a local draft after its Gate and CI
+
     Scenario: the explicit local draft still runs the Gate and exact CI, and asks the forge for a draft
       Given the scripted forge of the delivery command expects a local draft
       When I run the delivery command with "step --draft"

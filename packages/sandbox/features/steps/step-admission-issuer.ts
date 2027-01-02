@@ -1224,6 +1224,39 @@ Then('the issuer refuses with {string} and writes no receipt', function (code: s
   }
 });
 
+Then('the issuer rechecks the local host settings each time it selects a backend', function () {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'admit-local-')));
+  this.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
+  const settings = join(root, 'state', 'openai');
+  mkdirSync(settings, { recursive: true, mode: 0o700 });
+  const previous = process.env.ARCHITECT_OS_RUNTIME_ROOT;
+  try {
+    process.env.ARCHITECT_OS_RUNTIME_ROOT = root;
+    const select = productionAdmissionHost().nativeBackend!;
+    const mac = process.platform === 'darwin' && process.arch === 'arm64';
+    const linux = process.platform === 'linux' && process.arch === 'x64';
+    if (!mac && !linux) return assert.throws(select, /ADMIT_LOCAL_DOCKER_PLATFORM_UNSUPPORTED/);
+    if (!process.getuid?.()) return assert.throws(select, /ADMIT_LOCAL_DOCKER_REQUIRED/);
+    if (mac) {
+      assert.throws(select, /ADMIT_LOCAL_DOCKER_IMAGE_REQUIRED/);
+      const digest = 'a'.repeat(64);
+      const receipt = {
+        source: 'b'.repeat(40),
+        imageId: 'sha256:' + digest,
+        kitSha256: digest,
+        archiveSha256: digest,
+      };
+      writeFileSync(join(settings, 'mac-image.json'), JSON.stringify(receipt), { mode: 0o600 });
+    }
+    assert.equal(select(), 'docker');
+    writeFileSync(join(settings, 'backend.json'), '{"backend":"responses"}', { mode: 0o600 });
+    assert.throws(select, /ADMIT_LOCAL_DOCKER_REQUIRED/);
+  } finally {
+    if (previous === undefined) delete process.env.ARCHITECT_OS_RUNTIME_ROOT;
+    else process.env.ARCHITECT_OS_RUNTIME_ROOT = previous;
+  }
+});
+
 Then(
   'the production admission host reads the launcher of this package and the Step authority directory',
   function () {

@@ -34,3 +34,21 @@ Feature: The workstation keeps reviewed stages in a private Git history
     Given a private local planning session
     When the host proposes a local Intent
     Then a separate local history has a distinct revision even for the same Intent
+
+  Scenario: Only the proposed Plan can be reopened for review
+    Given a private local planning session
+    Then the host can reopen only the undecided Plan of this session
+
+  Scenario: The host checks the entire archive, including nested files
+    Given a private local planning session
+    When the host proposes a local Intent
+    Then a redirected session, a foreign owner, shared storage or a hard link prevents review
+
+  Scenario: A proposal is checked on disk before the host returns it
+    Given a private local planning session
+    Then Git stores a private local proposal without fetching and reads it back before returning
+
+  Scenario: An incomplete or inconsistent Git answer cannot establish a history
+    Given a private local planning session
+    When the host proposes and accepts each local revision in order
+    Then the local reader rejects missing entries, malformed records and inconsistent parents

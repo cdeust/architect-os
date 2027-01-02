@@ -69,6 +69,10 @@ function codexFiles(world: SandboxWorld, session: string): CodexFiles {
   const policy = JSON.parse(readFileSync(join(PKG, 'docker/isolation.json'), 'utf8'));
   policy.archiveSha512 = createHash('sha512').update('fixture').digest('base64');
   if (session === 'hardlink') linkSync(archive, join(worktree, 'alias'));
+  if (session === 'hardlink and bad digest') {
+    linkSync(archive, join(worktree, 'alias'));
+    policy.archiveSha512 = '0'.repeat(88);
+  }
   if (session === 'wrong digest') policy.archiveSha512 = '0'.repeat(88);
   if (session === 'archive symlink') symlinkSync(archive, join(root, 'alias'));
   if (session === 'archive inside') writeFileSync(join(worktree, 'archive'), 'fixture');
@@ -186,7 +190,7 @@ function codexBuilder(files: CodexFiles, request: BuildRequest, session: string)
   const terminalStatus = ['failed terminal', 'mute after its right ended'].includes(session)
     ? 'failed'
     : 'completed';
-  const mixed = session === 'mixed terminals';
+  const mixed = session.startsWith('mixed terminals');
   let now = Date.UTC(2026, 11, 25);
   const builder = new OpenAIBuilder(
     {
@@ -225,7 +229,7 @@ function codexFixture(world: SandboxWorld, session: string): void {
     assert.equal(witness.journalCount, witness.observed.length);
     assert.ok(witness.observed.every((s) => s.aborted));
     if (session === 'abort during run' || late) assert.equal(witness.observed.length, 0);
-    if (session === 'mixed terminals') assert.equal(witness.journalCount, 2);
+    if (session.startsWith('mixed terminals')) assert.equal(witness.journalCount, 2);
   };
 }
 

@@ -227,6 +227,50 @@ Then('the hosted Define returns the exact two files and cannot resume as a Plan'
   await assert.rejects(driveHostedDefine(host, config), { message: 'SPEC_RUN_JOURNAL_MISMATCH' });
   assert.equal(calls(), 4);
 });
+Then('committed Define files cannot replace the last journal action or serve as a Plan', async () => {
+  const { host, config, define, review, calls } = exchange('clear');
+  const result = await driveHostedDefine(host, config);
+  const saved = host.load()!;
+  const final = saved.history.at(-1)!;
+  assert.equal(final.action.kind, 'done');
+  const refuse = { message: 'SPEC_RUN_JOURNAL_MISMATCH' };
+  const replay = () => driveHostedDefine(host, config, true);
+  for (const artifact of ['readCommittedDefine', 'readCommittedPlan'] as const) {
+    const fresh = exchange('clear');
+    fresh.host[artifact] = () => assert.fail('new run read a retained artifact');
+    await assert.rejects(driveHostedDefine(fresh.host, fresh.config), refuse);
+  }
+  let reads = 0;
+  host.readCommittedDefine = () => {
+    reads++;
+    return { define, review };
+  };
+  for (const history of [
+    [],
+    [{ ...final, phase: 'acknowledged' as const }],
+    [{ ...final, action: { kind: 'failed' as const, step: 'define', reason: 'stopped' } }],
+    [
+      {
+        ...final,
+        action: { ...final.action, outcome: { status: 'needs_attention' as const, reasons: ['scope'] } },
+      },
+    ],
+  ]) {
+    host.save({ ...saved, history });
+    await assert.rejects(replay(), refuse);
+  }
+  assert.equal(reads, 0);
+  host.save(saved);
+  assert.deepEqual(await replay(), result);
+  assert.equal(reads, 1);
+  delete host.readCommittedDefine;
+  host.readCommittedPlan = () => assert.fail('Define read a committed Plan');
+  await assert.rejects(replay(), refuse);
+  host.save({ ...saved, history: [] });
+  await assert.rejects(replay(), refuse);
+  assert.equal(calls(), 4);
+});
+
 Then('the hosted Define refuses {string} with {string}', async (change: string, reason: string) => {
   const { host, config, files, calls } = exchange(change);
   await assert.rejects(

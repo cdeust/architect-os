@@ -70,8 +70,8 @@ Then(
         return Response.json({
           models: [
             null,
-            { slug: SOL, visibility: 'list', irrelevant: 'private-marker' },
             { slug: model, visibility: 'list' },
+            { slug: SOL, visibility: 'list', irrelevant: 'private-marker' },
             { slug: model, visibility: 'list' },
             { slug: 'hidden-model', visibility: 'hidden' },
             ...(kind === 'invalid catalogue' ? [{ slug: 'bad model name', visibility: 'list' }] : []),

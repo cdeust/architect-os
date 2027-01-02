@@ -10,6 +10,11 @@ type LocalHost = Pick<NodeJS.Process, 'platform' | 'arch' | 'getuid'>;
 export const macController = (host: Pick<LocalHost, 'platform' | 'arch'> = process) =>
   host.platform === 'darwin' && host.arch === 'arm64';
 
+export function localDockerUid(host: Pick<LocalHost, 'getuid'>) {
+  const uid = host.getuid?.() ?? 0;
+  return uid > 0 ? uid : undefined;
+}
+
 // Operator-approved copy of the receipt from the trusted main workflow. No tag or daemon URL is accepted.
 const sha = z.string().regex(/^[0-9a-f]{64}$/);
 const receipt = z.strictObject({
@@ -33,11 +38,9 @@ export function backendChoice(directory: string): 'docker' {
 }
 
 /** Entry guard shared only by the explicit local account and qualification commands. */
-export async function localOpenAICommand(
-  proc: { readonly env: NodeJS.ProcessEnv; readonly stderr: { write(text: string): unknown } },
-  run: () => Promise<number>,
-  host: LocalHost = process,
-): Promise<number> {
+export async function localOpenAICommand<
+  P extends { readonly env: NodeJS.ProcessEnv; readonly stderr: { write(text: string): unknown } },
+>(proc: P, run: (proc: P) => Promise<number>, host: LocalHost = process): Promise<number> {
   try {
     requireLocalDocker(proc.env.ARCHITECT_OS_RUNTIME_ROOT!, host);
   } catch (error) {
@@ -45,7 +48,7 @@ export async function localOpenAICommand(
     proc.stderr.write('architect-os: ' + error.message + '\n');
     return 2;
   }
-  return run();
+  return run(proc);
 }
 
 /**
@@ -56,8 +59,7 @@ export function requireLocalDocker(runtime: string, host: LocalHost = process): 
   if (!macController(host) && (host.platform !== 'linux' || host.arch !== 'x64'))
     throw new LocalDockerRefusal('ADMIT_LOCAL_DOCKER_PLATFORM_UNSUPPORTED');
   try {
-    const uid = host.getuid?.();
-    if (uid === undefined || uid <= 0) throw Error();
+    if (localDockerUid(host) === undefined) throw Error();
     const dir = privateStateDirectory(runtime, ['openai']);
     backendChoice(dir);
     const image = macImage(dir);

@@ -40,10 +40,12 @@ import {
   type DockerHost,
 } from '../../src/docker-runtime.js';
 import { removeDockerStage } from '../../src/docker-worktree.js';
+import { ownedSocket } from '../../src/docker-portable.js';
 import { runInOwnGroup } from '../../src/own-group.js';
 import { inspectReplayHost } from '../../src/openai-step.js';
 import { create as boundRun, type Context } from './bound-run.js';
 import { imageId, inspect, policy } from './docker-contract.js';
+import { simulatedRun } from './docker-portable.js';
 
 const id = 'a0'.repeat(32);
 const guestUid = 10001;
@@ -439,6 +441,68 @@ async function exercise(trial: Trial = {}, expected?: string) {
 const prepared = ['security', 'cgroup', 'image', 'install', 'create'];
 const released = ['lookup', 'remove', 'confirmed', 'release'];
 const completed = [...prepared, 'before', 'use', 'after'];
+
+Then(
+  'Docker reports the failed release, keeps the probe code and hides the private copy error',
+  async function () {
+    await simulatedRun(this, async () => {
+      const refused = async (trial: Trial, cause: string) => {
+        const { events, failure, removable } = await exercise(
+          { ...trial, releaseError: Error('DOCKER_CLEANUP_ROOT') },
+          'DOCKER_CLEANUP_ROOT',
+        );
+        assert.ok(failure instanceof Error && failure.cause instanceof Error);
+        assert.equal(failure.cause.message, cause);
+        assert.equal(removable, true);
+        return events;
+      };
+      assert.deepEqual(await refused({ probe: 'failure' }, 'DOCKER_COMMAND_FAILED'), ['security', 'release']);
+      const copy = mock.method(fs, 'copyFileSync', () => {
+        throw Error('private copy failure');
+      });
+      syncBuiltinESMExports();
+      try {
+        assert.deepEqual(await refused({}, 'DOCKER_PRIMARY_FAILURE'), [
+          'security',
+          'cgroup',
+          'image',
+          'install',
+          'release',
+        ]);
+      } finally {
+        copy.mock.restore();
+        syncBuiltinESMExports();
+      }
+    });
+  },
+);
+
+Then(
+  'Docker accepts the owned socket and rejects absent paths, ordinary files, aliases and foreign owners',
+  async function () {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'dp-')));
+    this.cleanups.push(() => rmSync(root, { force: true, recursive: true }));
+    const uid = lstatSync(root).uid;
+    const path = join(root, 's');
+    assert.equal(ownedSocket(path, uid), false);
+    writeFileSync(path, '');
+    assert.equal(ownedSocket(path, uid), false);
+    rmSync(path);
+    const server = net.createServer();
+    try {
+      await once(server.listen(path), 'listening');
+      assert.equal(ownedSocket(path, uid), true);
+      assert.equal(ownedSocket(path, uid + 1), false);
+      const alias = join(root, 'alias');
+      symlinkSync(root, alias);
+      assert.equal(ownedSocket(join(alias, 's'), uid), false);
+      symlinkSync(path, join(root, 'link'));
+      assert.equal(ownedSocket(join(root, 'link'), uid), false);
+    } finally {
+      await server[Symbol.asyncDispose]();
+    }
+  },
+);
 
 Then('Docker checks the host admission before touching a worktree or daemon', async () => {
   assert.deepEqual(productionDockerHost(), {

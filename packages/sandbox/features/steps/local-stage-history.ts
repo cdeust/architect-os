@@ -1,11 +1,23 @@
 import assert from 'node:assert/strict';
+import child, { type SpawnSyncOptions } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdtempSync, realpathSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import fs, {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { mock } from 'node:test';
 import {
   acceptLocalStage,
   localStageCommit,
+  pendingPlanCommit,
   readLocalIntent,
   recordLocalStage,
   requireLocalAcceptance,
@@ -91,7 +103,11 @@ Then('Git holds exactly the three approved revisions with the original bytes', f
 Then('the next local revision needs the approved Intent and the exact parent', function () {
   const home = session(this);
   const first = localStageCommit(home, 'intent');
+  // Reject before writing any tree or advancing the tip, even if later verification would fail.
+  const objects = () => gitInFixture(repository(home), ['cat-file', '--batch-all-objects', '--batch-check']);
+  const before = objects();
   refused(() => recordLocalStage(home, 'spec', spec, first));
+  assert.equal(objects(), before);
   refused(() => recordLocalStage(home, 'intent', intent, null));
   refused(() => localStageCommit(home, 'spec'));
   acceptLocalStage(home, 'intent', first);
@@ -184,8 +200,17 @@ Then('a Plan with altered ancestors, extra files or executable pages cannot be a
 
 Then('the local Intent refuses an extra file, wrong name, lossy text or credential', function () {
   const secretShape = 'ghp' + '_' + 'a'.repeat(20);
+  let converted = false;
+  const object = {
+    valueOf() {
+      converted = true;
+      return 'unexpected';
+    },
+  };
   const invalid: Record<string, string>[] = [
     { ...intent, extra: 'unexpected' },
+    Object.assign(Object.create(intent), { other: 'not an own intent' }),
+    { 'intent.md': object as unknown as string },
     { '../intent.md': 'other' },
     { 'intent.md': '\ud800' },
     { 'intent.md': secretShape },
@@ -194,6 +219,7 @@ Then('the local Intent refuses an extra file, wrong name, lossy text or credenti
     const home = fresh(this);
     refused(() => recordLocalStage(home, 'intent', files, null));
     refused(() => localStageCommit(home, 'intent'));
+    assert.equal(converted, false, 'a page must be a primitive string before conversion');
   }
 });
 
@@ -229,4 +255,134 @@ Then('a separate local history has a distinct revision even for the same Intent'
   assert.notEqual(first, second);
   refused(() => acceptLocalStage(home, 'intent', second));
   refused(() => requireLocalAcceptance(home, 'intent', first));
+});
+
+Then('the host can reopen only the undecided Plan of this session', function () {
+  const home = session(this);
+  const first = recordLocalStage(home, 'intent', intent, null);
+  acceptLocalStage(home, 'intent', first);
+  const second = recordLocalStage(home, 'spec', spec, first);
+  acceptLocalStage(home, 'spec', second);
+  refused(() => pendingPlanCommit(home));
+  const third = recordLocalStage(home, 'plan', plan, second);
+  assert.equal(pendingPlanCommit(home), third);
+  acceptLocalStage(home, 'plan', third);
+  refused(() => pendingPlanCommit(home));
+});
+
+Then('a redirected session, a foreign owner, shared storage or a hard link prevents review', function () {
+  const home = session(this);
+  const root = repository(home);
+  const alias = join(fresh(this), 'alias');
+  symlinkSync(dirname(home), alias);
+  refused(() => readLocalIntent(join(alias, basename(home))));
+  const nested = join(root, 'refs', 'proposed', 'intent');
+  const original = fs.statSync(nested);
+  chmodSync(nested, original.mode | 0o020);
+  refused(() => readLocalIntent(home));
+  chmodSync(nested, original.mode);
+  const link = join(home, 'duplicate');
+  fs.linkSync(nested, link);
+  refused(() => readLocalIntent(home));
+  rmSync(link);
+  const stat = fs.lstatSync;
+  const foreign = mock.method(fs, 'lstatSync', (path: fs.PathLike, options?: fs.StatOptions) => {
+    const found = stat(path, options);
+    if (path === nested && found && !options?.bigint) (found as fs.Stats).uid = original.uid + 1;
+    return found;
+  });
+  syncBuiltinESMExports();
+  try {
+    refused(() => readLocalIntent(home));
+  } finally {
+    foreign.mock.restore();
+    syncBuiltinESMExports();
+  }
+  assert.equal(readLocalIntent(home), intent['intent.md']);
+});
+
+// Keep real Git and its repository. Observe inputs or substitute the answer of just one command.
+function withGitAnswer(
+  home: string,
+  answer: (args: readonly string[], options: SpawnSyncOptions, bytes: Buffer) => Buffer,
+  run: () => void,
+) {
+  const start = child.spawnSync;
+  const spy = mock.method(child, 'spawnSync', (file: string, args: string[], options: SpawnSyncOptions) => {
+    const result = start(file, args, options);
+    if (file === 'git' && options.cwd === repository(home) && result.status === 0)
+      return { ...result, stdout: answer(args, options, result.stdout as Buffer) };
+    return result;
+  });
+  syncBuiltinESMExports();
+  try {
+    run();
+  } finally {
+    spy.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+Then('Git stores a private local proposal without fetching and reads it back before returning', function () {
+  const home = session(this);
+  const root = repository(home);
+  const operations: string[] = [];
+  const mkdir = mock.method(fs, 'mkdirSync');
+  syncBuiltinESMExports();
+  try {
+    withGitAnswer(
+      home,
+      (args, options, bytes) => {
+        assert.equal(options.env?.GIT_NO_LAZY_FETCH, '1');
+        for (const command of ['init', 'mktree', 'update-ref', 'fsck', 'cat-file'])
+          if (args.includes(command)) operations.push(command);
+        if (args.includes('mktree')) {
+          const fd = (options.stdio as number[])[0]!;
+          const end = Buffer.alloc(1);
+          assert.equal(fs.readSync(fd, end, 0, 1, fs.fstatSync(fd).size - 1), 1);
+          assert.equal(end.toString(), '\n');
+        }
+        return bytes;
+      },
+      () => {
+        recordLocalStage(home, 'intent', intent, null);
+      },
+    );
+    assert.deepEqual(mkdir.mock.calls.find((c) => c.arguments[0] === root)?.arguments[1], { mode: 0o700 });
+    assert.deepEqual(operations, ['init', 'mktree', 'update-ref', 'fsck', 'cat-file']);
+  } finally {
+    mkdir.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+Then('the local reader rejects missing entries, malformed records and inconsistent parents', function () {
+  const home = session(this);
+  const reject = (command: string, edit: (text: string) => string | Buffer, listed?: number) => {
+    let trees = 0;
+    withGitAnswer(
+      home,
+      (args, _options, bytes) => {
+        if (args.includes('ls-tree')) trees++;
+        return args.includes(command) ? Buffer.from(edit(bytes.toString())) : bytes;
+      },
+      () => refused(() => readLocalIntent(home)),
+    );
+    if (listed !== undefined) assert.equal(trees, listed);
+  };
+  reject('cat-file', () => Buffer.from([0xff]));
+  reject('ls-tree', () => '');
+  reject('ls-tree', (text) => '1' + text);
+  // Reject a bad revision before asking Git for that revision's tree.
+  reject('rev-list', (text) => text.replace(/\n\S+ /, '\n '), 1);
+  reject('rev-list', (text) => text.replace(/\n(\S+) \S+/, '\n$1 $1'), 1);
+  reject(
+    'rev-list',
+    (text) => {
+      const last = text.trim().split('\n').at(-1)!.split(' ')[0]!;
+      return text + last + ' ' + last + '\n';
+    },
+    3,
+  );
+  assert.equal(readLocalIntent(home), intent['intent.md']);
 });

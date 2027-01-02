@@ -34,6 +34,9 @@ Feature: Local delivery holds a draft without claiming hosted authority
       | no terminal           | published                                           |
       | ready requested       | DELIVER_DRAFT_REQUIRED                              |
       | CI only               | DELIVER_DRAFT_REQUIRED                              |
+      | draft and CI only     | DELIVER_DRAFT_REQUIRED                              |
+      | draft forced          | DELIVER_DRAFT_REQUIRED                              |
+      | ready forced          | DELIVER_DRAFT_REQUIRED                              |
       | nonlocal admission    | DELIVER_BUILD_PROOF_REQUIRED                        |
       | no run                | DELIVER_BUILD_PROOF_REQUIRED                        |
       | unbound runtime       | DELIVER_BUILD_PROOF_REQUIRED                        |

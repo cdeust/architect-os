@@ -4,6 +4,18 @@ Feature: Native Step host binds its selected backend, credentials and returned c
   Scenario: Installation checks work before the owner gives access to an account
     Then the offline installation check verifies the pinned archive and daemon without opening any account
 
+  Scenario: A controller rejects an image installed while the Build is starting
+    Then a change of the local image between resolution and grant lookup stops the Build
+
+  Scenario: Every proof must match the installed backend and policy, including the last review
+    Then a single foreign observation invalidates a batch of local proofs in either order
+
+  Scenario: Moving a Step to an unsupported machine cannot carry its admission
+    Then a default Build on an unsupported controller refuses before the account lock
+
+  Scenario: The ARM64 controller uses the prebuilt client for both qualification and inspection
+    Then ARM64 inspection reads the same image kit as the native specimen and fails closed without a receipt
+
   Scenario Outline: Review checks the local prerequisites without attempting sign-in
     Then native review preflight checks "<case>" on the selected backend before opening a grant
 

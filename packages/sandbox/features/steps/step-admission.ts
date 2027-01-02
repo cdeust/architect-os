@@ -10,6 +10,8 @@ import { Then } from '@cucumber/cucumber';
 import {
   digestFiles,
   freezeStepLauncher,
+  issuedSpecimenRouteSchema,
+  nativeSpecimenRouteSchema,
   parseSealedStepAdmission,
   parseStepAdmissionPayload,
   readStepAdmission,
@@ -688,6 +690,26 @@ Then('Step authority refuses a platform without a user identity', function () {
     }
   });
 });
+
+Then(
+  'only the local backend can authorize a workstation specimen and carry a local policy digest',
+  function () {
+    const docker = { provider: 'openai', model: SOL, backend: 'docker' };
+    const responses = { ...docker, backend: 'responses' };
+    assert.deepEqual(nativeSpecimenRouteSchema.parse(docker), docker);
+    assert.equal(nativeSpecimenRouteSchema.safeParse(responses).success, false);
+    assert.deepEqual(issuedSpecimenRouteSchema.parse(responses), responses);
+    assert.equal(issuedSpecimenRouteSchema.safeParse({ ...docker, backend: 'retired' }).success, false);
+    const s = subject();
+    s.step.build = { provider: 'openai', model: SOL, effort: 'high', limitSeconds: 90 };
+    const { payload } = admittedFixture({ ...s, step: { ...s.step, scouts: [], reviews: [] } });
+    const proof = payload.specimens[0]!;
+    Object.assign(proof, { native_backend: 'responses', native_client_sha256: sha('client') });
+    assert.throws(() => parseStepAdmissionPayload(payload), { name: 'ZodError' });
+    Reflect.deleteProperty(proof, 'host_policy_sha256');
+    assert.equal(parseStepAdmissionPayload(payload).specimens[0]!.native_backend, 'responses');
+  },
+);
 
 Then(
   'the host checks the subscription builder and each separate reader provider against the receipt',

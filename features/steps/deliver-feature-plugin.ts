@@ -504,17 +504,15 @@ Then('the host receives a single draft delivery for the selected step', function
   assert.deepEqual(call.args.slice(6), ['deliver', '--', 'add-widget', '--draft']);
 });
 
-Then('the OpenAI review cycle with {string} stops after {string}', function (mode: string, expected: string) {
-  const ws = createWorkspace(mode);
-  const result = runDeliverBin(
+function runOpenAICycle(ws: DeliverWorkspace, mode: string) {
+  return runDeliverBin(
     [
       'openai-delivery',
       '--launcher',
       ws.launcher,
       '--worktree',
       ws.worktree,
-      '--session',
-      'fixture',
+      ...(mode === 'absent session' ? [] : ['--session', mode === 'invalid session' ? '../run' : 'fixture']),
       '--spec-root',
       ws.specRoot,
       '--request',
@@ -529,6 +527,11 @@ Then('the OpenAI review cycle with {string} stops after {string}', function (mod
     ],
     ws.runtimeRoot,
   );
+}
+
+Then('the OpenAI review cycle with {string} stops after {string}', function (mode: string, expected: string) {
+  const ws = createWorkspace(mode);
+  const result = runOpenAICycle(ws, mode);
   const calls = readFileSync(ws.logFile, 'utf8')
     .trim()
     .split('\n')
@@ -560,6 +563,95 @@ Then('the OpenAI review cycle with {string} stops after {string}', function (mod
     assert.equal(JSON.parse(result.stdout).status, 'delivered');
   } else assert.notEqual(result.status, 0);
 });
+
+Then(
+  'the OpenAI handoff refuses {string} after {int} calls with exit {int} and {string}',
+  function (fault: string, count: number, status: number, reason: string) {
+    const ws = createWorkspace();
+    const sources = ['/private/define.json', '/private/plan.json', '/private/policy.json'];
+    const replies = [
+      {
+        status: 'approved',
+        step: 'add-widget',
+        define: sources[0],
+        reviewed_plan: sources[1],
+        policy: sources[2],
+      },
+      { status: 'materialized', folder: ws.stepFolder },
+      { status: 'issued', step: 'add-widget', path: '/private/receipt.json' },
+    ];
+    const edits: Record<string, object | null> = {
+      'null decision': null,
+      'no approval': { status: 'reviewed' },
+      'non-text step': { step: ['add-widget'] },
+      'invalid step': { step: '../widget' },
+      'relative define': { define: 'define.json' },
+      'relative plan': { reviewed_plan: 'plan.json' },
+      'relative policy': { policy: 'policy.json' },
+      'null materialization': null,
+      'unpublished inputs': { status: 'prepared' },
+      'another folder': { folder: ws.staging },
+      'null receipt': null,
+      'unissued receipt': { status: 'refused' },
+      'another step': { step: 'other' },
+      'non-text receipt': { path: null },
+      'relative receipt': { path: 'receipt.json' },
+    };
+    let calls = 0;
+    const launch = mock.method(childProcess, 'spawnSync', () => {
+      const index = calls++;
+      const edit = count === index + 1 ? edits[fault] : undefined;
+      const output = edit === null ? null : { ...replies[index], ...edit };
+      return {
+        status: index + 1 === count && fault.endsWith('failed') ? status : 0,
+        stderr: 'architect-os plan: PLAN_NOT_APPROVED\n',
+        stdout: JSON.stringify(output),
+      };
+    });
+    try {
+      syncBuiltinESMExports();
+      const result = runOpenAICycle(ws, fault);
+      assert.deepEqual(result, {
+        status,
+        stdout: '',
+        stderr: reason === '' ? '' : 'architect-os-deliver: ' + reason + '\n',
+      });
+      assert.equal(launch.mock.callCount(), count);
+      const expected = [
+        [
+          'plan:grounded',
+          '--',
+          'fixture',
+          ws.specRoot,
+          ws.requestOut,
+          join(ws.launcher, 'codebase'),
+          ws.policyOut,
+          '--review-pulls',
+        ],
+        ['plan', '--', 'materialize', ...sources, ws.stepFolder],
+        [
+          'admit',
+          '--',
+          'auto',
+          ...sources,
+          ws.stepFolder,
+          ws.worktree,
+          join(ws.launcher, 'tools/deliver/targets/architect-os.json'),
+        ],
+      ];
+      for (const [index, call] of launch.mock.calls.entries()) {
+        const args = call.arguments[1] as readonly string[];
+        const options = call.arguments[2] as SpawnSyncOptions;
+        assert.deepEqual(args.slice(6), expected[index]);
+        assert.equal(options.cwd, index === 0 ? ws.worktree : ws.launcher);
+        assert.deepEqual(options.stdio, ['ignore', 'pipe', index === 0 ? 'inherit' : 'pipe']);
+      }
+    } finally {
+      launch.mock.restore();
+      syncBuiltinESMExports();
+    }
+  },
+);
 
 When('the operator requests the OpenAI subscription with a private preset', function () {
   const ws = stored<DeliverWorkspace>(this, 'deliverWs');

@@ -441,6 +441,19 @@ Then('portable Docker confines the {string} role without host mounts', (role: Po
   if (role !== 'review') Reflect.deleteProperty(mount, 'ReadOnly');
   Object.assign(host, { Tmpfs: Object.fromEntries(Object.entries(host.Tmpfs).reverse()) });
   requirePortableInspection(cfg, observed);
+  Object.assign(host, { VolumeDriver: 'local' });
+  Object.assign(observed.Config, { Volumes: { '/workspace': {} } });
+  requirePortableInspection(cfg, observed);
+  if (role === 'review') {
+    Reflect.deleteProperty(mount, 'ReadOnly');
+    assert.throws(() => requirePortableInspection(cfg, observed), refused('mounts'));
+  }
+  for (const declared of [true, false]) {
+    const changed = portableInspect(cfg);
+    const target = declared ? changed.HostConfig : changed;
+    Object.assign(target, { Mounts: { 0: target.Mounts[0], length: 1 } });
+    assert.throws(() => requirePortableInspection(cfg, changed), refused('mounts'));
+  }
   for (const path of Object.keys(host.Tmpfs)) {
     const changed = portableInspect(cfg);
     Reflect.deleteProperty(changed.HostConfig.Tmpfs, path);
@@ -453,12 +466,19 @@ Then('portable Docker refuses substituted launch identities and non-ARM64 assets
   assert.equal(armPolicySchema.safeParse(policy).success, false);
   assert.equal(dockerPolicySchema.safeParse(cfg.policy).success, false);
   assert.equal(armPolicySchema.safeParse({ ...cfg.policy, archive: policy.archive }).success, false);
+  for (const archive of ['x' + cfg.policy.archive, cfg.policy.archive + 'x'])
+    assert.equal(armPolicySchema.safeParse({ ...cfg.policy, archive }).success, false);
   const bad: Partial<PortableLaunch>[] = [
     { name: cfg.name + '-seed' },
     { role: 'seed' },
+    { role: 'other' as PortableLaunch['role'] },
+    { volume: 'x' + cfg.volume },
+    { volume: [cfg.volume] as unknown as string },
     { volume: 'aos-docker-' + 'b'.repeat(36) + '-work' },
     { volume: cfg.volume + ',volume-opt=device=/' },
     { imageId: 'guest:latest' },
+    { imageId: 'x' + imageId },
+    { imageId: [imageId] as unknown as string },
     { imageId: cfg.policy.image },
     { imageId: imageId + '0' },
   ];

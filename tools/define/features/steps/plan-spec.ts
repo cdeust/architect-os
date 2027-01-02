@@ -11,17 +11,18 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Given, Then, When, type IWorld } from '@cucumber/cucumber';
 import { driveSpec } from '../../src/application/drive-spec.js';
 import { openPlanningJournal } from '../../src/infrastructure/planning-journal.js';
+import { localDecisions } from '../../src/infrastructure/local-decisions.js';
 import { recordedAnswers } from '../../src/infrastructure/in-memory-dispatcher.js';
 import { recordedUsage } from '../../src/infrastructure/in-memory-usage-meter.js';
 import { recordedCosts } from '../../src/infrastructure/in-memory-cost-ledger.js';
 import { journalCostLedger } from '../../src/infrastructure/journal-cost-ledger.js';
-import { hostBilling, startAuthProxy } from '@architect-os/sandbox';
+import { hostBilling, localStageCommit, requireLocalAcceptance, startAuthProxy } from '@architect-os/sandbox';
 import { unseenCharacters } from '@architect-os/contracts';
 import { createServer, request } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -524,6 +525,197 @@ const corrected = [
   '',
   'Local only. No cloud.',
 ].join('\n');
+
+function privateIntent(world: World) {
+  const { root } = pluginRoot(world);
+  const { config } = fixture();
+  const path = join(root, 'intent.md');
+  writeFileSync(path, corrected, { mode: 0o600 });
+  config.feature_description = corrected;
+  config.intent_source = { path, source_sha256: digest(corrected) };
+  return { config, journal: openPlanningJournal(join(root, 'local')) };
+}
+
+Then(
+  'the first local decision prints the escaped Intent and waits for the proposed commit',
+  async function (this: World) {
+    const { journal, config } = privateIntent(this);
+    const stdin = Object.assign(new PassThrough(), { isTTY: true });
+    try {
+      let prompt = '';
+      const decisions = localDecisions(journal, config, {
+        stdin,
+        stderr: {
+          isTTY: true,
+          write(text) {
+            prompt += text;
+            stdin.end(localStageCommit(journal.home, 'intent') + '\n');
+          },
+        },
+      });
+      const accepted = await decisions.confirm();
+      const commit = localStageCommit(journal.home, 'intent');
+      const visible = corrected.replace('\ufe0f', '\\u{fe0f}').replace('\t', '\\u{9}');
+      assert.equal(
+        prompt,
+        '\n' +
+          visible +
+          '\n\nSource SHA-256: ' +
+          digest(corrected) +
+          '\n\nintent commit: ' +
+          commit +
+          '\nEnter the full commit ID to accept this revision, or stop to decline: ',
+      );
+      assert.deepEqual(accepted, { feature_sha256: digest(corrected), source_sha256: digest(corrected) });
+      requireLocalAcceptance(journal.home, 'intent', commit);
+    } finally {
+      journal.release();
+    }
+  },
+);
+
+Then(
+  'the local review stops at the last valid decision when the Intent has {string}',
+  async function (this: World, fault: string) {
+    const { journal, config } = privateIntent(this);
+    const terminal = { stderr: { isTTY: true, write: () => assert.fail('unexpected prompt') } };
+    const edit = () => writeFileSync(config.intent_source!.path, 'changed');
+    const changed = { message: 'SPEC_INTENT_CHANGED' };
+    try {
+      if (fault === 'missing input')
+        await assert.rejects(localDecisions(journal, config, terminal).confirm(), {
+          message: 'SPEC_INTENT_TERMINAL_REQUIRED',
+        });
+      else {
+        const fresh = localDecisions(journal, config, terminal, async (stage) => {
+          assert.equal(stage, 'intent');
+          if (fault === 'edits during review') edit();
+        });
+        if (fault === 'edits during review') await assert.rejects(fresh.confirm(), changed);
+        else {
+          await fresh.confirm();
+          edit();
+          await assert.rejects(fresh.specification('Spec', '{}', '{}'), changed);
+          assert.equal(existsSync(join(journal.home, 'spec.md')), false);
+          return;
+        }
+      }
+      const commit = localStageCommit(journal.home, 'intent');
+      assert.throws(() => requireLocalAcceptance(journal.home, 'intent', commit), {
+        message: 'LOCAL_STAGE_INVALID',
+      });
+    } finally {
+      journal.release();
+    }
+  },
+);
+
+Then(
+  'a changed Spec stops before any further pull request or local acceptance',
+  async function (this: World) {
+    const { journal, config } = privateIntent(this);
+    const page = 'Proposed specification';
+    const terminal = { stderr: { write: () => assert.fail('unexpected terminal') } };
+    const path = join(journal.home, 'spec.md');
+    const saved = ['{}', '{"reviewed":true}'] as const;
+    try {
+      const firstReviews: string[] = [];
+      const fresh = localDecisions(journal, config, terminal, async (stage) => {
+        firstReviews.push(stage);
+        if (stage === 'spec') {
+          assert.equal(readFileSync(path, 'utf8'), page);
+          throw Error('review interrupted');
+        }
+      });
+      const accepted = await fresh.confirm();
+      journal.writeArtifact('define.json', saved[0]);
+      journal.writeArtifact('define-review.json', saved[1]);
+      await assert.rejects(fresh.specification(page, ...saved), { message: 'review interrupted' });
+      assert.deepEqual(firstReviews, ['intent', 'spec']);
+      const spec = localStageCommit(journal.home, 'spec');
+      const requireSpec = () => requireLocalAcceptance(journal.home, 'spec', spec);
+      for (const [when, expected] of [
+        ['before', []],
+        ['intent', ['intent']],
+        ['spec', ['intent', 'spec']],
+        ['unchanged', ['intent', 'spec']],
+      ] as const) {
+        const pulls: string[] = [];
+        const resume = localDecisions(
+          journal,
+          config,
+          terminal,
+          async (stage, shown, commit) => {
+            pulls.push(stage);
+            assert.equal(shown, stage === 'intent' ? corrected : page);
+            assert.equal(commit, localStageCommit(journal.home, stage));
+            if (when === stage) writeFileSync(path, 'changed');
+          },
+          true,
+        );
+        assert.deepEqual(await resume.confirm(), accepted);
+        writeFileSync(path, when === 'before' ? 'changed' : page);
+        const proposal = resume.specification(page, ...saved);
+        if (when === 'unchanged') {
+          assert.deepEqual((await proposal).verify(), accepted);
+          requireSpec();
+        } else {
+          await assert.rejects(proposal, { message: 'SPEC_APPROVAL_CHANGED' });
+          assert.throws(requireSpec, { message: 'LOCAL_STAGE_INVALID' });
+        }
+        assert.deepEqual(pulls, expected);
+      }
+    } finally {
+      journal.release();
+    }
+  },
+);
+
+Then(
+  'a missing local revision refuses planning before observation or model access',
+  async function (this: World) {
+    const ctx = this.state['runtime fixture'] as { env: Record<string, string> };
+    const plugin = pluginRoot(this);
+    targetRequest(plugin);
+    const request = JSON.parse(readFileSync(plugin.requestFile, 'utf8'));
+    const path = join(plugin.root, 'intent.md');
+    writeFileSync(path, corrected, { mode: 0o600 });
+    request.prd_context = 'feature';
+    request.intent_source = { path, source_sha256: digest(corrected) };
+    request.feature_description = corrected;
+    request.drafter.route.provider = request.reviewer.route.provider = 'anthropic';
+    writeFileSync(plugin.requestFile, JSON.stringify(request));
+    chmodSync(plugin.requestFile, 0o600);
+    const command = privateCommand(plugin);
+    const dispatcher = recordedAnswers([], 'subscription');
+    const build = { model: 'fixture-author', effort: 'medium', limitSeconds: 600 };
+    const prior = process.env;
+    try {
+      process.env = { ...prior, ...ctx.env };
+      const code = await runPlanSpec(
+        command.proc,
+        () => dispatcher,
+        recordedUsage(),
+        loadPricing(),
+        () => recordedCosts(),
+        () => ({
+          policy: {
+            step: { build, reviews: [{ ...build, model: 'fixture-reviewer', name: 'acceptance' }] },
+            scout_questions: {},
+          },
+          check: () => localStageCommit(plugin.root, 'plan'),
+          observe: async () => assert.fail('an absent local revision reached observation'),
+        }),
+      );
+      assert.equal(code, 2, command.error());
+      assert.equal(costOff(command.error()), 'architect-os plan:spec: SPEC_LOCAL_STAGE_INVALID\n');
+      assert.deepEqual(command.out, []);
+      assert.deepEqual(dispatcher.requests, []);
+    } finally {
+      process.env = prior;
+    }
+  },
+);
 
 async function intentRun(world: World, variant: string) {
   const ctx = world.state['runtime fixture'] as { root: string; env: Record<string, string> };

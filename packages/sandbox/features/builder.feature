@@ -47,6 +47,7 @@ Feature: The Step builder
       | invalid UTF8 | OPENAI_FRAME_INVALID |
       | null frame | OPENAI_RESULT_INVALID |
       | hardlink | DOCKER_WORKTREE_ENTRY |
+      | hardlink and bad digest | DOCKER_WORKTREE_ENTRY |
       | wrong digest | OPENAI_ARCHIVE_DIGEST |
       | archive inside | OPENAI_HOST_ASSET_IN_WORKTREE |
       | archive symlink | OPENAI_ARCHIVE_REQUIRED |
@@ -55,4 +56,5 @@ Feature: The Step builder
       | boundary report | accepted |
       | over budget | stopped |
       | mixed terminals | stopped |
+      | mixed terminals before stop | refused |
       | broken pipe | OPENAI_PIPE_WRITE |

@@ -34,6 +34,19 @@ function publish(requestPath: string, policyPath: string, request: unknown, poli
   }
 }
 
+type FeatureStep = Parameters<typeof preflightStepPolicy>[0];
+
+/** Every local OpenAI role needs a usable Docker host before the launcher checks its evidence. */
+export function preflightFeature(
+  step: FeatureStep,
+  runtime: string,
+  verify: (step: FeatureStep) => void = preflightStepPolicy,
+  docker: (root: string) => void = requireLocalDocker,
+) {
+  if ([step.build, ...step.reviews].some((role) => role.provider === 'openai')) docker(runtime);
+  verify(step);
+}
+
 /**
  * Host-side preparation for the installed delivery client. No model session and no admission receipt. The feature is
  * either a description (`input.feature_description`) or an intent file (`intent`, absolute), never both: the host reads
@@ -43,11 +56,7 @@ function publish(requestPath: string, policyPath: string, request: unknown, poli
  */
 export function runFeatureRequest(
   proc: RequestProcess,
-  check = (step: Parameters<typeof preflightStepPolicy>[0]) => {
-    if ([step.build, ...step.reviews].some((role) => role.provider === 'openai'))
-      requireLocalDocker(proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
-    preflightStepPolicy(step);
-  },
+  check: (step: FeatureStep, runtime: string) => void = preflightFeature,
   readForm: () => IntentForm = loadIntentForm,
   launcherTarget?: Parameters<typeof readPlanningTarget>[2],
 ): number {
@@ -199,7 +208,7 @@ export function runFeatureRequest(
     return fail('FEATURE_REQUEST_INVALID');
   }
   try {
-    check(step);
+    check(step, proc.env.ARCHITECT_OS_RUNTIME_ROOT!);
   } catch (error) {
     if (error instanceof Error && /^ADMIT_[A-Z_]+$/.test(error.message)) return fail(error.message);
     return fail('FEATURE_ROUTE_UNVERIFIED');

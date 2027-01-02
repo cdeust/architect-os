@@ -44,10 +44,13 @@ Feature: Docker confines the native OpenAI client
       | seed   | mounts  | HostConfig.VolumesFrom                     | ["foreign"]                                    |
       | seed   | mounts  | HostConfig.VolumeDriver                    | "other"                                        |
       | build  | mounts  | HostConfig.Mounts.0.VolumeOptions          | {"DriverConfig":{"Options":{"device":"/"}}}    |
+      | build  | mounts  | HostConfig.Mounts.0.BindOptions            | {"Propagation":"shared"}                       |
+      | seed   | mounts  | HostConfig.Mounts.0.TmpfsOptions           | {"SizeBytes":1024}                             |
       | seed   | mounts  | HostConfig.Mounts.0.Source                 | "other"                                        |
       | build  | mounts  | HostConfig.Mounts.0.Target                 | "/other"                                       |
       | build  | mounts  | HostConfig.Mounts.0.Type                   | "bind"                                         |
       | review | mounts  | HostConfig.Mounts.0.ReadOnly               | false                                          |
+      | seed   | mounts  | HostConfig.Mounts.0.ReadOnly               | true                                           |
       | review | mounts  | Mounts.0.RW                                | true                                           |
       | build  | mounts  | Mounts.0.Type                              | "bind"                                         |
       | seed   | mounts  | Mounts.0.Driver                            | "foreign"                                      |
@@ -57,6 +60,7 @@ Feature: Docker confines the native OpenAI client
       | seed   | mounts  | Mounts.1                                   | {"Type":"bind","Source":"/"}                   |
       | build  | mounts  | HostConfig.Mounts.1                        | {"Type":"bind","Source":"/"}                   |
       | review | mounts  | Config.Volumes                             | {"/extra":{}}                                  |
+      | build  | mounts  | HostConfig.Tmpfs                           | null                                           |
       | build  | mounts  | HostConfig.Tmpfs./workspace/steps          | "rw"                                           |
       | review | mounts  | HostConfig.Tmpfs./workspace                | "rw"                                           |
       | build  | limits  | HostConfig.MemorySwap                      | 0                                              |

@@ -20,7 +20,7 @@ import { After, Then, When } from '@cucumber/cucumber';
 import { codexModels, specPlanningConfig } from '@architect-os/contracts';
 import type { parseStepPolicy } from '@architect-os/sandbox';
 import { runPlanCommand } from '../../src/draft.js';
-import { runFeatureRequest } from '../../src/feature-request.js';
+import { preflightFeature, runFeatureRequest } from '../../src/feature-request.js';
 import { scenarioLauncher } from '../../../../packages/sandbox/features/launcher-fixture.js';
 import { loadModelPreset } from '../../src/infrastructure/model-preset.js';
 import { loadIntentForm } from '../../src/infrastructure/forms.js';
@@ -312,7 +312,7 @@ function intakeWith(this: object, variant: string) {
     if (variant === 'openai intent no reviewer') delete descriptor.input['reviewer'];
     descriptor['provider'] = variant === 'openai intent with Claude descriptor' ? 'anthropic' : 'openai';
     if (variant.endsWith('implicit preset')) delete descriptor['provider'];
-    if (variant === 'openai intent absent implicit preset') delete descriptor.intent;
+    if (variant.startsWith('openai intent absent ')) delete descriptor.intent;
     if (variant !== 'openai intent with Claude preset') {
       const original = loadModelPreset();
       const planning = (model: string) => ({ provider: 'openai', model });
@@ -334,7 +334,11 @@ function intakeWith(this: object, variant: string) {
           execution: {
             build: variant === 'openai intent with mixed build' ? original.execution.build : build,
             build_fast: build,
-            review: variant === 'openai intent with mixed review' ? original.execution.review : review,
+            review:
+              variant === 'openai intent with mixed review' ||
+              variant === 'openai intent absent mixed implicit preset'
+                ? original.execution.review
+                : review,
           },
         }),
       );
@@ -450,17 +454,19 @@ function intakeWith(this: object, variant: string) {
         stdout: { write: (s: string) => (state.stdout += s) },
         stderr: { write: (s: string) => (state.stderr += s) },
       },
-      (step) => {
-        state.observed = step;
-        if (variant === 'fast') {
-          assert.equal(step.build.model, 'claude-haiku-5-5');
-          throw Error('ADMIT_SPECIMENS_NOT_HELD');
-        }
-        if (variant === 'route read error') throw Error('unreadable');
-        if (variant === 'prefixed route error') throw Error('internal text ADMIT_SPECIMENS_NOT_HELD');
-        if (variant === 'suffixed route error') throw Error('ADMIT_SPECIMENS_NOT_HELD internal text');
-        if (variant === 'route value error') throw 'unreadable';
-      },
+      variant === 'openai intent without runtime'
+        ? undefined
+        : (step) => {
+            state.observed = step;
+            if (variant === 'fast') {
+              assert.equal(step.build.model, 'claude-haiku-5-5');
+              throw Error('ADMIT_SPECIMENS_NOT_HELD');
+            }
+            if (variant === 'route read error') throw Error('unreadable');
+            if (variant === 'prefixed route error') throw Error('internal text ADMIT_SPECIMENS_NOT_HELD');
+            if (variant === 'suffixed route error') throw Error('ADMIT_SPECIMENS_NOT_HELD internal text');
+            if (variant === 'route value error') throw 'unreadable';
+          },
       variant === 'intent with an unreadable form'
         ? () => loadIntentForm(join(root, 'absent.json'))
         : undefined,
@@ -468,6 +474,36 @@ function intakeWith(this: object, variant: string) {
     );
   }
 }
+
+Then('the local route checks the host before evidence for every OpenAI role and no other', function () {
+  const { observed: step, root } = intake.get(this)!;
+  assert.ok(step);
+  const review = step.reviews[0]!;
+  const author = { ...step.build, provider: 'openai' as const, model: ASTRA, effort: 'medium' as const };
+  const reviewer = { ...review, provider: 'openai' as const, model: SOL, effort: 'medium' as const };
+  for (const [build, reviews, expected] of [
+    [step.build, [review], ['evidence']],
+    [author, [review], ['host', 'evidence']],
+    [step.build, [review, { ...reviewer, name: 'independent' }], ['host', 'evidence']],
+    [author, [reviewer], ['host', 'evidence']],
+  ] as const) {
+    const requested = { ...step, build, reviews: [...reviews] };
+    const calls: string[] = [];
+    preflightFeature(
+      requested,
+      root,
+      (given) => {
+        assert.equal(given, requested);
+        calls.push('evidence');
+      },
+      (runtime) => {
+        assert.equal(runtime, root);
+        calls.push('host');
+      },
+    );
+    assert.deepEqual(calls, expected);
+  }
+});
 
 /**
  * Counts what the host does with the descriptors it opens on the intent: the open flags, the bytes any read returns

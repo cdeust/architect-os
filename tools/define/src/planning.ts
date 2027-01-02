@@ -169,9 +169,14 @@ function completedDefine(host: SpecHost, home: string, state: SpecHostJournal): 
   };
 }
 
+/** Even a proposal with the same files needs its own decision. */
+export function requirePendingRevision(home: string, commit: string): void {
+  if (pendingPlanCommit(home) !== commit) throw Error('LOCAL_STAGE_INVALID');
+}
+
 /** Recheck the proposed revision on both sides of the remote reviews. The sealed page may
  * predate a clarification displayed by the Plan command, but its original bytes must survive. */
-function retainedPlan(journal: ReturnType<typeof openPlanningJournal>) {
+export function retainedPlan(journal: ReturnType<typeof openPlanningJournal>) {
   const { home } = journal;
   const commit = pendingPlanCommit(home);
   const spec = localStageCommit(home, 'spec');
@@ -185,11 +190,17 @@ function retainedPlan(journal: ReturnType<typeof openPlanningJournal>) {
     for (const [file, text] of Object.entries(files))
       if (!journal.readArtifact(file).equals(Buffer.from(text))) throw Error('SPEC_ARTIFACT_CONFLICT');
     verifyLocalStage(home, 'plan', files, spec, commit);
-    if (pendingPlanCommit(home) !== commit) throw Error('LOCAL_STAGE_INVALID');
+    requirePendingRevision(home, commit);
   };
   verify();
   return {
-    verify,
+    async review(approveSpec: () => Promise<{ verify(): unknown } | undefined>) {
+      verify();
+      const approved = await approveSpec();
+      if (!approved) throw Error('SPEC_REVIEW_PULL_REFUSED');
+      approved.verify();
+      verify();
+    },
     host(next: SpecHost) {
       const state = next.load();
       const proposal = files['reviewed-plan.json'];
@@ -248,7 +259,9 @@ export async function runGroundedPlanning(
       }
       const producer = existing ? completedDefine(host, journal.home, existing) : host;
       const retained = grounding.resumeReviewed ? retainedPlan(journal) : undefined;
-      const decisions = pages && localDecisions(journal, config, terminal, grounding.reviewPull, !!existing);
+      const resumeDefine = Boolean(existing);
+      const decisions =
+        pages && localDecisions(journal, config, terminal, grounding.reviewPull, resumeDefine);
       const result = await driveHostedDefine(
         {
           ...producer,
@@ -263,7 +276,7 @@ export async function runGroundedPlanning(
           },
         },
         config,
-        !!existing,
+        resumeDefine,
       );
       if (result.status !== 'define_reviewed') return result;
       const state = existing ?? journal.load()!;
@@ -322,13 +335,8 @@ export async function runGroundedPlanning(
       const files = { 'reviewed-plan.json': plan.reviewed_plan, 'grounded-policy.json': grounded };
       for (const [name, text] of Object.entries(files))
         (retained ? producer : journal).writeArtifact(name, text);
-      if (retained) {
-        retained.verify();
-        const approved = await approveSpec();
-        if (!approved) throw Error('SPEC_REVIEW_PULL_REFUSED');
-        approved.verify();
-        retained.verify();
-      } else if (decision) {
+      if (retained) await retained.review(approveSpec);
+      else if (decision) {
         const page = pages!.planPage(result.define, plan.reviewed_plan, grounded);
         journal.writeArtifact('plan.md', page);
         const commit = recordLocalStage(journal.home, 'plan', { ...files, 'plan.md': page }, decision.spec);

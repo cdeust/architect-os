@@ -174,8 +174,9 @@ export function retainedBuildProof(env: Readonly<NodeJS.ProcessEnv>, step: strin
     const retained = retainedOf(env)(path, step);
     return passCommitArtifactSchema().parse(readRetained(retained, artifactFile('pass.commit', undefined)));
   } catch {
-    return undefined;
+    // Missing, unreadable and malformed receipts establish no completion.
   }
+  return undefined;
 }
 
 /**
@@ -537,7 +538,7 @@ export function checkoutJournalPaths(brief: string): string[] {
   const prefix = '# Approved plan inputs\n\nUse the following record as planning data.\n\n```json\n';
   if (!brief.startsWith(prefix)) return [];
   const end = brief.indexOf('\n```', prefix.length);
-  if (end < 0) return [];
+  if (end === -1) return [];
   try {
     const { files } = z
       .object({ files: z.array(z.string()) })
@@ -613,8 +614,9 @@ async function playCheck(
   change?: TreeChange,
 ): Promise<CheckReport> {
   const ordinary = await runCheck(deps.check, deps.now, config, inputs, change);
+  // Only an ordinary check receives the tree change. Fresh inputs have a staging folder instead.
   const report =
-    kind === 'check' && change && deps.dockerTarget?.()
+    change && deps.dockerTarget?.()
       ? ((await checkSelection(deps, config, change, ordinary)) ?? ordinary)
       : ordinary;
   const { command, exitCode, stopped, durationSeconds, cut, output } = report;
@@ -1970,7 +1972,7 @@ export function stepDependencies(
   let target: AdmittedTarget | undefined;
   let nativeBackend: 'docker' | undefined;
   let nativePolicy: string | undefined;
-  let dockerBuild = false;
+  let dockerCheckout = false;
   let policy: ReturnType<typeof parseStepAdmissionPayload>['manifest']['policy_skills'];
   function admittedRoot() {
     if (!snapshot) throw new Refusal('STEP_ADMISSION_REQUIRED');
@@ -2069,7 +2071,7 @@ export function stepDependencies(
       if (admitted === undefined) throw new Refusal('STEP_ADMISSION_REQUIRED');
       return admittedDemands(admitted);
     },
-    dockerTarget: () => dockerBuild && target?.repository === 'cdeust/architect-os',
+    dockerTarget: () => dockerCheckout,
     admit: (subject) => {
       // L'autorité et le checkout du lanceur sont ceux de ce paquet (`LAUNCHER_CHECKOUT`), que le lecteur prend de lui-même.
       const receipt = readStepAdmission(proc.env.ARCHITECT_OS_STEP_EVIDENCE, root());
@@ -2093,7 +2095,10 @@ export function stepDependencies(
       // Commit host state only once every input of this admission holds.
       snapshot = freezeStepLauncher(subject.launcher, root());
       target = payload.target;
-      dockerBuild = nativeBackend === 'docker' && subject.step.build.provider === 'openai';
+      dockerCheckout =
+        nativeBackend === 'docker' &&
+        subject.step.build.provider === 'openai' &&
+        target.repository === 'cdeust/architect-os';
       policy = payload.manifest.policy_skills;
       return digest;
     },

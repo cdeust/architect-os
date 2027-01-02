@@ -187,7 +187,7 @@ export function verifyLocalStage(
 }
 
 export function localStageCommit(home: string, stage: LocalStage): string {
-  return archive(home, false, (git) => revision(git, stage).commit);
+  return archive(home, false, (git) => revision(git, stage)).commit;
 }
 
 /** Reopen review only for a proposed Plan with both parents accepted and no Plan decision. */

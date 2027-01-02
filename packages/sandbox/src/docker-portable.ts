@@ -17,7 +17,7 @@ import {
 } from './docker-contract.js';
 import { sendDockerTree } from './docker-worktree.js';
 import { frames } from './frames.js';
-import { macController, type MacImage } from './local-docker.js';
+import { localDockerUid, macController, type MacImage } from './local-docker.js';
 import { operatorEnd } from './operator-end.js';
 import { publishPrivate } from './private-publication.js';
 import { removalProgram, requireAdmittedRun } from './runtime-context.js';
@@ -56,8 +56,8 @@ const daemonInfo = z.object({
   PidsLimit: z.literal(true),
 });
 function client(host: DockerHost, image: MacImage) {
-  const uid = host.getuid?.();
-  if (!macController(host) || !uid || uid <= 0) throw Error('DOCKER_PLATFORM_UNSUPPORTED');
+  const uid = localDockerUid(host);
+  if (!macController(host) || uid === undefined) throw Error('DOCKER_PLATFORM_UNSUPPORTED');
   const docker = [
     '/opt/homebrew/bin/docker',
     '/usr/local/bin/docker',
@@ -211,7 +211,6 @@ export async function withPortableContainer<T>(
     async function run<R>(
       phase: PortableLaunch['role'],
       callback: (container: DockerContainer) => Promise<R>,
-      base?: string,
     ) {
       const session = phase === 'seed' ? name + '-seed' : name;
       const launch = {
@@ -231,9 +230,9 @@ export async function withPortableContainer<T>(
           !Array.isArray(raw) ||
           raw.length !== 1 ||
           raw[0]?.Id !== id ||
-          raw[0]?.Mounts?.[0]?.Source !== info.Mountpoint ||
-          JSON.stringify(raw[0]?.Config?.Env) !== JSON.stringify(connection.imageEnv) ||
-          raw[0]?.State?.Status !== (ended ? 'exited' : 'created') ||
+          raw[0].Mounts?.[0]?.Source !== info.Mountpoint ||
+          JSON.stringify(raw[0].Config?.Env) !== JSON.stringify(connection.imageEnv) ||
+          raw[0].State?.Status !== (ended ? 'exited' : 'created') ||
           (ended && raw[0].State.ExitCode !== 0)
         )
           throw Error('DOCKER_INSPECTION_REFUSED');
@@ -244,7 +243,6 @@ export async function withPortableContainer<T>(
         name: session,
         signal,
         uid: 10001,
-        ...(base && { baseSha256: base }),
         stop: () => operator.stop.abort(),
         pipes: () =>
           host.spawn(docker, ['start', '--attach', '--interactive', id], {
@@ -263,7 +261,7 @@ export async function withPortableContainer<T>(
       return result;
     }
     const base = await run('seed', (c) => seed(c, work));
-    const result = await run(role, use, base);
+    const result = await run(role, (container) => use({ ...container, baseSha256: base }));
     return { name, result, base };
   } catch (e) {
     if (signal.aborted) throw interrupted(name);

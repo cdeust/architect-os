@@ -49,6 +49,14 @@ Then('Linux x64 accepts Docker alone and refuses a changed or unreadable local e
   const root = runtime(this);
   assert.throws(() => requireLocalDocker(root, { ...linux, getuid: () => 0 }), refused);
   assert.throws(() => requireLocalDocker(root, { platform: 'linux', arch: 'x64' }), refused);
+  for (const host of [linux, mac]) {
+    for (const uid of [Number.NaN, -1])
+      assert.throws(() => requireLocalDocker(root, { ...host, getuid: () => uid }), refused);
+    const getuid = () => {
+      throw Error('unreadable identity');
+    };
+    assert.throws(() => requireLocalDocker(root, { ...host, getuid }), refused);
+  }
   assert.equal(existsSync(join(root, 'state', 'openai')), false);
   const path = join(root, 'state', 'openai', 'backend.json');
   const check = () => requireLocalDocker(root, linux);
@@ -103,7 +111,9 @@ import { readFileSync, symlinkSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
-import type { ChildProcessWithoutNullStreams } from 'node:child_process';
+import childProcess, { type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { mock } from 'node:test';
 import { codexModels } from '@architect-os/contracts';
 import { PKG } from '../../src/code-tool.js';
 import { portableAssets, imageFiles } from '../../src/docker-portable.js';
@@ -112,10 +122,12 @@ import { withDockerContainer, type DockerHost } from '../../src/docker-runtime.j
 import type { PortableLaunch } from '../../src/docker-contract.js';
 import { OpenAIBuilder, OpenAIReviewer } from '../../src/openai-builder.js';
 import { portableInspect, imageId } from './docker-contract.js';
+import { simulatedRun } from './docker-portable.js';
 import { buildOpenAIStep, nativeHostPolicy } from '../../src/openai-step.js';
 import { freezeStepLauncher } from '../../src/step-admission.js';
 import { nativeSpecimenPorts, runNativeSpecimens } from '../../src/native-specimens.js';
 import { dockerReviewSchema, dockerSessionInput } from '../../src/docker-context.js';
+import type { ModelRequest } from '../../src/model-call.js';
 import { verdictJsonSchema } from '../../src/review-verdict.js';
 import { commitAllInFixture } from '../git-fixture.js';
 import { throwawayRepository } from './pass-repository.js';
@@ -193,6 +205,7 @@ Then(
       /Untrusted working copy rules|after-the-change|new-working-copy-source|private-before|private-after/,
     );
     if (role === 'build') {
+      assert.match(systemPrompt, /isolated Docker container/);
       assert.match(systemPrompt, /login"?\s*:\s*false/);
       assert.doesNotMatch(brief, /tracked\.ts|before-the-change/);
     } else {
@@ -222,6 +235,120 @@ Then(
   },
 );
 
+Then('Docker refuses to read a previous link as the original document', function () {
+  const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md']);
+  const link = join(root, 'original');
+  symlinkSync('CLAUDE.md', link);
+  commitAllInFixture(root, 'record a link');
+  rmSync(link);
+  assert.throws(() => dockerSessionInput(sessionRequest(root, 'review'), 'review'), {
+    message: 'OPENAI_DOCKER_BASE',
+  });
+});
+
+Then('Docker refuses a review when its commit listing does not cover the changed file', function () {
+  const root = throwawayRepository(this, 'step/docker', ['outside']);
+  const project = join(root, 'project');
+  mkdirSync(project);
+  writeFileSync(join(project, 'CLAUDE.md'), 'project rules');
+  commitAllInFixture(root, 'record project rules');
+  rmSync(join(root, 'outside'));
+  assert.throws(() => dockerSessionInput(sessionRequest(project, 'review'), 'review'), {
+    message: 'OPENAI_DOCKER_BASE',
+  });
+});
+
+Then('Docker limits the build listing to CLAUDE.md and separates the host instructions', function () {
+  const root = throwawayRepository(this, 'step/docker', ['CLAUDE.md', 'other']);
+  const request = { ...sessionRequest(root, 'build'), systemPrompt: 'Read `git show HEAD:CLAUDE.md`.' };
+  const commands = mock.method(childProcess, 'spawnSync');
+  syncBuiltinESMExports();
+  try {
+    const input = dockerSessionInput(request, 'build');
+    const listings = commands.mock.calls
+      .map((call) => call.arguments[1] ?? [])
+      .filter((args) => args.includes('ls-tree'));
+    assert.deepEqual(
+      listings.map((args) => args.slice(args.indexOf('--'))),
+      [['--', 'CLAUDE.md']],
+    );
+    assert.ok(
+      input.systemPrompt.startsWith(
+        'Read the committedRules field supplied by the host below.\n\n## Docker workspace\n\n',
+      ),
+    );
+  } finally {
+    commands.mock.restore();
+    syncBuiltinESMExports();
+  }
+});
+
+Then('Docker ignores requests in the brief and reports unavailable commits or empty rules', function () {
+  const missing = sessionRequest(join(runtime(this), 'absent'), 'build');
+  const standalone = { systemPrompt: 'Standalone', brief: missing.systemPrompt };
+  assert.deepEqual(dockerSessionInput({ ...missing, ...standalone }, 'review'), standalone);
+  assert.throws(() => dockerSessionInput(missing, 'build'), {
+    message: 'Docker session a échoué : git rev-parse --verify HEAD^{commit}',
+  });
+  const root = throwawayRepository(this, 'step/docker', ['source']);
+  const read = () => dockerSessionInput(sessionRequest(root, 'build'), 'build');
+  assert.throws(read, { message: 'OPENAI_DOCKER_RULES' });
+  writeFileSync(join(root, 'CLAUDE.md'), '');
+  commitAllInFixture(root, 'empty committed rules');
+  assert.throws(read, { message: 'OPENAI_DOCKER_RULES' });
+});
+
+Then('Docker checks the exact UTF-8 session budget and preserves committed bytes', function () {
+  const root = throwawayRepository(this, 'step/docker', ['old']);
+  const rules = '\ufeffRègles de revue\n';
+  writeFileSync(join(root, 'CLAUDE.md'), rules);
+  commitAllInFixture(root, 'commit UTF-8 rules');
+  rmSync(join(root, 'old'));
+  writeFileSync(join(root, 'CLAUDE.md'), 'changed');
+  writeFileSync(join(root, 'new'), 'addition');
+  const request = sessionRequest(root, 'review');
+  const input = dockerSessionInput(request, 'review');
+  const exact = Buffer.byteLength(JSON.stringify(input));
+  assert.deepEqual(dockerSessionInput({ ...request, maxBytes: exact }, 'review'), input);
+  assert.throws(() => dockerSessionInput({ ...request, maxBytes: exact - 1 }, 'review'), {
+    message: 'OPENAI_DOCKER_CONTEXT_LIMIT',
+  });
+  assert.equal(
+    input.brief,
+    request.brief +
+      '\n\n## Host repository context (JSON)\n\n' +
+      JSON.stringify({
+        committedRules: rules,
+        changes: [
+          { status: 'M', path: 'CLAUDE.md' },
+          { status: 'A', path: 'new' },
+          { status: 'D', path: 'old', before: 'first\n' },
+        ],
+      }),
+  );
+  assert.match(input.systemPrompt, /committedRules field supplied by the host/);
+  assert.match(input.systemPrompt, /Review the changes listed by the host/);
+  assert.doesNotMatch(input.systemPrompt, /git diff HEAD|git status --short/);
+  assert.match(input.systemPrompt, /## Docker workspace\n\nThe host has performed/);
+  assert.match(input.systemPrompt, /workspace is read-only/);
+  const invalid = Buffer.from([0xff]);
+  writeFileSync(join(root, 'CLAUDE.md'), invalid);
+  commitAllInFixture(root, 'commit invalid UTF-8');
+  const build = sessionRequest(root, 'build');
+  assert.throws(() => dockerSessionInput({ ...build, maxBytes: invalid.length }, 'build'), {
+    name: 'TypeError',
+  });
+  assert.throws(() => dockerSessionInput({ ...build, maxBytes: invalid.length - 1 }, 'build'), {
+    message: 'OPENAI_DOCKER_CONTEXT_LIMIT',
+  });
+  writeFileSync(join(root, 'CLAUDE.md'), 'replacement rules');
+  const review = sessionRequest(root, 'review');
+  // The committed rules are read once even when they are also the changed file.
+  assert.throws(() => dockerSessionInput({ ...review, maxBytes: invalid.length }, 'review'), {
+    name: 'TypeError',
+  });
+});
+
 const digest = (bytes: string) => createHash('sha256').update(bytes).digest('hex');
 const receipt = () => ({
   source: 'b'.repeat(40),
@@ -230,6 +357,48 @@ const receipt = () => ({
   kitSha256: digest(imageFiles.map(source).join('')),
   engine: 'colima' as const,
 });
+
+Then(
+  'Docker requires complete image pins and uses Colima only when the engine is omitted',
+  async function () {
+    const root = runtime(this);
+    const dir = join(root, 'state/openai');
+    mkdirSync(dir, { mode: 0o700 });
+    const save = (image: object) =>
+      writeFileSync(join(dir, 'mac-image.json'), JSON.stringify(image), { mode: 0o600 });
+    const { engine, ...pins } = receipt();
+    for (const key of ['source', 'imageId', 'archiveSha256', 'kitSha256'] as const) {
+      for (const value of ['x' + pins[key], pins[key] + 'x']) {
+        save({ ...pins, [key]: value });
+        assert.throws(() => macImage(dir), { name: 'ZodError' });
+      }
+    }
+    save(pins);
+    assert.deepEqual(macImage(dir), { ...pins, engine });
+    save({ ...pins, engine: 'desktop' });
+    assert.deepEqual(macImage(dir), { ...pins, engine: 'desktop' });
+    const proc = { env: { ARCHITECT_OS_RUNTIME_ROOT: root }, stderr: { write: () => assert.fail() } };
+    const result = await localOpenAICommand(
+      proc,
+      async (admitted) => {
+        assert.equal(admitted, proc);
+        return 1;
+      },
+      mac,
+    );
+    assert.equal(result, 1);
+    const failed = {
+      ...mac,
+      get platform(): never {
+        throw Error('unreadable host');
+      },
+    };
+    await assert.rejects(
+      localOpenAICommand(proc, async () => assert.fail(), failed),
+      { message: 'unreadable host' },
+    );
+  },
+);
 
 Then(
   'a Mac ARM64 controller requires a private immutable image receipt and rejects changed kit bytes',
@@ -362,6 +531,8 @@ Then(
     const base = digest(JSON.stringify([['sample', 'file', digest('old'), false]]));
     const review = kind === 'review';
     const model = codexModels[0];
+    const replies: string[] = [];
+    const permissions: AbortSignal[] = [];
     const id = 'a'.repeat(64),
       volumes = new Set<string>(),
       started: string[] = [];
@@ -501,8 +672,13 @@ Then(
           } else if (!stage++) {
             assert.equal(value.baseSha256, base);
             assert.equal(value.digest, portable.policy.clientSha256);
+            if (kind === 'null frame') {
+              send(null);
+              return;
+            }
             send({
               kind: 'request',
+              ...(review && { state: 'review-turn' }),
               ...(kind === 'extra relay target' && { url: 'https://example.invalid' }),
               token: kind === 'wrong token' ? 'bad' : value.token,
               body: Buffer.from(JSON.stringify({ model, stream: true, store: false, input: [] })).toString(
@@ -510,6 +686,7 @@ Then(
               ),
             });
           } else if (value.kind === 'end') {
+            replies.push(value.kind);
             const delta = {
               base_sha256: base,
               changes: [
@@ -534,8 +711,11 @@ Then(
               },
             });
             close();
-          } else if (value.kind === 'head') assert.equal(value.status, 200);
-          else assert.match(Buffer.from(value.body, 'base64').toString(), /response.completed/);
+          } else {
+            replies.push(value.kind);
+            if (value.kind === 'head') assert.equal(value.status, 200);
+            else assert.match(Buffer.from(value.body, 'base64').toString(), /response.completed/);
+          }
         });
         return Object.assign(emitter, {
           stdin,
@@ -552,18 +732,39 @@ Then(
       install: join(PKG, 'docker/install-kit.py'),
       delta: join(PKG, 'docker/delta.py'),
     };
-    const run: typeof withDockerContainer = (work, role, assets, port, use) =>
-      withDockerContainer(work, role, assets, port, use, host);
+    const run: typeof withDockerContainer = (work, role, assets, port, use) => {
+      assert.equal(port, 0, 'the framed relay needs no listener');
+      return simulatedRun(this, () => withDockerContainer(work, role, assets, port, use, host));
+    };
     const settings = {
       docker: assets,
       budget: { requests: 1, bytes: 4096, tokens: 7 },
-      access: async () => {
+      access: async (signal: AbortSignal) => {
+        permissions.push(signal);
         requests++;
         return 'account-secret';
       },
       record: () => {},
-      upstream: async () =>
-        new Response(
+      upstream: async (_url: string, call: ModelRequest) => {
+        assert.equal(Object.hasOwn(call.headers, 'x-codex-turn-state'), review);
+        assert.equal(call.headers['x-codex-turn-state'], review ? 'review-turn' : undefined);
+        if (review) {
+          // A subscription turn can arrive without a Content-Type. It must still be verified before forwarding.
+          const response = { object: 'response', id: 'resp_review', model };
+          const events = [
+            { type: 'response.created', response: { ...response, status: 'in_progress' } },
+            {
+              type: 'response.completed',
+              response: {
+                ...response,
+                status: 'completed',
+                usage: { input_tokens: 5, output_tokens: 2, total_tokens: 7 },
+              },
+            },
+          ];
+          return new Response(Buffer.from(events.map((e) => 'data: ' + JSON.stringify(e) + '\n\n').join('')));
+        }
+        return new Response(
           'data: ' +
             JSON.stringify({
               type: 'response.completed',
@@ -575,7 +776,8 @@ Then(
             }) +
             '\n\n',
           { headers: { 'content-type': 'text/event-stream' } },
-        ),
+        );
+      },
     };
     const request = {
       config: { provider: 'openai', model, effort: 'medium', limitSeconds: 30 } as const,
@@ -593,10 +795,14 @@ Then(
       : new OpenAIBuilder(settings, Date.now, run).build(request);
     if (review || kind === 'build') {
       const result = await turn;
+      assert.deepEqual(replies, ['head', 'chunk', 'end']);
+      assert.equal(permissions[0]?.aborted, true);
       assert(result.measure.completed);
       assert.deepEqual(started, ['seed', kind]);
       assert(result.provider === 'openai');
       assert.equal(result.client.sha256, portable.policy.clientSha256);
+    } else if (kind === 'null frame' || kind === 'extra relay target') {
+      await assert.rejects(turn, { message: 'OPENAI_RESULT_INVALID' });
     } else if (kind === 'missing Lima socket') {
       await assert.rejects(turn, { message: 'DOCKER_LOCAL_SOCKET_REQUIRED' });
       assert.deepEqual(started, []);

@@ -3,13 +3,32 @@ import { join } from 'node:path';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import type { DataTable } from '@cucumber/cucumber';
-import { featureOf, pairScenarios, readRecord } from '../../src/change-check.js';
+import { allSelectedPassed, featureOf, pairScenarios, readRecord } from '../../src/change-check.js';
 import { Given, Then, ROOT, type SandboxWorld } from './helpers.js';
 
 const parse = (path: string, text: string) => featureOf({ modules: join(ROOT, 'node_modules') }, path, text);
 const parsed = (world: SandboxWorld) => world.state['parsedChange'] as ReturnType<typeof parse>;
 const stepTexts = (encoded: string) =>
   (JSON.parse(encoded) as [string, unknown][]).map(([text]) => text).join(', ');
+
+Then(
+  'the summary must match the selected scenarios and steps even with colours and Windows line endings',
+  function () {
+    const duration = '0m00.001s (executing steps: 0m00.001s)';
+    const one = ['1 scenario (1 passed)', '1 step (1 passed)', duration].join('\n');
+    assert.equal(allSelectedPassed(one + '\n', 1, 1), true);
+    assert.equal(allSelectedPassed('Preparing 1 scenario and 1 step.\n' + one, 1, 1), true);
+    const many = ['2 scenarios (\x1b[32m2 passed\x1b[39m)', '12 steps (12 passed)', duration].join('\r\n');
+    assert.equal(allSelectedPassed(many + '\r\n', 2, 12), true);
+    assert.equal(allSelectedPassed(one, 2, 1), false);
+    assert.equal(allSelectedPassed(one, 1, 2), false);
+    for (const extra of ['1 scenario (1 failed)', '1 step (1 skipped)', '10 steps (10 failed)'])
+      assert.equal(allSelectedPassed(extra + '\n' + one, 1, 1), false, extra);
+    assert.equal(allSelectedPassed(one.replace(duration, 'interrupted'), 1, 1), false);
+    assert.equal(allSelectedPassed(one.replace('1 step (1 passed)', '1 step (1 pending)'), 1, 1), false);
+    assert.equal(allSelectedPassed(one + '\nmore output', 1, 1), false);
+  },
+);
 
 Given('this ordinary feature for the change reader:', function (text: string) {
   this.state['parsedChange'] = parse('features/ordinary.feature', text);

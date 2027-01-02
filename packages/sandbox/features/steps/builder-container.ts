@@ -154,7 +154,7 @@ function answersWithoutRelay(kind: string, wire: Wire, guest: ReturnType<typeof 
 async function relay(kind: string, request: Request, hello: Hello, wire: Wire, port: number): Promise<void> {
   const body = JSON.stringify({ model: request.config.model, stream: true, store: false, input: [] });
   const url = 'http://127.0.0.1:' + port + '/v1/responses';
-  for (let i = 0; i < (kind === 'mixed terminals' ? 2 : 1); i++) {
+  for (let i = 0; i < (kind.startsWith('mixed terminals') ? 2 : 1); i++) {
     const res = await fetch(url, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + (kind === 'bad token' ? 'wrong' : hello.token) },
@@ -266,7 +266,10 @@ export function fixtureContainer(
       name: FIXTURE,
       uid: 10001,
       signal: controller.signal,
-      stop: () => controller.abort(),
+      stop: () => {
+        // A guest can finish before the stop request takes effect. Its own success cannot replace the receipts.
+        if (kind !== 'mixed terminals before stop') controller.abort();
+      },
       pipes: () => {
         if (controller.signal.aborted) throw Error('DOCKER_COMMAND_FAILED');
         const wire = openWire(kind);

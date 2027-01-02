@@ -3,6 +3,7 @@ import { codexModels, LONGEST_TIMER_SECONDS } from '@architect-os/contracts';
 import { Then } from '@cucumber/cucumber';
 import { CutRequest } from '../../src/model-call.js';
 import {
+  eventTail,
   ResponsesProxy,
   type RelayRequest,
   type ResponseFailure,
@@ -53,6 +54,9 @@ function fixture(kind = 'completed', other = 'other') {
     );
     sent++;
     if (kind === 'network failure') throw Error(account);
+    if (kind === 'bodyless refusal') return new Response(null, { status: 403 });
+    if (kind === 'invalid HTTP status')
+      return Object.defineProperty(new Response(null), 'status', { value: NaN });
     if (kind === 'cut before the answer') throw new CutRequest(7);
     requests.push(init!.body as Uint8Array);
     if (kind === 'rate limit') return new Response(account, { status: 429 });
@@ -142,6 +146,39 @@ function fixture(kind = 'completed', other = 'other') {
     sent: () => sent,
   };
 }
+Then('the stream verifier keeps at most four trailing characters across every split', () => {
+  const record = 'data: example\r\n\r\n';
+  for (let split = 0; split <= record.length; split++) {
+    const first = eventTail(undefined, record.slice(0, split));
+    assert.equal(first, record.slice(0, split).slice(-4));
+    assert.equal(eventTail(first, record.slice(split)), '\r\n\r\n');
+  }
+});
+
+Then('the response log identifies a transport timeout without an HTTP status', async () => {
+  const timer = new AbortController();
+  const timeout = mock.method(AbortSignal, 'timeout', () => timer.signal);
+  const failures: ResponseFailure[] = [];
+  try {
+    const f = fixture();
+    f.proxy.revoke();
+    const proxy = new ResponsesProxy(
+      model,
+      { requests: 1, seconds: 1, bytes: f.request.body.length },
+      async () => 'fixture',
+      (_, failure) => failures.push(failure!),
+      async () => {
+        timer.abort();
+        throw new CutRequest();
+      },
+    );
+    await assert.rejects(proxy.relay({ ...f.request, token: proxy.token }, f.downstream), CutRequest);
+    assert.deepEqual(failures, [{ stage: 'transport', stop: 'timeout' }]);
+  } finally {
+    timeout.mock.restore();
+  }
+});
+
 Then('the host relays two native Responses requests byte for byte', async function () {
   const f = fixture();
   const r1 = await f.proxy.relay(f.request, f.downstream);
@@ -356,6 +393,7 @@ Then('the proxy observes the {string} fixture as {string}', async function (kind
     'interrupted body': '',
     'orphan terminal bytes': ok.trimEnd(),
     'end in a character': Buffer.from([0x64, 0xc3]),
+    'unknown SSE field': 'vendor: future\n\n' + ok,
     'unknown extension':
       'event: vendor.future\ndata: opaque signature\n\ndata: [DONE]\n\ndata: null\n\n' + ok,
   };
@@ -641,7 +679,21 @@ function subscriptionWire(kind: string) {
   const end = (overrides = {}, status = 'completed') =>
     event('response.' + status, { response: { ...response, usage, status, ...overrides } });
   const full = start() + delta + end();
+  const marker = 'data: [DONE]\n\n';
   const cases: Record<string, string | Buffer> = {
+    'final marker': full + marker,
+    'early marker': start() + marker + end(),
+    'named marker': full + 'event: response.completed\n' + marker,
+    'invalid marker': full + 'data: [OTHER]\n\n',
+    'late delta': full + delta,
+    'duplicate start': start() + full,
+    'incomplete delimiter': full + 'data: [DONE]\n',
+    'unfinished suffix': full + 'x',
+    'wrong delta label':
+      start() + event('response.output_text.delta', { delta: 'a' }, 'response.other') + end(),
+    'missing creation':
+      event('response.in_progress', { response: { ...response, status: 'in_progress' } }) + end(),
+    'empty creation': start() + event('response.created', {}) + end(),
     'empty stream': '',
     'JSON body': JSON.stringify({ detail: 'private-marker' }),
     'HTML body': '<html>private-marker</html>',
@@ -678,7 +730,10 @@ Then(
     const stream = new ReadableStream<Uint8Array>(
       {
         pull(controller) {
-          if (offset < bytes.length) return controller.enqueue(Uint8Array.of(bytes[offset++]!));
+          if (offset < bytes.length) {
+            if (kind === 'empty chunks') controller.enqueue(new Uint8Array());
+            return controller.enqueue(Uint8Array.of(bytes[offset++]!));
+          }
           if (kind === 'cut after terminal') return controller.error(new CutRequest());
           eof = true;
           controller.close();
@@ -716,6 +771,7 @@ Then(
         async start(status, selected) {
           premature ||= !eof;
           await f.downstream.start(status, selected);
+          if (expected === 'revoked') proxy.revoke();
         },
         async write(chunk) {
           premature ||= !eof;
@@ -741,6 +797,14 @@ Then(
         },
       ]);
       assert.deepEqual(Buffer.concat(f.observed), bytes);
+      if (kind === 'empty chunks') assert.equal(f.observed.length, bytes.length);
+    } else if (expected === 'revoked') {
+      await assert.rejects(attempt, { message: 'RESPONSES_STREAM' });
+      assert.equal(f.starts.length, 1);
+      assert.deepEqual(f.observed, []);
+      assert.deepEqual(f.failures, [
+        { stage: 'client', stop: 'revoked', status: 200, envelope: 'missing-type', stream: 'terminal' },
+      ]);
     } else {
       await assert.rejects(attempt, (error: Error) => {
         assert.doesNotMatch(error.message, /private-marker/);
@@ -751,9 +815,12 @@ Then(
       assert.equal(f.log.length, 1);
       assert.doesNotMatch(JSON.stringify([f.log, f.failures]), /private-marker/);
       if (kind === 'empty stream') assert.equal(f.failures[0]?.stream, 'empty');
+      if (kind === 'JSON body') assert.equal(f.failures[0]?.stream, 'opening');
       if (kind === 'missing start') assert.equal(f.failures[0]?.stream, 'first-event');
       if (kind === 'missing terminal') assert.equal(f.failures[0]?.stream, 'events');
       if (kind === 'cut after terminal') assert.equal(f.failures[0]?.stream, 'terminal');
+      if (kind === 'unfinished suffix') assert.equal(f.failures[0]?.stage, 'terminal');
+      if (kind === 'missing terminal') assert.equal(f.failures[0]?.envelope, 'missing-type');
       if (kind === 'explicit empty type') assert.equal(f.failures[0]?.stage, 'envelope');
       assert.ok(proxy.signal.aborted);
     }

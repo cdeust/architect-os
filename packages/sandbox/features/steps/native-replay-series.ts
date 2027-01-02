@@ -77,11 +77,11 @@ async function session(host: Host, request: BuildRequest): Promise<BuildOutcome>
   };
 }
 
-async function replayCase(host: Host) {
+async function replayCase(host: Host, installed = false) {
   const { root, snapshot } = host.base;
   const { pin, source } = sourcesOf(host.engine);
   mkdirSync(join(root, 'cache', 'openai'), { recursive: true });
-  writeFileSync(join(root, 'cache', 'openai', pin.archive), ARCHIVE);
+  if (!installed) writeFileSync(join(root, 'cache', 'openai', pin.archive), ARCHIVE);
   const [stdout, stderr] = [new PassThrough(), new PassThrough()];
   const proc: SpecimenProcess = {
     ...process,
@@ -96,6 +96,7 @@ async function replayCase(host: Host) {
   const real = nativeSpecimenPorts();
   const code = await runNativeSpecimens(proc, {
     ...real,
+    prebuilt: installed || real.prebuilt === true,
     committed: () => source,
     launcher: (file, read) => read(file),
     replayHostContext: (engine, _launcher, runtime) => real.replayHostContext(engine, snapshot, runtime),
@@ -165,6 +166,15 @@ Given('the runtime root now ends with {}', function (end: string) {
 });
 When('the same case is replayed', async function () {
   await replayCase(stored<Host>(this, 'replayHost'));
+});
+When('the case is replayed with the prebuilt client and an empty cache', async function () {
+  await replayCase(stored<Host>(this, 'replayHost'), true);
+});
+Then('one observation is recorded using the installed client', function () {
+  const host = stored<Host>(this, 'replayHost');
+  assert.equal(host.ended!.code, 0, host.ended!.said);
+  assert.deepEqual([host.sessions, reservations(host).length, host.records.size], [1, 1, 1]);
+  assert.deepEqual(readdirSync(join(host.base.root, 'cache', 'openai')), []);
 });
 When('the operator approves another pair of replay series', async function () {
   await approve(stored<Host>(this, 'replayHost'));

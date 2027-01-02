@@ -92,6 +92,7 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/docker/delta.py                               | refuses invalid guest deltas and oversized worktrees |
         | packages/sandbox/docker/isolation.json                         | immutable image reference for the rootless backend |
         | packages/sandbox/features/builder.feature                      | names the refusal for an unsolicited container delta on the VM path |
+        | packages/sandbox/features/checkout-pass.feature                | names the Build panel in the journal and corrective pass examples |
         | packages/sandbox/features/codex-client.feature                 | names the two engines whose pinned client must serve the admitted models |
         | packages/sandbox/docker/portable.py                            | transfers the private volume and relays Requests over stdio |
         | packages/sandbox/features/docker-contract.feature              | exercises the confined Linux backend and its refusal cases |
@@ -102,23 +103,28 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/features/native-replay-series.feature         | names the engine of each series of observations, and the other one it must not count |
         | packages/sandbox/features/native-specimen-evidence.feature     | names the backend in prompt qualification examples |
         | packages/sandbox/features/pass-commit.feature                  | names the change collector used on the private copy |
+        | packages/sandbox/features/step-change.feature                  | specifies which host results a corrective Build can cite |
         | packages/sandbox/features/step-record.feature                  | exercises recording a container builder with its frozen launch assets |
         | packages/sandbox/features/step-tool.feature                    | checks that the Step tool keeps the chosen backend for every session |
         | packages/sandbox/features/steps/admission-fixture.ts           | binds example admissions to the local backend |
         | packages/sandbox/features/steps/builder-container.ts           | supplies container protocol fixtures |
         | packages/sandbox/features/steps/builder.ts                     | checks container receipts and bounded event streams |
+        | packages/sandbox/features/steps/checkout-pass.ts               | plays corrective passes with a scripted Build |
         | packages/sandbox/features/steps/docker-app-server.ts           | runs the guest program of packages/sandbox/docker/ with a client that a script plays |
         | packages/sandbox/features/steps/docker-contract.ts             | tests the closed launch arguments, process lifecycle and worktree changes |
+        | packages/sandbox/features/steps/docker-portable.ts             | exercises the ARM64 controller with a simulated engine |
         | packages/sandbox/features/steps/docker-runtime.ts              | supplies the local daemon and process fixtures for the rootless backend |
         | packages/sandbox/features/steps/docker-worktree.ts             | tests snapshot boundaries and rejected guest deltas |
         | packages/sandbox/features/steps/local-docker.ts                | checks the host guard without opening a daemon |
         | packages/sandbox/features/steps/native-backends.ts             | exercises the host with a simulated container and real local relay |
+        | packages/sandbox/features/steps/native-controller.ts           | checks a simulated ARM64 controller without a daemon or account |
         | packages/sandbox/features/steps/native-replay-series.ts        | plays a series of observations on each engine with a host that starts nothing |
         | packages/sandbox/features/steps/native-specimen-evidence.ts    | tests backend, client and prompt bindings of native replays |
         | packages/sandbox/features/steps/openai-account.ts              | tests refusal of a selected backend different from the one admitted |
         | packages/sandbox/features/steps/openai-builder.ts              | checks refused links and builder configuration |
         | packages/sandbox/features/steps/step-admission-issuer.ts       | checks the backend selected in the private runtime before issuance |
         | packages/sandbox/features/steps/step-admission.ts              | verifies the backend field in specimen evidence |
+        | packages/sandbox/features/steps/step-change.ts                 | compares the review instructions for each environment |
         | packages/sandbox/features/steps/step-record.ts                 | checks container client evidence and the frozen host assets |
         | packages/sandbox/features/steps/step-tool.ts                   | tests preservation of the launch assets and backend in a Step |
         | packages/sandbox/src/builder.ts                                | names the backend in the native build result type |
@@ -139,12 +145,14 @@ Feature: no file the rule reads holds docker or colima outside a closed list (do
         | packages/sandbox/src/pass-commit.ts                            | names the change collector independent of the Git checks |
         | packages/sandbox/src/step-admission-issuer.ts                  | requires the local execution policy before admission |
         | packages/sandbox/src/step-admission.ts                         | validates the explicit native backend in receipts |
+        | packages/sandbox/src/step-change.ts                            | tells the reviewer when the guest has no installed dependencies |
         | packages/sandbox/src/step-record.ts                            | checks native backend and client evidence in the recorded session |
         | packages/sandbox/src/step-tool.ts                              | freezes the native guest assets and checks the backend against the proof |
         | rattle/surface.json                                            | lists the exact sources included in the decision proof |
         | rattle/weakened/docker-network.patch                           | negative witness for the proof that a guest has no network |
         | scripts/plan-grounded.mjs                                      | checks the OpenAI platform before account preflight |
         | tools/plan/features/admit.feature                              | exercises the explicit backend argument at native specimen admission |
+        | tools/plan/features/feature-request.feature                    | checks the exact refusal when a local runtime is missing |
         | tools/plan/features/steps/admit.ts                             | checks the native specimen usage and selected backend |
         | tools/plan/src/feature-request.ts                              | checks the local platform for the OpenAI route |
         | tools/plan/src/main.ts                                         | lists the single supported local backend in the admission usage |

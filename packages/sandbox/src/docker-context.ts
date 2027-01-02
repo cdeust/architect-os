@@ -20,7 +20,6 @@ export function dockerReviewSchema(schema: string) {
   ]);
   const { $schema: _, ...strict } = z.toJSONSchema(
     ReviewVerdictSchema.extend({ findings: z.array(finding) }),
-    { target: 'draft-07' },
   );
   return JSON.stringify(strict);
 }
@@ -56,27 +55,22 @@ export function dockerSessionInput(
   const entries = new Map(tree.entries.map((entry) => [entry.path, entry]));
   const rules = entries.get(rulesPath);
   if (!rules?.regular || !rules.size) throw Error('OPENAI_DOCKER_RULES');
-  const requested: CommittedEntry[] = [rules];
   const changes = review ? readChange(worktree, head).files.filter((file) => visible(file.path)) : [];
-  for (const file of changes) {
-    if (file.status === 'A' || file.path === rulesPath) continue;
+  const originals = changes.filter((file) => file.status !== 'A' && file.path !== rulesPath);
+  const requested: CommittedEntry[] = [rules];
+  for (const file of originals) {
     const previous = entries.get(file.path);
     if (!previous?.regular) throw Error('OPENAI_DOCKER_BASE');
     requested.push(previous);
   }
   if (requested.reduce((size, entry) => size + entry.size, 0) > maxBytes)
     throw Error('OPENAI_DOCKER_CONTEXT_LIMIT');
-  const blobs = tree.bytes(requested);
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-  const before = new Map(requested.map((entry, i) => [entry.path, decoder.decode(blobs[i]!)]));
+  const [committedRules, ...documents] = tree.bytes(requested).map((blob) => decoder.decode(blob));
+  const before = new Map(originals.map((file, i) => [file, documents[i]]));
   const context = {
-    committedRules: before.get(rulesPath),
-    ...(review && {
-      changes: changes.map((file) => ({
-        ...file,
-        ...(file.status !== 'A' && file.path !== rulesPath && { before: before.get(file.path) }),
-      })),
-    }),
+    committedRules,
+    ...(review && { changes: changes.map((file) => ({ ...file, before: before.get(file) })) }),
   };
   const adapted = systemPrompt
     .replace(readRules, 'the committedRules field supplied by the host below')

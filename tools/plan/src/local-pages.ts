@@ -98,7 +98,6 @@ export function localPlan(
     'reviewed-plan.json': proposal,
     'grounded-policy.json': policy,
   };
-  if (!accepted) throw Error('LOCAL_STAGE_INVALID');
   const check = () => {
     if (originalPage) {
       const form = loadPlanForm();

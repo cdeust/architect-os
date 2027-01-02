@@ -133,6 +133,8 @@ interface StepChange {
 }
 interface Step {
   fixtureBuilder?: Builder;
+  fixtureDocker?: StepDependencies['dockerTarget'];
+  fixtureChange?: StepDependencies['change'];
   fixtureReviewer?: StepDependencies['reviewNative'];
   fixtureReviewReady?: StepDependencies['reviewNativeReady'];
   refusedAdmission?: string;
@@ -774,9 +776,14 @@ const start = (s: Step, args: string): Promise<void> => {
       // The first is the one the scenario gives; the one after the publication is the tree the folder made.
       return s.fingerprints === 1 ? s.fingerprint : s.repository.snapshot();
     },
+    ...(s.fixtureDocker && { dockerTarget: s.fixtureDocker }),
     // What a build changed, as the repository of the scenario would commit it.
     change: (start) => {
-      const change = { start, tree: s.repository.snapshot().tree, files: s.change.files };
+      const change = s.fixtureChange?.(start) ?? {
+        start,
+        tree: s.repository.snapshot().tree,
+        files: s.change.files,
+      };
       s.change.reads.push({ change, sessions: s.calls.length });
       return change;
     },
@@ -1743,6 +1750,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
       limits(2);
       const nativeHost = stepDependencies(proc);
       try {
+        assert.equal(nativeHost.dockerTarget!(), false);
         const refuses = () => assert.throws(() => nativeHost.admit(nativeSubject), stale);
         // An obsolete host setting stops admission before opening the private chain of decisions.
         const chain = engine + '-qualifications';
@@ -1799,6 +1807,41 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         );
         assert.throws(() => nativeHost.targetSkills(), { message: 'STEP_ADMISSION_REQUIRED' });
         assert.doesNotThrow(() => assert.equal(nativeHost.admit(nativeSubject), native.approved_sha256));
+        assert.equal(nativeHost.dockerTarget!(), true);
+        const otherHost = stepDependencies(proc);
+        const repository = native.payload.target.repository;
+        try {
+          native.payload.target.repository = 'other/architect-os';
+          write();
+          assert.equal(otherHost.admit(nativeSubject), native.approved_sha256);
+          assert.equal(otherHost.dockerTarget!(), false);
+        } finally {
+          native.payload.target.repository = repository;
+          write();
+          otherHost.dispose!();
+        }
+        // A Docker reviewer does not switch a Claude Build to checkout verification.
+        const reviewerOnly = stepDependencies(proc);
+        try {
+          const mixed = parseStepFile({ build: step.build, reviews: nativeStep.reviews });
+          const mixedSubject = {
+            ...subject,
+            step: mixed,
+            inputs: { ...subject.inputs, 'step.json': JSON.stringify(mixed) },
+            launcher: launcherFiles(deps.readLauncher, mixed),
+          };
+          const proof = admittedFixture(mixedSubject);
+          prove(proof.payload.specimens[1], engine, digest);
+          proof.approved_sha256 = createHash('sha256')
+            .update(JSON.stringify(parseStepAdmissionPayload(proof.payload)))
+            .digest('hex');
+          writeFileSync(receipt, JSON.stringify(proof), { mode: 0o600 });
+          assert.equal(reviewerOnly.admit(mixedSubject), proof.approved_sha256);
+          assert.equal(reviewerOnly.dockerTarget!(), false);
+        } finally {
+          write();
+          reviewerOnly.dispose!();
+        }
         limits(3);
         assert.equal(await nativeHost.reviewNativeReady!(input.config), false);
         await assert.rejects(nativeHost.builder.build({ ...input, config: nativeStep.build }), drift);
@@ -1854,6 +1897,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
         Object.assign(proof, { native_client_sha256: direct.client.sha256 });
       write();
       assert.equal(api.admit(nativeSubject), native.approved_sha256);
+      assert.equal(api.dockerTarget!(), false);
       assert.equal(await api.reviewNativeReady!(input.config), true);
       assert.throws(() => api.builder.build({ ...input, worktree: home }), wrongBackend);
       assert.throws(() => api.reviewNative!({ ...review, worktree: home }), wrongBackend);
@@ -1883,6 +1927,7 @@ Then('an isolated Step host binds its fixture receipt and releases the snapshot'
     writeFileSync(receipt, JSON.stringify(witness), { mode: 0o600 });
     const original = new Set(readdirSync(tmpdir()));
     assert.equal(deps.admit(subject), witness.approved_sha256);
+    assert.equal(deps.dockerTarget!(), false);
     let frozen: string | undefined;
     try {
       await assert.rejects(request, (error: NodeJS.ErrnoException) => {
@@ -2171,6 +2216,7 @@ Then('the Step admits native review fixture {string}', async function (kind: str
     return;
   }
   const record = stepRecordSchema().parse(JSON.parse(s.published.get('native-review')!['record.json']!));
+  if (responses) assert.equal(existsSync(join(s.outputs.retained, 'pass.commit.json')), false);
   if (kind === 'native reviewer only') {
     assert.equal(record.sessions[0]!.provider, 'anthropic');
     assert.ok(Object.hasOwn(record.launcher, 'docker/app-server.py'));
@@ -2366,6 +2412,23 @@ const subscriptionBuild = (): Builder => ({
       receipts: [{ model: ASTRA, request: 1, terminal: 'completed', inputTokens: 4, outputTokens: 3 }],
     };
   },
+});
+
+/** Reuse the in-memory pass and the scripted subscription builder for a corrective checkout. */
+export function checkoutPass(world: SandboxWorld, name: string) {
+  newStepFolder(world, name);
+  const state = step(world);
+  return { state, run: () => start(state, '<folder>'), builder: subscriptionBuild() };
+}
+
+Given('the checkout uses a scripted Docker Build', function () {
+  const s = step(this);
+  const path = join(s.folder, 'step.json');
+  const config = JSON.parse(readFileSync(path, 'utf8'));
+  config.build = { provider: 'openai', model: ASTRA, effort: 'high', limitSeconds: 90 };
+  writeFileSync(path, JSON.stringify(config));
+  s.fixtureDocker = () => true;
+  s.fixtureBuilder = subscriptionBuild();
 });
 
 Given(

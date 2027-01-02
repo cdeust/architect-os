@@ -3,6 +3,9 @@ Feature: A merged intent starts one reviewed Define independently of Plan
   Scenario: Only the reviewed Define and its independent review reach the publisher
     Then the hosted Define returns the exact two files and cannot resume as a Plan
 
+  Scenario: A local handoff requires a pending and passed Define
+    Then committed Define files cannot replace the last journal action or serve as a Plan
+
   Scenario: The host and Spec agree on the exact bounds of the Codebase observations
     Then only complete repository-relative Define observations are accepted, however many
 

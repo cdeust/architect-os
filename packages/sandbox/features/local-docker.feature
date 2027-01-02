@@ -29,6 +29,7 @@ Feature: A local OpenAI delivery is confined to the Docker host
       | injected environment  |
       | failed after exit     |
       | reserved case alias   |
+      | null frame            |
 
   Scenario: The production issuer rechecks the local host after a planning decision
     Given an approved Step folder for a clean linked worktree with measured specimens
@@ -50,3 +51,66 @@ Feature: A local OpenAI delivery is confined to the Docker host
       | missing   |
       | symlink   |
       | oversized |
+
+  Scenario: A deleted link has no ordinary pre-change document
+    Then Docker refuses to read a previous link as the original document
+
+  Scenario: Only the trusted prompt can request the committed rules
+    Then Docker ignores requests in the brief and reports unavailable commits or empty rules
+
+  Scenario: The host accounts for the complete encoded prompt and context
+    Then Docker checks the exact UTF-8 session budget and preserves committed bytes
+
+  Scenario: The image receipt specifies the complete digests and the local engine
+    Then Docker requires complete image pins and uses Colima only when the engine is omitted
+
+  Scenario: Only the canonical Unix socket of the account may control the daemon
+    Then Docker accepts the owned socket and rejects absent paths, ordinary files, aliases and foreign owners
+
+  Scenario: The host and the guest must agree on their architecture before launch
+    Then Docker rejects a Mac with rootless assets and Linux with a portable image before probing either daemon
+
+  Scenario: The Mac controller validates every local client and engine before launch
+    Then the portable Docker probe uses only the chosen local socket, the admitted configuration and the requested signal
+    And the portable Docker probe refuses unsupported hosts, missing commands and inconsistent daemon or image facts
+
+  Scenario Outline: Verify volume creation, seeding, guest launch and cleanup on a simulated Mac
+    Then the simulated portable Docker launch handles "<fault>" with "<result>" and checks what remains
+    Examples:
+      | fault                     | result                            |
+      | missing volume            | DOCKER_VOLUME_REQUIRED            |
+      | wrong volume name         | DOCKER_VOLUME_REQUIRED            |
+      | nonlocal volume           | ZodError                          |
+      | unexpected volume scope   | ZodError                          |
+      | relative mountpoint       | ZodError                          |
+      | uncreated guest           | DOCKER_COMMAND_FAILED             |
+      | prefixed id               | DOCKER_CONTAINER_ID               |
+      | suffixed id               | DOCKER_CONTAINER_ID               |
+      | broken input              | DOCKER_SEED_FAILED                |
+      | missing receipt           | DOCKER_SEED_FAILED                |
+      | duplicate receipt         | DOCKER_SEED_FAILED                |
+      | rejected receipt          | DOCKER_SEED_FAILED                |
+      | failed process            | DOCKER_SEED_FAILED                |
+      | invalid list              | DOCKER_INSPECTION_REFUSED         |
+      | duplicate entry           | DOCKER_INSPECTION_REFUSED         |
+      | missing entry             | DOCKER_INSPECTION_REFUSED         |
+      | wrong id                  | DOCKER_INSPECTION_REFUSED         |
+      | missing mounts            | DOCKER_INSPECTION_REFUSED         |
+      | empty mounts              | DOCKER_INSPECTION_REFUSED         |
+      | wrong mount               | DOCKER_INSPECTION_REFUSED         |
+      | missing configuration     | DOCKER_INSPECTION_REFUSED         |
+      | changed environment       | DOCKER_INSPECTION_REFUSED         |
+      | missing state             | DOCKER_INSPECTION_REFUSED         |
+      | running before attachment | DOCKER_INSPECTION_REFUSED         |
+      | unexpected exit           | DOCKER_INSPECTION_REFUSED         |
+      | altered network           | DOCKER_INSPECTION_REFUSED:network |
+      | refused container removal | DOCKER_CLEANUP_INCOMPLETE         |
+      | refused volume removal    | DOCKER_CLEANUP_INCOMPLETE         |
+      | cancelled build           | DOCKER_INTERRUPTED                |
+      | successful build          | accepted                          |
+
+  Scenario: A nested project cannot supply the origin of a change elsewhere in the repository
+    Then Docker refuses a review when its commit listing does not cover the changed file
+
+  Scenario: A build reads only the committed rules
+    Then Docker limits the build listing to CLAUDE.md and separates the host instructions

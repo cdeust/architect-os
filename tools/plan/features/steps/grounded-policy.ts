@@ -92,6 +92,20 @@ function example(route = 'OpenAI', skills = true) {
 
 type Example = ReturnType<typeof example>;
 
+/** Reuse the reviewed producer files for the terminal, materialization and recovery scenarios. */
+export function localExample(provider = 'OpenAI', raw?: string) {
+  const item = example(provider, false);
+  if (raw !== undefined)
+    item.review.accepted_intent_v1 = { feature_sha256: sha(raw), source_sha256: sha(raw) };
+  item.grounding.define_review_v1 = json(item.review);
+  return {
+    ...prepare(item),
+    form: item.form,
+    policy: json(item.policy),
+    review: item.grounding.define_review_v1,
+  };
+}
+
 Then(
   'a grounded OpenAI Plan needs its two accepted parents and a new decision on the displayed revision',
   async function () {
@@ -219,6 +233,9 @@ Then(
       assert.equal(
         await approve(() => {
           assert.ok(shown.includes(plan) && shown.includes(third));
+          assert.ok(
+            shown.endsWith('\nPlan commit: ' + third + '\nEnter the full commit ID to approve this Plan: '),
+          );
           return third;
         }),
         0,
@@ -270,6 +287,11 @@ Then(
     const page = renderPlanSummary(revised, form);
     const before = renderPlanSummary(draft, form);
     assert.ok(page.includes(edits.verification) && page.includes('original inputs only'));
+    const manifest = '- Original execution manifest (SHA-256) `' + draft.approval_sha256 + '`';
+    assert.ok(page.includes('The original specification texts were drafted by'));
+    assert.ok(page.includes('The original plan texts were drafted by'));
+    assert.ok(page.includes(manifest));
+    assert.equal(before.includes(manifest), false);
     assert.ok(revised.files['brief.md'].includes(edits.verification));
     assert.equal(revised.files['step.json'], draft.files['step.json']);
     assert.equal(revised.files['spec.md'], draft.files['spec.md']);
@@ -334,7 +356,43 @@ Then(
     );
     assert.ok(result.proposal.verification.includes('After publication only'));
     assert.ok(result.proposal.verification.includes(criterion.text));
+    assert.ok(
+      result.proposal.verification.includes(
+        'The original delivery obligation for ' + criterion.id + ' remains mandatory. ' + criterion.text,
+      ),
+    );
     assert.deepEqual(result.proposal.acceptance_ids, original.acceptance_ids);
+  },
+);
+
+Then(
+  'a clarification can defer only a known draft pull request and must preserve the risk count',
+  function () {
+    const { draft, sources } = prepare(example());
+    const handoff = JSON.parse(sources.define).handoff;
+    const original = JSON.parse(sources.proposal).reviewed_plan.proposal;
+    const criterion = handoff.acceptance.at(-1);
+    const change = {
+      version: 1,
+      original_approval_sha256: draft.approval_sha256,
+      verification: 'Inspect the implementation before delivery.',
+      risks: original.risks,
+    };
+    const invalid = { message: 'PLAN_CLARIFICATION_INVALID' };
+    const apply = (draft_criterion?: string) =>
+      clarifyVerification(original, handoff, draft.approval_sha256, json({ ...change, draft_criterion }));
+    assert.throws(() => apply('unknown'), invalid);
+    for (const text of [
+      'Check the pull request.',
+      'Check the draft.',
+      'A redraft is no pull request.',
+      'The draft describes a pull requester.',
+    ]) {
+      criterion.text = text;
+      assert.throws(() => apply(criterion.id), invalid);
+    }
+    delete original.risks;
+    assert.throws(() => apply(), invalid);
   },
 );
 

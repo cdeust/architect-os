@@ -11,6 +11,11 @@ Feature: A lost native observation costs its series, never the case it measures
     And the same case is replayed
     Then the first observation of the new series is recorded and the lost one keeps its slot
 
+  Scenario: A guest with the client already installed needs no separate client archive
+    Given the operator approved a pair of replay series on "docker"
+    When the case is replayed with the prebuilt client and an empty cache
+    Then one observation is recorded using the installed client
+
   Scenario: No observation starts on Docker without the decision of the operator
     Given a host that selected "docker" and has no decision of the operator
     When the same case is replayed

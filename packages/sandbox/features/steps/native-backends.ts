@@ -53,7 +53,7 @@ const registration = {
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 const identity = 'urn:uuid:00000000-0000-4000-8000-000000000000';
 
-function fixture(world: SandboxWorld, backend?: string) {
+export function fixture(world: SandboxWorld, backend?: string) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'native-step-')));
   world.cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   const dir = join(root, 'state/openai'),
@@ -95,7 +95,7 @@ Then(
       archiveSha512: createHash('sha512').update(text).digest('base64'),
     });
     let probes = 0;
-    const check = async (result: string, ...args: string[]) => {
+    const check = async (result: string, verb = 'check-host', ...args: string[]) => {
       const stdout = new PassThrough();
       const stderr = new PassThrough();
       const refused = () => assert.fail('an offline check attempted qualification');
@@ -104,7 +104,7 @@ Then(
           execPath: process.execPath,
           cwd: () => root,
           env: { ARCHITECT_OS_RUNTIME_ROOT: root },
-          argv: ['node', 'native-specimens-cli.ts', 'check-host', ...args],
+          argv: ['node', 'native-specimens-cli.ts', verb, ...args],
           stdin: new PassThrough(),
           stdout,
           stderr,
@@ -117,8 +117,9 @@ Then(
           ready: refused,
           replayModels: refused,
           reserve: refused,
-          launcher(file) {
+          launcher(file, read) {
             assert.equal(file, 'docker/isolation.json');
+            assert.equal(read(file), readFileSync(join(PKG, file), 'utf8'));
             return raw;
           },
           async inspectReplayHost(engine, files) {
@@ -132,7 +133,9 @@ Then(
       if (result === 'checked') {
         assert.equal(code, 0);
         assert.equal(stderr.read(), null);
-        assert.deepEqual(JSON.parse(String(stdout.read())), {
+        const reply = String(stdout.read());
+        assert.ok(reply.endsWith('\n'));
+        assert.deepEqual(JSON.parse(reply), {
           backend: 'docker',
           installation: 'checked',
           model_calls: 0,
@@ -144,7 +147,8 @@ Then(
       }
       assert.deepEqual(readdirSync(dir), []);
     };
-    await check('NATIVE_SPECIMEN_USAGE', 'extra');
+    await check('NATIVE_SPECIMEN_USAGE', 'check-host', 'extra');
+    await check('NATIVE_SPECIMEN_USAGE', 'unknown');
     await check('OPENAI_ARCHIVE_REQUIRED');
     writeFileSync(archive, 'other');
     await check('OPENAI_ARCHIVE_DIGEST');

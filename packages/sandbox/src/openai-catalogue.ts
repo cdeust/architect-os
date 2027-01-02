@@ -2,4 +2,4 @@
 import '@architect-os/sandbox/require-run';
 import { catalogueCommand } from './subscription-catalogue.js';
 import { localOpenAICommand } from './local-docker.js';
-process.exitCode = await localOpenAICommand(process, () => catalogueCommand(process));
+process.exitCode = await localOpenAICommand(process, catalogueCommand);

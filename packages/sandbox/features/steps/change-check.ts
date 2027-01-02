@@ -20,6 +20,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { mock } from 'node:test';
 import type { DataTable } from '@cucumber/cucumber';
 import { changeChecks, consistentRun, playCheck, readRecord, type Played } from '../../src/change-check.js';
 import { withInput } from '../../src/child-input.js';
@@ -174,6 +175,15 @@ When('the host keeps as many bytes of the output of the check as it printed', fu
   project(this).outputBytes = Buffer.byteLength(project(this).played!.output);
 });
 
+When('the host keeps one byte less than the output of the check', function () {
+  project(this).outputBytes = Buffer.byteLength(project(this).played!.output) - 1;
+});
+
+Then('the output of the check fits the host limit', function () {
+  const { outputBytes, played } = project(this);
+  assert.ok(Buffer.byteLength(played!.output) <= outputBytes);
+});
+
 When('the first git the host finds only says {string}', function (text: string) {
   const bin = temporary(this);
   writeFileSync(join(bin, 'git'), `#!/bin/sh\necho '${text}' >&2\nexit 9\n`);
@@ -258,6 +268,26 @@ function playOn(world: SandboxWorld, check: string, given: Given_ = {}): void {
 
 When('the host verifies the selected features {string} on the copied project', function (paths: string) {
   playOn(this, 'scenarios', { facts: { selectedFeatures: paths ? paths.split(' ') : [] } });
+});
+
+When('the host receives the feature selection {string} on the copied project', function (wire: string) {
+  playOn(this, 'scenarios', { facts: { selectedFeatures: JSON.parse(wire) } });
+});
+
+When('the host passes {string} to the compile check', function (path: string) {
+  playOn(this, 'compile', { facts: { selectedFeatures: [path] } });
+});
+
+When('the host finds a new physical name for {string} on the copied project', function (path: string) {
+  const native = realpathSync.native;
+  const alias = mock.method(realpathSync, 'native', (file: string) =>
+    file.endsWith('/' + path) ? join(dirname(file), 'moved.feature') : native(file),
+  );
+  try {
+    playOn(this, 'scenarios', { facts: { selectedFeatures: [path] } });
+  } finally {
+    alias.mock.restore();
+  }
 });
 
 When(
@@ -355,6 +385,30 @@ Then(
 );
 
 const minutes = (count: number) => count * 60_000;
+
+When(
+  'the host verifies {string} with compilation taking {int} of {int} minutes',
+  function (path: string, elapsed: number, budget: number) {
+    let clock = 0;
+    const timeouts: (number | undefined)[] = [];
+    this.state['selectionTimeouts'] = timeouts;
+    playOn(this, 'scenarios', {
+      facts: { selectedFeatures: [path] },
+      now: () => clock,
+      compiled: () => (clock += minutes(elapsed)),
+      leaves: minutes(budget),
+      runner: (_call, start) =>
+        ((command: string, args: string[], options: SpawnSyncOptions) => {
+          timeouts.push(options.timeout);
+          return start(command, args, options);
+        }) as typeof spawnSync,
+    });
+  },
+);
+
+Then('each selected command of the project has {int} minute left', function (remaining: number) {
+  assert.deepEqual(this.state['selectionTimeouts'], Array(3).fill(minutes(remaining)));
+});
 
 When(
   'the host plays the check {string} of the project, a copy taking {int} of the {int} minutes it has',
