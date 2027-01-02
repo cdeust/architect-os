@@ -693,12 +693,12 @@ The [integration record](../docs/design/journal/477.md) covers the positive exch
 - [x] Keep a private Git history of the exact Intent, reviewed Spec and grounded Plan. Preserve the observed source revision and require a human decision on each revision before its successor.
 - [x] Retain the native OpenAI account, isolation, independent review, admission and delivery checks. Verify the execution prerequisites on the Mac.
 - [x] Test accepted and refused transitions, changes after approval and real Git history. Record outstanding operator decisions separately from successful checks.
-- [x] Remove the retired VM, keep the SRT default and require an operator decision on the passing OpenAI Build before any forge call.
-- [ ] Verify the pinned installation and native credential store on macOS ARM64. Wait for explicit owner consent before connecting, authorizing the six live observations or publishing anything.
+- [x] Remove the retired VM and keep the SRT default. [The later workflow](../docs/design/journal/517.md) replaced terminal confirmation of the Build with the owner's review of the published draft.
+- [x] Verify the pinned Mac installation and account with the owner's consent. The [live trials](../docs/design/journal/523.md) and [delivery](../docs/design/journal/525.md) record the scope of that authorization.
 
 ### Review
 
-[Journal §514](../docs/design/journal/514.md) records the local history, the terminal decisions and the remaining acceptance work. The Mac refused the OpenAI route before account access. The three commits in private Git leave the observed source revision in place. The Build has its own commit in the target checkout. Claude keeps its own approval prompts and SRT.
+[Journal §514](../docs/design/journal/514.md) records the local history, the terminal decisions and the remaining acceptance work. The first Mac preflight stopped before account access. The later [Mac run](../docs/design/journal/525.md) reached draft PR #470. The three commits in private Git leave the observed source revision in place. The Build has its own commit in the target checkout. Claude keeps its own approval prompts and SRT.
 
 ## Local Mac controller and portable Linux guest
 
@@ -707,11 +707,11 @@ The [integration record](../docs/design/journal/477.md) covers the positive exch
 - [x] Keep Mac directories, account credentials, Docker socket and external network out of the guest. Keep Review read-only.
 - [x] Bind qualification to the approved image and exercise refusals without a daemon.
 - [x] Recheck Claude, SRT, pass commits and hosted delivery with simulated providers. All 457 scenarios passed.
-- [ ] After owner authorization, build and verify the image, exercise it locally and qualify the six subscription observations.
+- [x] With owner authorization, [build and verify the image](../docs/design/journal/516.md), exercise it locally and [qualify six subscription observations](../docs/design/journal/523.md).
 
 ### Review
 
-[Journal §515](../docs/design/journal/515.md) records the correction. The host recognizes Apple Silicon and stops before account access when the image receipt is absent. The local adapter tests replace the daemon and model service. The manual workflow and the separate Mac probe still need a real engine.
+[Journal §515](../docs/design/journal/515.md) records the correction. The host recognizes Apple Silicon and stops before account access when the image receipt is absent. The local adapter tests replace the daemon and model service. The [Mac probe](../docs/design/journal/516.md) subsequently ran with a real Docker engine. A fresh installation from a published image remains open.
 
 ## Local ARM64 image qualification
 

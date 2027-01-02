@@ -1,12 +1,12 @@
 {
   "anchor": "build",
   "slot": 11,
-  "title": "The subscription patch trial",
+  "title": "Qualification on new installations",
   "status": "next",
-  "text": "A production Step whose patch the real model chooses on the subscription, on the signal of the maintainer. The optional Linux host route owes its qualification replays first.",
+  "text": "Test a published image on a fresh Mac. Qualify the changed launcher and verify Linux with Secret Service.",
   "practice": {
     "name": "Subagents",
     "pages": "p. 27-29"
   },
-  "roadmap": ["The subscription patch trial"]
+  "roadmap": ["Qualification on new installations"]
 }

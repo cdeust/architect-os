@@ -137,7 +137,7 @@ To admit an OpenAI planning account on the trusted host, the owner must configur
 
 For each OpenAI answer the host sends the launcher's `prompts/spec.md` and precisely the producer's request to the Responses API in one streaming request, with `store: false` and no model tools. The same host proxy as the OpenAI builder enforces the exact requested model, request/response byte and token accounting, and a deadline. This is not a guarantee that a refused upstream request consumed no quota: token totals observed after the call can exceed a bound and cause refusal. The reply is accepted only from a completed stream, with an observed response ID, exact model and nonempty text. No tool, refusal or partial response becomes a model reply. A native response ID identifies the one-turn observation. Usage receipts carry provider, billing, model, terminal state and native token counts when available. For an all-OpenAI request the terminal reports the number of records for this command and the session, including how many lack readable usage. The host cannot determine remaining allowance or charges from these records. No credential, prompt or reply is written to the usage journal.
 
-The dispatcher reads `rattle/tables/planning_route.tsv`. [The workstation rehearsal](design/journal/470.md) used the pinned producers and simulated model turns. Live subscription qualification and actual PR delivery require separate evidence.
+The dispatcher reads `rattle/tables/planning_route.tsv`. [The workstation rehearsal](design/journal/470.md) used the pinned producers and simulated model turns. The later [Mac run](design/journal/525.md) records the subscription qualification of `af41c3832` and delivery through draft PR #470.
 
 ## Recorded pilot
 

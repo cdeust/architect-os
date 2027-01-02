@@ -3,7 +3,7 @@
   "slot": 2,
   "title": "Builder: Codex in Docker",
   "status": "ready",
-  "text": "The host checks the isolated client and its changes. Review gets a read-only copy. The Mac route awaits live qualification.",
+  "text": "The host checks the isolated client and its changes. Review gets a read-only copy. Each qualification binds one launcher and installation.",
   "practice": {
     "name": "Subagents",
     "pages": "p. 27-29"
