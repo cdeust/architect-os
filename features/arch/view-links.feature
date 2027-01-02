@@ -177,7 +177,7 @@ Feature: the README and its pages show the views, and every document opens a vie
         | a section of the journal   | docs/design/journal/270.md | ../../diagrams/architecture.svg      |
 
   Scenario: The linked reference puts the native OpenAI builder with its proof, and no row of the roadmap names it
-    Whether a next row of the builder's trial is still on the roadmap is no business of this scenario: a next brick and
-    its next row are held to each other by the reading of the bricks (architecture-diagram.feature, journal §227).
+    The Linux probe used simulated responses. The Mac delivery has a separate proof for the launcher
+    and installation that ran it. The changed launcher and Linux Secret Service still need live trials.
     Given the text of the committed file "docs/loop-in-detail.md"
     Then the linked technical reference puts the native OpenAI builder with its proof, and no row of the roadmap names it

@@ -342,8 +342,24 @@ Then(
       nativeProof.some((row) => row.includes('Astra') && row.includes('Sol')),
       'the native proof names both models',
     );
-    const open = reference.slice(reference.indexOf('**Not yet shown.**'));
-    for (const text of ['real model chooses', 'Secret Service', 'monetary cost'])
-      assert.ok(open.slice(0, 700).includes(text), `the open items omit: ${text}`);
+    const mac = proof
+      .split('\n')
+      .find(
+        (row) => row.startsWith('|') && row.includes('(https://github.com/cdeust/architect-os/pull/470)'),
+      );
+    assert.ok(mac, 'expected a separate proof row for the live Mac delivery');
+    assert.ok(!nativeProof.includes(mac) && !mac.includes('`next`'), 'the Mac proof must stand on its own');
+    for (const text of [
+      'macOS ARM64',
+      'model chose the patch',
+      'af41c3832',
+      'eccfa4839',
+      '(design/journal/525.md)',
+    ])
+      assert.ok(mac.includes(text), `the Mac proof omits: ${text}`);
+    const open = reference.split('\n').find((line) => line.startsWith('**What remains open.**'));
+    assert.ok(open, 'expected the limits of the workstation trials');
+    for (const text of ['six new observations', 'fresh Mac installation', 'Secret Service', 'monetary cost'])
+      assert.ok(open.includes(text), `the open items omit: ${text}`);
   },
 );
